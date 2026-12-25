@@ -235,6 +235,10 @@ where
                 Act::Teleport => {
                     if let Some(v) = to {
                         pl.position = v;
+                        // Only while entities re-evaluate, as for variables.
+                        if !self.recurring.is_empty() && old.position != v {
+                            self.writes.changed(super::recurring::place_key(p as u8));
+                        }
                     }
                 }
                 // Within 0 and the pool; whether 0 kills is unknown

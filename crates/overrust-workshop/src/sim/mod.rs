@@ -31,13 +31,19 @@ pub mod entity_work;
 pub(crate) mod eval;
 pub(crate) mod exec;
 pub(crate) use exec::MAX_CALL_DEPTH;
+mod effect_log;
+mod marks;
+use marks::counts_run;
+pub use marks::{Mark, profile_counts_on_change, profile_counts_on_change_marked};
 pub mod fidelity;
 mod filter;
+mod groups;
 mod held;
 mod held_audit;
 mod held_derive;
 mod heroes;
 mod memo;
+pub mod never_ran;
 mod onchange;
 mod oracle;
 mod order;
@@ -47,6 +53,7 @@ mod recurring;
 pub mod reeval;
 pub mod scenario;
 mod script;
+mod shown;
 mod strings;
 pub mod value;
 pub mod work;
@@ -57,7 +64,7 @@ use crate::special::Special;
 pub use eval::CREATIONS;
 use eval::Op;
 use exec::{Ins, Thread, Turn, Wait};
-pub use onchange::unchanged_distances;
+pub use onchange::{checked_every_tick, unchanged_distances};
 use overrust_catalog::{ActionId, BaseTy, Catalog, catalog};
 use std::collections::BTreeMap;
 pub use value::Value;
@@ -548,6 +555,10 @@ impl RuleWork {
 
 #[derive(Clone, Debug)]
 pub struct Outcome {
+    /// What the program did to the game, in order. Empty after a profile
+    /// run ([`profile`] and the others of its family), which only counts
+    /// them: nothing it is for reads them, and over a long run they took
+    /// most of its memory.
     pub effects: Vec<Effect>,
     /// Final value of every named global variable.
     pub globals: Vec<(String, Value)>,
@@ -568,6 +579,11 @@ pub struct Outcome {
     pub reliance: fidelity::Reliance,
     /// Each tick's work, when `Config::series` asked for it.
     pub series: Vec<TickWork>,
+    /// Rules still in a `Wait` begun in the run's first two seconds that
+    /// would go on a second or more after its end: (rule, the second the
+    /// wait ends), the latest first. A run shorter than a mode's warmup
+    /// ends in one.
+    pub waiting: Vec<(usize, f64)>,
 }
 
 /// One tick's work by class (conditions under the every-tick model, as
@@ -704,6 +720,9 @@ pub const RESPAWN_TICKS: u32 = 125;
 
 pub(crate) struct Sim<'p, const OBS: bool = false> {
     prog: &'p Program,
+    /// Every so many ticks, what the run had done
+    /// ([`profile_counts_on_change_marked`]), counts per code.
+    marks: Option<(u32, Vec<Mark>)>,
     sp: &'static Special,
     cat: &'static Catalog,
     ops: &'static [Op],
@@ -742,11 +761,27 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     writes: recurring::Writes,
     /// Re-evaluating an entity: record no reliance and no variable use.
     reevaluating: bool,
+    /// The last `Value In Array` read past the end of an array.
+    read_past_end: bool,
     /// While re-evaluating: the tick the entity was made. `Local Player`,
     /// each viewer's own, keeps the answer it had then.
     viewer_tick: Option<u32>,
+    /// What living entities show, for a program that asks (`shown.rs`).
+    shown: Option<Box<shown::Store>>,
+    /// While answering a `shown_*` query: the viewer `Local Player` is,
+    /// and the `Evaluate Once` values the entity keeps.
+    shown_viewer: Option<u8>,
+    shown_once: Box<[(crate::ir::ExprId, Value)]>,
+    /// While a creation the queries read evaluates its arguments: the
+    /// value of each `Evaluate Once` in them, as evaluated.
+    once_seen: Option<Vec<(crate::ir::ExprId, Value)>>,
+    /// `Outcome::waiting`, set when the run ends.
+    waiting: Vec<(usize, f64)>,
+    /// `Profile::parked`, set when the run ends.
+    parked: Vec<(usize, f64)>,
     /// While re-evaluating an entity keyed by variables: the variables
-    /// read (`recurring::var_key`).
+    /// read (`recurring::var_key`) and the players used as points
+    /// (`recurring::place_key`).
     traced: Option<Vec<u32>>,
     /// Evaluating a chase's re-evaluated arguments: their values are
     /// counted apart (`Class::Reevaluation`), not as values.
@@ -770,7 +805,12 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     rule_code: Vec<Option<usize>>,
     subs: Vec<Option<usize>>,
     start_requests: Vec<(usize, Option<u8>, bool)>,
+    /// The effects recorded, when the run keeps them (`log_effects`); how
+    /// many were recorded, and the last (`effect_log.rs`).
     effects: Vec<Effect>,
+    log_effects: bool,
+    effects_made: u64,
+    last_effect: Option<Effect>,
     stop: Option<Stop>,
     /// The cap behind `stop`, when one clipped the run (`clip.rs`).
     clip: Option<clip::Clip>,
@@ -876,7 +916,13 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// Which checks [`Self::cond_stats`] and [`Self::patterns`] record
     /// ([`profile_model`]).
     weigh: ConditionModel,
+    /// By rule, each combination of condition results seen and how often
+    /// ([`Profile::patterns`]).
     patterns: Vec<BTreeMap<u32, u64>>,
+    /// By rule: no one reads its condition statistics or patterns
+    /// ([`profile_conditions`]), so its checks are made as outside a
+    /// profile, and not recorded. Empty: every rule's are read.
+    unread: Vec<bool>,
     quiet: bool,
     /// Values evaluated, counted or quiet.
     evaluated: u64,
@@ -990,6 +1036,12 @@ pub struct Profile {
     pub patterns: Vec<BTreeMap<u32, u64>>,
     /// Simulated seconds the counts cover.
     pub seconds: f64,
+    /// Rules with a thread in a timed `Wait` when the run ended (not a
+    /// `Wait Until`, which an event ends), in rule order, with the second
+    /// the wait ends: what such a rule does after the last action that ran
+    /// first runs then, later than the counts reach. Of an envelope, the
+    /// first profile's.
+    pub parked: Vec<(usize, f64)>,
 }
 
 /// How a rule condition behaved: checks, values evaluated, and checks it
@@ -1025,25 +1077,60 @@ pub fn profile_model(prog: &Program, cfg: &Config, model: ConditionModel) -> (Ou
     profile_run(sim, cfg)
 }
 
+/// [`profile_model`] for a decision that reads only the condition
+/// statistics and patterns ([`Profile::conditions`],
+/// [`Profile::patterns`], [`Profile::seconds`]); the other parts are
+/// empty. The run counts no work classes and keeps no entity to
+/// re-evaluate: accounting the run does not depend on
+/// (`tests/accounting_neutral.rs`), and most of a long profile's time in a
+/// mode with many re-evaluated texts. Only the rules `read` names are
+/// recorded: the others' statistics are zero and their patterns empty, and
+/// their conditions are checked as outside a profile (stopping at the first
+/// false one), though still weighed under `model`, whose notes of the
+/// world decide the checks of the rules read. So are a read rule's checks
+/// that `model` does not make. The condition statistics and
+/// patterns of the rules read, and the outcome's stop, are
+/// [`profile_model`]'s.
+pub fn profile_conditions(
+    prog: &Program,
+    cfg: &Config,
+    model: ConditionModel,
+    read: &[bool],
+) -> (Outcome, Profile) {
+    let mut sim = Sim::<false>::new(prog, cfg);
+    sim.watch_conditions();
+    sim.weigh = model;
+    // After the watch, which only an accounting run sets up.
+    sim.account = false;
+    sim.unread = (0..prog.rules.len())
+        .map(|r| !read.get(r).copied().unwrap_or(false))
+        .collect();
+    sim.cond_stats = Some(
+        prog.rules
+            .iter()
+            .map(|r| vec![CondStat::default(); r.conditions.len()])
+            .collect(),
+    );
+    sim.patterns = vec![BTreeMap::new(); prog.rules.len()];
+    sim.log_effects = false;
+    sim.run_ticks(cfg, None);
+    let prof = Profile {
+        conditions: sim.cond_stats.take().unwrap_or_default(),
+        patterns: std::mem::take(&mut sim.patterns),
+        seconds: f64::from(sim.tick + 1) * TICK,
+        parked: std::mem::take(&mut sim.parked),
+        ..Profile::default()
+    };
+    (sim.outcome(), prof)
+}
+
 /// [`profile`], counting only how often each action runs: no values per
 /// entry, condition statistics or patterns ([`Profile::values`],
 /// [`Profile::conditions`], [`Profile::patterns`] are empty). The counts
 /// are [`profile`]'s; a decision that reads nothing else (hoisting) takes
 /// less time and memory.
 pub fn profile_counts(prog: &Program, cfg: &Config) -> (Outcome, Profile) {
-    let mut sim = Sim::<false>::new(prog, cfg);
-    sim.profile = Some(sim.code.iter().map(|c| vec![0; c.len()]).collect());
-    sim.run_ticks(cfg, None);
-    let p = sim.profile.take().unwrap_or_default();
-    let counts = sim.per_rule(p);
-    let seconds = f64::from(sim.tick + 1) * TICK;
-    let prof = Profile {
-        low: counts.clone(),
-        counts,
-        seconds,
-        ..Profile::default()
-    };
-    (sim.outcome(), prof)
+    counts_run(Sim::<false>::new(prog, cfg), cfg)
 }
 
 fn profile_with(prog: &Program, cfg: &Config, on_change: bool) -> (Outcome, Profile) {
@@ -1066,6 +1153,7 @@ fn profile_run(mut sim: Sim<'_, false>, cfg: &Config) -> (Outcome, Profile) {
             .collect(),
     );
     sim.patterns = vec![BTreeMap::new(); prog.rules.len()];
+    sim.log_effects = false;
     sim.run_ticks(cfg, None);
     let p = sim.profile.take().unwrap_or_default();
     let counts = sim.per_rule(p);
@@ -1081,6 +1169,7 @@ fn profile_run(mut sim: Sim<'_, false>, cfg: &Config) -> (Outcome, Profile) {
         conditions,
         patterns,
         seconds,
+        parked: std::mem::take(&mut sim.parked),
     };
     (sim.outcome(), prof)
 }
@@ -1172,7 +1261,9 @@ where
                 sim.tick_strict = CondWork::default();
                 sim.tick_proposed = proposed::Proposed::default();
             }
-            sim.script.next_delivery();
+            if sim.script.next_delivery() {
+                sim.rely(fidelity::ONE_EVENT_PER_TICK.dep());
+            }
             sim.finish_displaced();
             sim.world_deaths();
             sim.step_chases();
@@ -1243,6 +1334,7 @@ where
             if sim.stop.is_some() {
                 break;
             }
+            sim.take_mark(tick);
             for k in std::mem::take(&mut sim.script.joined) {
                 instances.extend(sim.player_instances(usize::from(k)));
             }
@@ -1254,8 +1346,60 @@ where
                 return Some(tick);
             }
         }
+        sim.waiting = still_waiting(&instances, sim.tick);
+        sim.parked = still_parked(&instances);
         None
     }
+}
+
+/// The rules whose threads are in a plain `Wait` (not `Wait Until`) begun
+/// in the first two seconds that ends a second or more after tick `last`,
+/// the run's last: each rule once, with the second its wait ends, the
+/// latest first. Such a wait is a warmup's, or a setup's; a timer begun
+/// later is play's, and is left out.
+fn still_waiting(instances: &[Instance], last: u32) -> Vec<(usize, f64)> {
+    let second = (1.0 / TICK).round() as u32;
+    let far = last + second;
+    let mut w: Vec<(usize, u32)> = Vec::new();
+    for x in instances {
+        let Some(t) = &x.thread else { continue };
+        if matches!(t.wait, Wait::Until { .. }) || t.wake <= far || t.slept > 2 * second {
+            continue;
+        }
+        match w.iter_mut().find(|(r, _)| *r == x.rule) {
+            Some((_, wake)) => *wake = (*wake).max(t.wake),
+            None => w.push((x.rule, t.wake)),
+        }
+    }
+    w.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    w.into_iter()
+        .map(|(r, wake)| (r, f64::from(wake) * TICK))
+        .collect()
+}
+
+/// The rules with a thread in a timed `Wait` at the end of the run (a rule
+/// that ended, or waits for a condition, has none), each once, with the
+/// second its wait ends (the latest, if it has several threads), in rule
+/// order.
+fn still_parked(instances: &[Instance]) -> Vec<(usize, f64)> {
+    let mut w: Vec<(usize, u32)> = Vec::new();
+    for x in instances {
+        let Some(t) = x
+            .thread
+            .as_ref()
+            .filter(|t| !matches!(t.wait, Wait::Until { .. }))
+        else {
+            continue;
+        };
+        match w.iter_mut().find(|(r, _)| *r == x.rule) {
+            Some((_, wake)) => *wake = (*wake).max(t.wake),
+            None => w.push((x.rule, t.wake)),
+        }
+    }
+    w.sort_unstable_by_key(|&(r, _)| r);
+    w.into_iter()
+        .map(|(r, wake)| (r, f64::from(wake) * TICK))
+        .collect()
 }
 
 /// The value of one expression of a program, evaluated at tick 0 with no
@@ -1354,6 +1498,9 @@ where
             })
             .collect();
         s.load_rules();
+        if shown::wanted(prog) {
+            s.shown = Some(Box::default());
+        }
         if !OBS {
             s.memo = memo::Memo::new(prog, s.ops).map(Box::new);
             s.shadow = s.snapshot();
@@ -1467,7 +1614,14 @@ where
             recurring: Vec::new(),
             writes: recurring::Writes::default(),
             reevaluating: false,
+            read_past_end: false,
             viewer_tick: None,
+            shown: None,
+            shown_viewer: None,
+            shown_once: Box::default(),
+            once_seen: None,
+            waiting: Vec::new(),
+            parked: Vec::new(),
             traced: None,
             apart: false,
             chases: Vec::new(),
@@ -1490,6 +1644,9 @@ where
             subs: Vec::new(),
             start_requests: Vec::new(),
             effects: Vec::new(),
+            log_effects: true,
+            effects_made: 0,
+            last_effect: None,
             stop: None,
             clip: None,
             max_actions: cfg.max_actions_per_tick,
@@ -1542,12 +1699,14 @@ where
             profile: None,
             entry_values: None,
             entry: (0, 0),
+            marks: None,
             cond_stats: None,
             seen_pool: Vec::new(),
             #[cfg(debug_assertions)]
             seen_out: false,
             weigh: ConditionModel::EveryTick,
             patterns: Vec::new(),
+            unread: Vec::new(),
             quiet: false,
             evaluated: 0,
             code_rule: Vec::new(),
@@ -1834,6 +1993,9 @@ where
         }
         let mut th = inst.thread.take();
         if !passes && th.is_some() {
+            if inst.filter.is_some_and(|f| !f.is_hero_only()) {
+                self.rely(fidelity::FILTER_ENDS_OTHER.dep());
+            }
             // A player who stops matching the filter ends the running
             // instance; a false condition would not (check A22c).
             self.end_thread(th.take());
@@ -1921,6 +2083,7 @@ where
         match self.sampling.get(rule) {
             Some(onchange::Sampling::Sampled) => self.rely(fidelity::COND_SAMPLED.dep()),
             Some(onchange::Sampling::Unmeasured) => self.rely(fidelity::COND_VOLATILE.dep()),
+            Some(onchange::Sampling::Random) => self.rely(fidelity::COND_RANDOM.dep()),
             _ => {}
         }
     }
@@ -1994,9 +2157,7 @@ where
     /// A player-event rule: each firing starts it if its conditions hold
     /// and it is not already running.
     fn schedule_event(&mut self, inst: &mut Instance, spread: u64) {
-        if inst.ev.is_some_and(|k| self.is_gone(usize::from(k)))
-            && inst.queued != self.cat.event_by_ident("player_left_match")
-        {
+        if inst.ev.is_some_and(|k| self.is_gone(usize::from(k))) && inst.queued != self.left_event {
             // A player who left runs no more rules but `Player Left Match`.
             self.end_thread(inst.thread.take());
             return;
@@ -2196,7 +2357,23 @@ where
     }
 
     /// A player variable read by a rule.
+    /// Of several players, the first one's.
     pub(crate) fn read_player_var(&mut self, p: &Value, i: u16) -> Value {
+        if let Value::Array(group) = p {
+            return match group.first() {
+                Some(first @ Value::Player(_)) => {
+                    self.rely(fidelity::GROUP_READ_FIRST.dep());
+                    self.read_player_var(first, i)
+                }
+                first => {
+                    self.rely(match first {
+                        None | Some(Value::Num(_)) => fidelity::GROUP_READ_OTHER.dep(),
+                        Some(_) => fidelity::GROUP_READ_UNREAD.dep(),
+                    });
+                    Value::ZERO
+                }
+            };
+        }
         if let Value::Player(k) = p {
             if self.is_leaver(*k) {
                 self.rely_leaver(*k);
@@ -2213,7 +2390,7 @@ where
     fn resume_due(&mut self, t: &mut Thread) -> Turn {
         if let Wait::Until { cond, deadline } = t.wait {
             let ev = t.ev;
-            if self.tick < deadline && !self.eval(cond, ev).truthy() {
+            if self.tick < deadline && !self.eval_true(cond, ev) {
                 t.wake = self.tick + 1;
                 return Turn::Waiting;
             }
@@ -2228,6 +2405,7 @@ where
     /// `Start Rule` requests made during the last turn.
     fn start_threads(&mut self, started: &mut Vec<(usize, Thread)>) {
         for (sub, ev, restart) in std::mem::take(&mut self.start_requests) {
+            self.rely(fidelity::START_RULE.dep());
             match started.iter_mut().find(|(s, t)| *s == sub && t.ev == ev) {
                 Some((_, t)) if restart => t.restart(self.tick),
                 Some(_) => {}
@@ -2247,7 +2425,28 @@ where
         }
         let before = self.cost.condition_values;
         let conds = &prog.rules[rule].conditions;
-        let (ok, seen) = if self.cond_stats.is_none() {
+        let unread = self.unread.get(rule).copied().unwrap_or(false);
+        // Whether the on-change models would make this check is decided
+        // before the conditions are evaluated: nothing they do changes what
+        // it reads (variables written, the world's event state, the tick
+        // and the effects made). An unread rule's check is weighed too,
+        // though nothing reads the answer: the world's event state it notes
+        // (`Watch::due`) decides other rules' checks. A state changed and
+        // changed back between two checks of a rule is a change if a check
+        // in between noted it.
+        let watched = self.watch.as_deref().is_some_and(|w| !w.always(rule));
+        let (due, strict) = if watched {
+            self.on_change_weigh(rule, ev)
+        } else {
+            (true, true)
+        };
+        let made = match self.weigh {
+            ConditionModel::EveryTick => true,
+            ConditionModel::OnChange => due,
+            ConditionModel::OnChangeStrict => strict,
+        };
+        // A profile observes only the checks it records.
+        let (ok, seen) = if self.cond_stats.is_none() || unread || !made {
             let mut all = conds.iter().enumerate();
             let ok = all.all(|(i, &c)| self.condition(rule, i, c, ev));
             (ok, None)
@@ -2255,24 +2454,16 @@ where
             let (ok, seen) = self.observed_conditions(rule, conds, ev);
             (ok, Some(seen))
         };
-        let (due, strict) = if self.watch.as_deref().is_some_and(|w| !w.always(rule)) {
-            self.on_change_check(rule, ev, self.cost.condition_values - before)
-        } else {
-            (true, true)
-        };
+        let values = self.cost.condition_values - before;
+        if watched && let Some(w) = self.watch.as_deref_mut() {
+            w.count(rule, (due, strict), values);
+        }
         if strict && self.series.is_some() {
             self.tick_strict.checks += 1;
-            self.tick_strict.values += self.cost.condition_values - before;
+            self.tick_strict.values += values;
         }
-        let made = match self.weigh {
-            ConditionModel::EveryTick => true,
-            ConditionModel::OnChange => due,
-            ConditionModel::OnChangeStrict => strict,
-        };
         if let Some(seen) = seen {
-            if made {
-                self.record_conditions(rule, conds.len(), &seen);
-            }
+            self.record_conditions(rule, conds.len(), &seen);
             self.seen_pool = seen;
             #[cfg(debug_assertions)]
             {
@@ -2284,16 +2475,16 @@ where
         ok
     }
 
-    /// Counts a check under the on-change models when they would make it;
-    /// whether each would.
-    fn on_change_check(&mut self, rule: usize, ev: Option<u8>, values: u64) -> (bool, bool) {
+    /// Whether the on-change models would make a check of the instance now
+    /// (`Watch::due`).
+    fn on_change_weigh(&mut self, rule: usize, ev: Option<u8>) -> (bool, bool) {
         let Some(w) = self.watch.as_deref_mut() else {
             return (true, true);
         };
         // The event state changes only at the start of a tick and in actions
         // on the world, which all record an effect.
-        let when = (self.tick, self.effects.len() as u64);
-        w.check(
+        let when = (self.tick, self.effects_made);
+        w.due(
             rule,
             ev,
             (
@@ -2303,7 +2494,6 @@ where
                 self.seated..self.present,
             ),
             when,
-            values,
         )
     }
 
@@ -2438,7 +2628,7 @@ where
             _ => None,
         };
         let Some(k) = k else {
-            return self.eval(c, ev).truthy();
+            return self.eval_true(c, ev);
         };
         if self.world_gen != self.wsynced {
             self.sync_world();
@@ -2476,7 +2666,7 @@ where
         self.echo = Some(log);
         let before = self.evaluated;
         self.wr.iter().for_each(|c| c.set(0));
-        let truthy = self.eval(c, ev).truthy();
+        let truthy = self.eval_true(c, ev);
         let wr = self.wr.each_ref().map(std::cell::Cell::get);
         let log = self.echo.take().unwrap_or_default();
         let values = self.evaluated - before;
@@ -2947,6 +3137,7 @@ where
             rules: self.work,
             reliance: self.ledger.reliance(),
             series: self.series.map(|(_, rows)| rows).unwrap_or_default(),
+            waiting: self.waiting,
         }
     }
 
@@ -2975,6 +3166,11 @@ where
         if matches!((a, b), (Value::Array(x), Value::Array(y)) if !(x.is_empty() && y.is_empty())) {
             self.rely(fidelity::ARRAY_COMPARE_ARRAYS.dep());
         }
+        match value::unlike(a, b) {
+            value::Unlike::No => {}
+            value::Unlike::ArrayNumber => self.rely(fidelity::COMPARE_ARRAY_NUMBER.dep()),
+            value::Unlike::Kinds => self.rely(fidelity::COMPARE_KINDS.dep()),
+        }
         let (eq, banded) = a.eq_banded(b);
         if banded {
             self.rely(fidelity::EQ_TOLERANCE.dep());
@@ -2992,6 +3188,8 @@ where
     }
 }
 
+#[cfg(test)]
+mod group_tests;
 #[cfg(test)]
 mod join_tests;
 #[cfg(test)]
@@ -3014,8 +3212,12 @@ mod evidence_tests;
 #[cfg(test)]
 mod geometry_tests;
 #[cfg(test)]
+mod number_slot_tests;
+#[cfg(test)]
 mod oracle_tests;
 #[cfg(test)]
 mod proposed_tests;
+#[cfg(test)]
+mod reliance_tests;
 #[cfg(test)]
 mod sitting_1213_tests;

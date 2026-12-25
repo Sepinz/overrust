@@ -2,6 +2,7 @@
 
 use crate::ir::{Expr, ExprId, Program, VarScope};
 use crate::sim::eval::{Op, ops};
+use crate::sim::exec::Ins;
 use overrust_catalog::{ActionId, Catalog, catalog};
 
 /// A variable: its scope and index.
@@ -136,6 +137,21 @@ fn op_flags(op: Op) -> u8 {
     }
 }
 
+/// The number a `Number` slot reads from a literal: `True` is 1, `False` and
+/// `Null` are 0 (`num.bool-argument`; `short-numbers` writes the first two
+/// for 1 and 0, and hand-written text has all three). `None` for anything else.
+pub(crate) fn number(p: &Program, e: ExprId) -> Option<f64> {
+    match p.expr(e) {
+        Expr::Num(n) => Some(*n),
+        Expr::Value(v, _) => match ops()[v.0 as usize] {
+            Op::Bool(b) => Some(f64::from(u8::from(b))),
+            Op::Null => Some(0.0),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// The variables an expression reads, appended to `out`.
 pub(crate) fn reads(p: &Program, e: ExprId, out: &mut Vec<Var>) {
     let mut stack = vec![e];
@@ -224,6 +240,17 @@ impl Acts {
                 inert,
             }
         })
+    }
+
+    /// Whether `ins` is `Loop` or one of its conditional forms.
+    pub fn restarts(&self, ins: &Ins<'_>) -> bool {
+        let loops = [
+            self.r#loop,
+            self.loop_if,
+            self.loop_if_false,
+            self.loop_if_true,
+        ];
+        matches!(ins, Ins::Act { id, .. } if loops.contains(id))
     }
 
     /// Control flow and variable writes: everything else acts on the game.

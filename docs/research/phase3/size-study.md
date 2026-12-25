@@ -679,6 +679,12 @@ the table is the corrected one._
 | G10 | visual, consistent with a pass (moderate confidence: occluded view) | no guard involved; HUDs and texts made in outlined subroutines are taken to behave as inline ones |
 | G4 | not asked | recursion stays untouched |
 
+(2026-12-20: the sitting of 2026-12-17 read the third level for `Event
+Player` from each-player callers and for `Last Created Entity` made by
+`Create Effect` from a global caller (G11a-d); `--goal size` takes those,
+from those callers only, docs/optimisation.md.
+The other items below stay open.)
+
 **G11, for the next sheet** (what the review found untested; each is a
 guard kept above):
 - the third call level for values other than `Event Player`, `Victim`,
@@ -753,3 +759,303 @@ level for `Attacker` and `Last Created Entity`, `Restart When True` in the
 callee, `Wait Until` in damage rules; and a wait with `Abort When False`,
 a waiting call from a global or damage rule, and a program that creates
 `Last Text ID` with `Create In-World Text`.
+
+## 10. P1b steps 2 to 4 (results)
+
+_2026-12-17, revised after an independent review the same day. Branch
+`phase3/size-forms` from `main` (`f18f98b3`, 1.0.0-rc.5). Release builds of
+`main` and of the final commit (and of two builds with the later passes
+switched off, to split the saving by step), `bench/size-study/outline_step1.py`
+(elements, work, a SHA-256 of the compiled text, compile time; only counts
+leave the script), `outline_step1_report.py` and a small aggregate of its
+output over all 48 compilable programs, `outline_step1_behaviour.py` (in
+memory), `measure.py` for the default-goal figures of the F7 question. The
+licensed corpus was passed by path; no program or output of it was opened,
+printed, copied or diffed; Session 2's held-out corpus was not run or opened.
+`outline_step1.py` and `measure.py` needed one fix: a scenario in which no
+tick ran has no `per_second`, and now counts as clipped._
+
+**What changed in the review.** The first version of this section reported
+4.95% on the corpus. The review found that `const-forms` under `--goal size`
+was an allow-all with a deny list and reached about 60 callees nobody had
+read in game (`Start Forcing Throttle`, `Damage`, `Set Status`, `Modify
+Player Score`, `Set Ammo`, `Wait(False)`, ...). It is now the reverse: only the
+(callee, slot, value) rows of `read_slots::READ` are rewritten, each with its
+run id, and that costs most of step 2. The review also found that
+`pack-strings` packed arrays in conditions, `Wait Until` and the arguments of
+actions that re-evaluate, that the simulator coerced every Number slot under
+a derived entry nobody saw, and that `skip-if` flipped orders on `Min`. All
+are fixed (10.9). The figures below are the corrected ones; the 4.95% is
+withdrawn.
+
+**What the game was read to do (in-game facts used).** Measured on 2026-12-12
+and 2026-12-13 (game 2.26.0.0), recorded in `docs/fidelity.md`:
+`num.bool-argument` (the rows below), `num.bool-operand` (F1h, F1i),
+`num.order-false` (a False does not order as 0: F1q, F1r), `world.alive-null`
+(F5a, Q15), `text.split-literal` (F2: the pieces of `String Split` on 0 equal
+the literals, case and spaces included; `==` on texts tells case). The brief
+listed F1f, F4c, F4g/F4h and a vector plus a number as open; the ledger and
+`C:/OverRust-durable/evidence/sitting-2026-12-13/NOTES.md` record them as read
+on 2026-12-13 (runs 11, 15, 17, 18), so `Set Move Speed`, `Array Slice` and
+`Players In Slot` are rewritten. Run 17 moved a dummy bot, not the host (the
+first ledger text said the host; corrected). F4i is still open (its control
+failed), so `Set Player Score` is left as written.
+
+### 10.1 Step 1: the simulator (no change to any output)
+
+A Bool or Null in a Number slot that was read in game is read as the number
+before an action records it or a value draws from it (`Sim::number_slots`,
+`read_slots::READ`). Any other Number slot is left as written, and the run
+records `num.bool-argument-other`, which is now **assumed** (it was derived and
+never reported), so `compare` and `test` say when a result rests on it.
+`Players Within Radius`, `Is In View Angle` and `Wait Until` do not coerce. A
+sweep over every row of the list (each tuple read, a number against the form
+given, `1` against `True`, `0` against `False` and `Null`, in the default and
+the scripted world) found no difference, and a second test checks that a slot
+not read stays as written. New ledger entries: `num.bool-argument` (measured),
+`num.bool-argument-other` (assumed), `num.bool-operand` (measured),
+`text.split-literal` (measured). `const-forms` (the flag) drops its `String
+Slice` exclusion (F4d) and gains `Number` and `Set Player Score`; the `Ammo`
+family, `Min`, `Max`, `Chase` and the effects stay excluded. The default
+goal's simulated work is unchanged by this step now (5,751,958 units/s on the
+corpus, as on `main`).
+
+### 10.2 What `--goal size` rewrites in Number slots
+
+Only these, and only with these values (`overrust_workshop::read_slots::READ`;
+the run is the evidence note of that sitting, `2b` and so on are the 2026-12-12
+runs of `f1a.ow` ..., `r17`, `r18`, `r15` runs of 2026-12-13):
+
+| callee, slot | value | run |
+|---|---|---|
+| `Wait` time | True | 2b F1a |
+| `Skip` count, `Skip If` count | True | 2f F1e |
+| `Vector` y | False | 2c F1b |
+| `Random Integer` min, max (not written since 2026-12-24) | False, True | 2d F1c |
+| `Value In Array` index | False, True | 2e F1d |
+| `Create HUD Text` sort order | True | 2h F1g |
+| `Set` and `Modify Global Variable At Index` index | False, True | 2l F4a, 2m F4b |
+| `String Slice` start and length; `Array Slice` start and count | the pairs (T,T), (F,T), (T,F) | 2o F4d; r15 F4c |
+| `Absolute Value` | False, True | 2p F4e |
+| `Round To Integer` value | True | 2p F4e |
+| `Set Match Time` | True | 2s F4j |
+| `Set Move Speed` percent | False, True | r17 F1f |
+| `Players In Slot` slot | False, True | r18 F4g/F4h |
+
+Choices where the readings left room: `Vector` is y and False only (x, z and
+True were not read, and no reading shows that the three components convert
+alike); `Random Integer` was `(False, True)` as read, one value per slot,
+until 2026-12-24: the draws were counted by `==`, which a drawn Bool passes
+too; a
+row of two slots is rewritten only when both are literals and their pair was
+read (`String Slice(s, 0, 0)` stays). A table-driven test over the whole
+catalog (`constforms::tests`) tries every callee with a Number slot at 0 and
+at 1 and the pairs, and requires that exactly the rows above are rewritten.
+`--experimental const-forms` keeps the wide form (every slot not excluded).
+
+*2026-12-21:* E01 read more slots, and `read_slots::READ` is the current list:
+the index of `Set` and `Modify Player Variable At Index`, and the step of a `For
+Global Variable` as True, are added (the step only where the control variable
+and the stop are proven to hold numbers, as they did in E01). E01 also read x and z of `Vector` as False
+and True, and y as True, but used the components in arithmetic only: whether
+such a component is stored as a number, or as a False that orders differently,
+is open until E15, so they are not written (`read_slots::READ_IN_ARITHMETIC`).
+
+*2026-12-24:* E15 (2026-12-23, game 2.26.0.1) read a True or a False as one
+component of a `Vector`, and the control variable after a step of True, as
+numbers that order as numbers. Not read: a Null, two Bools in one vector, a Bool
+as the start or stop of a `For`, a step of False, `For Player Variable`. The
+list is unchanged. The forms on it are now written at every goal
+(`short-numbers`), not under `--goal size` alone.
+The table above and 10.6 are as of the study.
+
+### 10.3 Elements (`overrust stats`, `--goal size`)
+
+| set | default | `--goal size` on main | + step 2 (const-forms, read slots) | + step 3 (skip-if) | + step 4 (pack-strings) |
+|---|---:|---:|---:|---:|---:|
+| corpus, 48 programs | 583,451 | 565,920 (-3.00%) | 562,317 (-3.62%) | 561,626 (-3.74%) | **561,602 (-3.74%)** |
+| 23 workloads | 37,250 | 24,043 (-35.5%) | 23,779 | 23,778 | 23,744 (-36.3%) |
+| `bench/size-examples/` (16) | 2,166 | 2,160 | 2,127 | 2,124 | 1,950 (-10.0%) |
+| `examples/` (6) | 2,182 | 2,178 | 2,158 | 2,149 | 2,149 |
+
+Saved by each step on the corpus: 3,603, 691 and 24 (4,318 in all). No
+program is larger than under the default goal, or than under `--goal size` on
+main, in any set. The wide `const-forms` flag saves 11,298 on the default
+goal: the read-slot list leaves about two thirds of that (the slots and values
+nobody read; not itemised here) unwritten until a sitting reads them. Steps 3 and 4 save little: outlining took
+some shapes, and `pack-strings` now leaves out the conditions, `Wait Until`,
+loops and re-evaluating actions.
+
+### 10.4 Work, compile time
+
+Work (`overrust cost --json`, on-change-strict, units = action + 0.25 x
+(value + condition value), per second, summed over skirmish, full and brawl;
+the 46 corpus programs whose work no simulator cap clipped): `--goal size`
+5,776,838 on main, 5,775,514 now (-0.023%; the largest single program +0.00%).
+Against the default goal (5,751,958, the same as on main): **+0.41%** (main:
++0.43%). The 23 workloads: 221,290 to 221,289 (+10.1% over the default goal,
+as before: the generated `rulesN` programs); the largest single workload moved
++1.09% (not investigated). The model has no cost for reading a Bool as a
+number, for `Skip If` against `If`/`End`, or for `String Split`, so none of
+this is a measurement of server load.
+
+Compile time (`overrust compile`, best of 3 per program, one at a time): corpus,
+46 programs, `--goal size` 3.904 s on main and 3.958 s now (+1.4%); the default
+goal 2.593 s and 2.598 s. The passes are linear walks.
+
+### 10.5 Behaviour
+
+`outline_step1_behaviour.py` (`simulate --json`, default against `--goal
+size`, in the default world, duel, skirmish, full and brawl, 10 s; effects,
+final variables, stop reason compared in memory): the same in every world on
+all 93 programs that compile (23 workloads, 48 corpus, 6 examples, 16 size
+examples), none differs. `overrust compare` of the two compiled texts (all
+worlds and `bots`, 10 s) for our own 45 programs (the licensed corpus is not
+compiled to disk): the same on all 45. **Limit**: both builds run the same
+simulator, which takes a True in a read slot as 1, so this checks that the
+rewrites are what the ledger says, not that the ledger is the game.
+
+### 10.6 What each enabled rewrite rests on
+
+| rewrite | in-game fact | what it needs besides |
+|---|---|---|
+| `const-forms`, read slots: the rows of 10.2 | `num.bool-argument`, each row with its run | nothing outside the rows is touched (the catalog-wide test); never an ordered comparison, a `For` bound, an equality, a stored number, an operand or a `[literal]` value |
+| `skip-if`: `If(c) A End` as `Skip If(!c, True) A` | `Skip If(True, True)` skipped one action (2f F1e) | the body is one plain action, the rule has no counted jump |
+| negation `!x`, `==`/`!=` | none: valid for every type | |
+| negation `Is Alive` <-> `Is Dead` | `Is Alive == !Is Dead` for Null, 5, a vector, the host at hero select, two bots (F5a, Q15; `world.alive-null`) | not read: a Bool, a text, an array there (`world.alive-other`, assumed); a player who left dead (`world.alive-left`) |
+| negation `<` <-> `>=` | `1 < 1.00001` False and `1 >= 1.00001` True (N8) | both operands numbers **by what they are**: a number literal or a value the catalog types Number that makes its own number (not `Min`, `Max`, `Number(x)`, which pass an argument on and may hand on a Bool: `False >= 0` was not read) |
+| `pack-strings`: a constant string array as one split text | `String Split` on 0 returns the literals, case and spaces included; `==` tells case (F2, `text.split-literal`); the 26 marks and 1 to 9 (K1 to K16) | pieces of at most 128 characters (A15); kept only if smaller; no text of spaces only (not read); not where evaluated again and again (below) |
+
+**Left off, and why.** `>` and `<=` flips (that pair was not read:
+`num.order-tolerance` derived); flips between operands the IR cannot prove
+numeric (no number proof reaches the IR; item 6 of section 6); every
+`const-forms` context but `slot`; every slot outside the rows of 10.2
+(including `Wait(False)`, `Vector` x and z, `Random Integer(True, ..)`,
+`Round To Integer(False)`, `Set Match Time(False)`, `Set Player Score` (F4i),
+`Damage`, `Set Status`, `Modify Player Score`, `Set Ammo`, `Random Real`, the
+throttle, acceleration and facing actions); string tables that are evaluated
+again and again: in a `While` or `For`, a closure of an array function, a rule
+that loops, a rule's conditions, a `Wait Until`, the arguments of an action
+with a re-evaluation option (HUD and in-world text, effects, icons, chases,
+facing, throttle, acceleration, damage and healing modifications: found from
+the catalog by a parameter named `reevaluation` or typed by an enum that is
+one), and a subroutine called from those. The load of `String Split` at each
+evaluation is unmeasured and not modelled, so there is no price to weigh: they
+are never packed, not packed "unless the price says so".
+
+### 10.7 Against the targets
+
+T2 (corpus 5.8% in the study, 5.5% target on HO-1): **not met on the corpus**:
+3.74%. T1 (outline alone, 3.5%) was missed by step 1 (3.00%); with the forms
+the corpus passes 3.5%, but T2, the one this step was meant to reach, is
+1.8 points short. The shortfall: step 1 at 3.00% instead of 3.9% (the depth
+cap and the G1/G3 guards), and the forms at 0.74 points instead of 2.2 because
+only the slots read in game are written. Work +0.41%, inside +0.6%; no
+program larger. Session 2's reading of rc.5 had OverPy's size mode 0.7%
+smaller than M1 `--goal size` (3.00%); that would put it near 3.7%, so
+`--goal size` is now about level with it on the corpus (3.74% against an
+inferred 3.7%). That is inferred from their figure, not measured here
+(OverPy was not run), on 40 programs both compile. HO-1 was not run.
+
+### 10.8 F7: do any of these belong in the default goal?
+
+The three behind `--experimental`, default goal, same build (48 corpus
+programs; the `const-forms` flag is the **wide** form, which writes slots
+nobody read, so it is a ceiling, not a candidate):
+
+| flag | corpus elements | corpus work | 23 workloads | size examples | smaller / larger |
+|---|---:|---:|---:|---:|---|
+| `const-forms` (slot, wide) | -11,298 (-1.94%) | 0 | -277 | -58 | 38 / 0 |
+| `skip-if` | -728 (-0.12%) | -0.02% | -1 | -3 | 35 / 0 |
+| `pack-strings` (flag: packs loops too) | -263 (-0.05%) | ~0 | -34 | -174 | 11 / 0 |
+
+Numbers only; **the default goal is not changed here**. The read-slot form of
+`const-forms` is what could go in the default goal on measured facts: under
+`--goal size` it saves 3,603 on the corpus (0.62%), no program larger, no work
+in the model; the server cost of reading a Bool as a number is unmeasured.
+`skip-if` saves work in the model and 0.12%, but its `Is Alive` negation has
+unread rows (`world.alive-other`). `pack-strings` stays size-only: the load of
+`String Split` per evaluation is not measured. The owner and reviewers decide.
+
+### 10.9 The review's findings and what was done
+
+**Decision after the review (2026-12-17): `pack-strings` is out of `--goal
+size`.** It stays as `--experimental pack-strings`, which packs everything that
+qualifies, until Q-P1 is read in game. It saved 24 corpus elements under
+`--goal size` (step 4) against a risk of wrong output nobody has measured. The
+loop and re-evaluation guards below stay in the pass (`run(.., skip_hot)`) and
+in its tests, but no goal calls them. Everything in 10.3 to 10.8 that says
+step 4 is the figure before this decision; the final `--goal size` figures are
+those of step 3: corpus 561,626 (-3.74%), 23 workloads 23,778, size examples
+2,124, examples 2,149.
+
+
+- **D1** (the allow-all): inverted, 10.2, with a catalog-wide test.
+- **D2** (coercion under a derived entry): the simulator coerces only the read
+  slots and values; the rest is `num.bool-argument-other`, assumed.
+- **D3** (hot packs): conditions, `Wait Until` and re-evaluating actions are
+  hot; tests are the review's repros and a sweep over every re-evaluating
+  action of the catalog.
+- **D4**: the ledger said run 17 moved the host; it was a dummy bot
+  (`Set Move Speed(Global.bot, ..)`). Corrected, with `docs/fidelity.md`.
+- **D5**: a committed `.pyc` removed, `__pycache__/` ignored.
+- `skip-if`: `Min`, `Max` and `Number(x)` are not numbers by what they are.
+- `pack-strings`: an array with a text of spaces only is not packed.
+- **Profanity filter, open (Q-P1).** The pieces of a packed table are joined by
+  the digit 0, and the game's filter reads 4 as a (run 18: `F4g` shown as
+  `***`; a filtered word in a rule title refuses the whole import, in a
+  description it is masked). Whether it reads 0 as o, whether it sees a word
+  formed across a piece boundary (`c`, `ck` joined as `c0ck`), whether it
+  filters a Custom String's text at all, and whether masking would change the
+  value of a split piece are not measured. **What was chosen:** no code check:
+  the filter's list is unknown, so any rule would be a guess in either
+  direction, and a boundary-only rule would still pack the same words in one
+  piece as written. The risk is stated, not closed. **For the next sitting
+  (Q-P1):** paste a rule whose `String Split` table, joined with 0, forms a
+  word the filter masks in a rule title (as run 18 did with `F4g`) that is in
+  none of the pieces, once as a Custom String in an action and once in a
+  condition, and read whether the paste is refused, the text masked, or the
+  pieces unchanged. Until then `pack-strings` under `--goal size` rests on a
+  risk nobody has read; it is 24 corpus elements here (step 4), so leaving it
+  off under `--goal size` costs almost nothing, and that is the owner's call.
+
+### 10.10 Gate
+
+`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -j 4 -- -D
+warnings` and `cargo nextest run --workspace --cargo-profile ci --locked`
+(the generator and differential suites in every mode including `--goal size`)
+pass (1,933 tests, none failed). `perf_baseline`'s `size` rows were
+re-recorded (elements only; the default and speed rows did not move). Default
+goal byte-identical to `main` on 23/23 workloads, 48/48 corpus programs, 6/6
+`examples/` and 16/16 size examples, for each of the three builds (SHA-256 of
+the compiled text, in the script).
+
+### 10.11 After the merge of `phase3/dev` (`e6a89aa0`)
+
+`pack-strings` is out of `--goal size` (10.9) and `phase3/dev` is merged
+(`CHANGELOG.md` was the only conflict). On the merged build, against a build of
+`e6a89aa0`: the default goal's compiled text (SHA-256) is identical on 23/23
+workloads, 48/48 corpus programs, 7/7 `examples/` (dev added one) and 16/16
+size examples. `--goal size` against the default goal: corpus 561,626 of
+583,451, **-3.74%** (21,825 elements), none larger; 23 workloads 23,778 of
+37,250; size examples 2,124 of 2,166; examples 5,139 of 5,263. Work against
+the default goal +0.41%. Behaviour (default against `--goal size`, five
+worlds, 10 s) the same on all 94 programs; `overrust compare` the same on our
+46. Gate on the merged tree: fmt, clippy `-D warnings`, `cargo nextest run
+--workspace --cargo-profile ci` (1,951 tests, none failed), `std_costs --check`,
+the `web` profile build for `wasm32-wasip1`, and the doc tests all pass;
+`perf_baseline` did not move.
+
+### 10.12 `const-settings` (O7) is impossible as specified
+
+O7 of the rc.5 opportunities draft (`docs/research/phase3/opportunities-rc5.md`
+on `phase3/opt-study`), `const-settings`, would read a global set once to a
+Workshop setting as the setting itself, writing the setting at each read and
+freeing the global (292 globals over 16 corpus programs). It needed the game
+to take one setting written at several places. It does not: the Q-S1 paste
+(`bench/ingame/facts3/qs1-settings.ow` on `phase3/sitting-prep`, one
+setting at six places) was refused at import on 2026-12-17 (game 2.26.0.1 - 156318.1): "Each Workshop
+Setting may only be referenced once and must have a unique Name (ignoring
+case and spacing)". So a setting is written at one place, and O7 is not
+pursued. `check` and `compile` now refuse a repeated setting (E0507; ledger
+`import.setting-unique`).

@@ -1,0 +1,9 @@
+[package]
+name = "overrust-json"
+description = "The JSON value, parser and writer the OverRust tools share"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

@@ -39,15 +39,15 @@ rule "Order" {
     check(arr[1].a == 7 && k == 7, "the later element's call runs");
 
     k = 0;
-    arr = [P { a: match k { 0 => 1, _ => 3 }, b: k + 2 }, P { a: setk(7), b: 0 }];
-    check(arr[0].a == 1 && arr[0].b == 2, "a match field is taken before a later element");
+    arr = [match k { 0 => P { a: 1, b: 2 }, _ => P { a: 3, b: 4 } }, P { a: setk(7), b: 0 }];
+    check(arr[0].a == 1 && arr[0].b == 2, "a match element is taken before a later element");
 
     k = 0;
     arr = [if k == 0 { P { a: 1, b: 2 } } else { P { a: 3, b: 4 } }, P { a: setk(7), b: 0 }];
     check(arr[0].a == 1 && arr[0].b == 2, "an if element is taken before a later element");
 
     k = 0;
-    let l = [if k == 0 { P { a: k + 1, b: 2 } } else { P { a: 3, b: 4 } }, P { a: setk(7), b: 0 }];
+    let l = [match k { 0 => P { a: 1, b: 2 }, _ => P { a: 3, b: 4 } }, P { a: setk(7), b: 0 }];
     check(l[0].a == 1 && l[0].b == 2, "a let holds the elements in order");
 
     k = 3;

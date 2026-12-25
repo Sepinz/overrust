@@ -4,7 +4,7 @@
 
 Values are expressions: `let d = distance_between(a, b);`. Arguments may be given by position or by name (`create_hud_text(visible_to: all_players(), header: "x")`), and the ones left out take the game's defaults. Many values also have an operator or a shorter form; see [the language guide](../language.md).
 
-266 values.
+273 values.
 
 ### `ability_charge`
 
@@ -2432,6 +2432,69 @@ server_load_peak() -> Number
 ```
 
 Workshop: Server Load Peak
+
+### `shown_color`
+
+```
+shown_color(entity: Any, viewer: Player) -> Color
+```
+
+Workshop: Test Shown Color
+* tests only: not an element of the game; the simulator answers it, in `#[test]` functions run by `overrust test` (docs/testing.md)
+
+### `shown_position`
+
+```
+shown_position(entity: Any) -> Vector
+```
+
+Workshop: Test Shown Position
+* tests only: not an element of the game; the simulator answers it, in `#[test]` functions run by `overrust test` (docs/testing.md)
+
+### `shown_radius`
+
+```
+shown_radius(entity: Any) -> Number
+```
+
+Workshop: Test Shown Radius
+* tests only: not an element of the game; the simulator answers it, in `#[test]` functions run by `overrust test` (docs/testing.md)
+
+### `shown_sort_order`
+
+```
+shown_sort_order(entity: Any) -> Number
+```
+
+Workshop: Test Shown Sort Order
+* tests only: not an element of the game; the simulator answers it, in `#[test]` functions run by `overrust test` (docs/testing.md)
+
+### `shown_string`
+
+```
+shown_string(entity: Any, viewer: Player) -> String
+```
+
+Workshop: Test Shown String
+* tests only: not an element of the game; the simulator answers it, in `#[test]` functions run by `overrust test` (docs/testing.md)
+
+### `shown_to`
+
+```
+shown_to(entity: Any, player: Player) -> Bool
+```
+
+Workshop: Test Shown To
+* tests only: not an element of the game; the simulator answers it, in `#[test]` functions run by `overrust test` (docs/testing.md)
+
+### `shown_value`
+
+```
+shown_value(entity: Any) -> Number
+```
+
+Workshop: Test Shown Value
+* tests only: not an element of the game; the simulator answers it, in `#[test]` functions run by `overrust test` (docs/testing.md)
 
 ### `sin_deg`
 

@@ -229,7 +229,7 @@ fn refusals_have_their_codes() {
         "E0489",
     );
     refused(
-        "state = match state { State::Idle => State::Idle, _ => other };",
+        "while (match state { State::Idle => State::Idle, _ => other }) == State::Idle { n = 1; }",
         "E0335",
     );
 }

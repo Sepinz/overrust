@@ -1,7 +1,7 @@
 //! `overrust mcp`, `overrust debug` and `overrust trace`, run as an agent
 //! and a terminal run them: the built binary, over its standard streams.
 
-use overrust_lsp::json::{Json, parse};
+use overrust_json::{Json, parse};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
@@ -196,6 +196,28 @@ fn simulate_takes_a_scenario_and_json() {
         &format!(r#"{{"source":{src},"scenario":"all"}}"#),
     );
     assert!(err || text.contains("one world"), "{text}");
+}
+
+/// The note on rules that never ran is a text of its own, so the first one
+/// is the JSON and nothing else.
+#[test]
+fn simulate_json_stays_json_beside_a_note() {
+    let mut a = Agent::start();
+    let src = quote(
+        "global n: Number = 0;\nrule \"left\" on player_left_match(team: All, player: All) { n += 1; }\n",
+    );
+    let r = a.ask(
+        "tools/call",
+        &format!(
+            r#"{{"name":"overrust_simulate","arguments":{{"source":{src},"json":true,"seconds":1}}}}"#
+        ),
+    );
+    let content = r.at(&["result", "content"]).as_arr();
+    let text = |k: usize| content[k].get("text").as_str().unwrap();
+    assert_eq!(content.len(), 2, "{r}");
+    let j = parse(text(0).trim()).expect("the whole first text is JSON");
+    assert_eq!(j.get("schema").as_u32(), Some(2));
+    assert!(text(1).contains("never happened"), "{}", text(1));
 }
 
 #[test]
@@ -405,4 +427,62 @@ fn trace_prints_actions_and_changes() {
             .is_some_and(|n| n > 0.0),
         "{text}"
     );
+}
+
+#[test]
+fn trace_builds_the_goal_and_flags_it_is_given() {
+    // A one-action `If` is a `Skip If` under `--goal size`.
+    let dir = std::env::temp_dir().join(format!("overrust-cli-{}-goal", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("goal.ovr");
+    std::fs::write(
+        &path,
+        "global n: Number = 0;\nglobal k: Number = 0;\n\
+         rule \"r\" {\n    if k == 0 {\n        n = 1;\n    }\n    wait(1);\n    k = 1;\n}\n",
+    )
+    .unwrap();
+    let path = path.to_string_lossy().into_owned();
+    let trace = |extra: &[&str]| {
+        let out = Command::new(EXE)
+            .args(["trace", &path, "--seconds", "0.1"])
+            .args(extra)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(
+            out.status.success(),
+            "{extra:?}: {text}\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        text
+    };
+    let default = trace(&[]);
+    assert!(
+        default.contains("  If\n") && !default.contains("Skip If"),
+        "{default}"
+    );
+    let size = trace(&["--goal", "size"]);
+    assert!(size.contains("  Skip If\n"), "{size}");
+    assert!(trace(&["--experimental", "outline"]).contains("ran 0.10 s"));
+    for (bad, want) in [
+        (
+            ["--goal", "tiny"],
+            "`--goal` takes size, balanced, speed or a number",
+        ),
+        (
+            ["--experimental", "nope"],
+            "unknown experimental flag `nope`",
+        ),
+    ] {
+        let out = Command::new(EXE)
+            .args(["trace", &path])
+            .args(bad)
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(want),
+            "{bad:?}"
+        );
+    }
 }

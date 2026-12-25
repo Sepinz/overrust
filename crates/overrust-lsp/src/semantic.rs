@@ -3,11 +3,11 @@
 //! variant read differently, and a name from the game's own catalogue
 //! (`heal`, `Team::Team1`) differs from one the program declares.
 
-use crate::json::{Json, obj};
 use crate::server::{Server, name_of_uri};
 use crate::text::LineIndex;
 use crate::walk::all_items;
 use overrust_compiler::index::RefKind;
+use overrust_json::{Json, obj};
 use overrust_syntax::ast::ItemKind;
 use std::io::Write;
 

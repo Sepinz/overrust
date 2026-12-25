@@ -1,0 +1,31 @@
+global xs: Array<Number>;
+global a: Number;
+global b: Number;
+global d: Number;
+global e: Number;
+global f: Number;
+global g: Number;
+global x: Number;
+global y: Number;
+
+rule "init" {
+    xs = [1, 2, 3];
+    a = 0;
+    b = 8;
+    d = 4;
+    e = 7;
+    f = 4;
+    g = 5;
+}
+
+rule "r0" {
+    wait(10);
+    for i in 0..3 {
+        y += (g * e);
+        x = (((d + b) - 1) * ((a * f) - 1)) + xs[i];
+        if (((d + b) - 1) * ((a * f) - 1)) > 13 { y += (g * e); }
+    }
+    x = (g * e);
+    wait(0.25);
+    loop_if_condition_is_true();
+}

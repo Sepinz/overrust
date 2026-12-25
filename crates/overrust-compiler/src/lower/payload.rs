@@ -208,6 +208,19 @@ impl<'a> Lowerer<'a> {
         (!function).then_some(Type::of(Base::Struct(si as u16)))
     }
 
+    /// Whether `callee`, a path of an enum with payloads
+    /// ([`Self::is_variant_path`]), names one of its variants.
+    pub(crate) fn names_a_variant(&self, callee: AstExpr) -> bool {
+        let ExprKind::Path(segs) = &self.ast.expr(callee).kind else {
+            return false;
+        };
+        let [en, var] = segs.as_slice() else {
+            return false;
+        };
+        self.enum_named(*en)
+            .is_some_and(|si| self.structs[si].variants.iter().any(|v| v.name == var.sym))
+    }
+
     /// Whether `callee` is `Enum::Variant` of an enum with payloads.
     pub(crate) fn is_variant_path(&self, callee: AstExpr) -> bool {
         matches!(&self.ast.expr(callee).kind,
@@ -313,9 +326,17 @@ impl<'a> Lowerer<'a> {
             .map(|d| self.name(d.name).to_string())
             .collect();
         let sug = suggest(&v, cands.iter().map(String::as_str)).map(str::to_string);
+        // An enum named as a package hides it in paths.
+        let note = self.enum_package_note(Ident {
+            sym: en,
+            span: var.span,
+        });
         let d = self.err("E0412", format!("no variant `{v}` in enum `{e}`"), var.span);
         if let Some(s) = sug {
             d.help.push(format!("did you mean `{e}::{s}`?"));
+        }
+        if let Some(note) = note {
+            d.notes.push(note);
         }
         None
     }
@@ -512,6 +533,18 @@ impl<'a> Lowerer<'a> {
         };
         if self.name(owner.sym) != "Self" {
             self.note_item(owner.span, ItemRef::Struct(si as u16));
+        }
+        // A call `s::bump()` with no variant `bump`, where the enum hides
+        // a package `s`: E0510 says so, as for an enum without data (a
+        // path `s::C` is E0412 with a note, as there too).
+        let named = self.structs[si].variants.iter().any(|v| v.name == var.sym);
+        if !named
+            && matches!(args, CtorArgs::Tuple(_))
+            && self.name(owner.sym) != "Self"
+            && self.hides_a_package(owner)
+        {
+            self.lower_ctor_args(args);
+            return None;
         }
         let Some(vi) = self.variant_of(si, var) else {
             self.lower_ctor_args(args);
@@ -1125,15 +1158,16 @@ impl<'a> Lowerer<'a> {
     }
 
     /// `match` on an enum with payloads, used as a value.
-    pub(crate) fn enum_match_value(
+    pub(crate) fn enum_match_val(
         &mut self,
         scrutinee: AstExpr,
         arms: &[MatchExprArm],
         expected: Option<Type>,
         span: Span,
-    ) -> (ExprId, Type) {
+        agg: bool,
+    ) -> Val {
         let Some((si, leaves, temps)) = self.value_scrutinee(scrutinee) else {
-            return (self.b.null(), Type::ERROR);
+            return Val::S(self.b.null(), Type::ERROR);
         };
         if let Some(a) = arms.iter().find(|a| self.calls_sub(a.value)) {
             self.conditional_sub_call(self.span_of(a.value));
@@ -1141,7 +1175,7 @@ impl<'a> Lowerer<'a> {
         let tag = self.leaf_read(&leaves[0]);
         let nv = self.structs[si].variants.len();
         let mut covered = vec![false; nv];
-        let mut branches: Vec<(ExprId, Vec<Stmt>, ExprId)> = Vec::new();
+        let mut branches: Vec<(ExprId, Vec<Stmt>, Val)> = Vec::new();
         let mut default = None;
         let m = self.mark();
         let mut ty: Option<Type> = None;
@@ -1154,7 +1188,7 @@ impl<'a> Lowerer<'a> {
                     None => {
                         // Its value is still checked.
                         self.push_scope();
-                        self.expr(arm.value, expected.or(ty));
+                        self.arm_val(arm.value, expected.or(ty), agg);
                         self.pop_scope();
                         self.take_since(&m);
                         continue;
@@ -1176,7 +1210,8 @@ impl<'a> Lowerer<'a> {
             if let Some(p) = pats.first() {
                 self.bind_reads(si, p, &leaves);
             }
-            let (v, vt) = self.expr(arm.value, expected.or(ty));
+            let v = self.arm_val(arm.value, expected.or(ty), agg);
+            let vt = v.ty();
             self.pop_scope();
             let stmts = self.take_since(&m);
             ty = Some(match ty {
@@ -1216,7 +1251,7 @@ impl<'a> Lowerer<'a> {
                                 .join(", ")
                         ));
                     }
-                    return (self.b.null(), Type::ERROR);
+                    return Val::S(self.b.null(), Type::ERROR);
                 }
             }
         };
@@ -1224,9 +1259,9 @@ impl<'a> Lowerer<'a> {
         if branches.is_empty() {
             let (stmts, v) = default;
             self.restore(stmts);
-            return (v, ty);
+            return v;
         }
-        (self.branch_value(m, branches, default, ty), ty)
+        self.branch_val(m, branches, default, ty)
     }
 
     // ------------------------------------------------------------ if let
@@ -1320,7 +1355,8 @@ impl<'a> Lowerer<'a> {
 
     /// `if let Enum::Variant { .. } = cond { then } else { els }` used as
     /// a value.
-    pub(crate) fn enum_if_let_value(
+    #[allow(clippy::too_many_arguments)] // the match's parts, and whether its arms are structs
+    pub(crate) fn enum_if_let_val(
         &mut self,
         pat: AstExpr,
         cond: AstExpr,
@@ -1328,17 +1364,18 @@ impl<'a> Lowerer<'a> {
         els: AstExpr,
         expected: Option<Type>,
         span: Span,
-    ) -> (ExprId, Type) {
+        agg: bool,
+    ) -> Val {
         if self.calls_sub(then) || self.calls_sub(els) {
             self.conditional_sub_call(span);
         }
         let Some((si, leaves, temps)) = self.value_scrutinee(cond) else {
-            self.expr(then, expected);
-            self.expr(els, expected);
-            return (self.b.null(), Type::ERROR);
+            self.arm_val(then, expected, agg);
+            self.arm_val(els, expected, agg);
+            return Val::S(self.b.null(), Type::ERROR);
         };
         let Some(p) = self.enum_pattern(si, pat) else {
-            return (self.b.null(), Type::ERROR);
+            return Val::S(self.b.null(), Type::ERROR);
         };
         let tag = self.leaf_read(&leaves[0]);
         let tv = self.structs[si].variants[p.vi].tag;
@@ -1347,17 +1384,18 @@ impl<'a> Lowerer<'a> {
         let m = self.mark();
         self.push_scope();
         self.bind_reads(si, &p, &leaves);
-        let (t, tt) = self.expr(then, expected);
+        let t = self.arm_val(then, expected, agg);
+        let tt = t.ty();
         self.pop_scope();
         let then_stmts = self.take_since(&m);
-        let (f, ft) = self.expr(els, expected.or(Some(tt)));
+        let f = self.arm_val(els, expected.or(Some(tt)), agg);
+        let ft = f.ty();
         let else_stmts = self.take_since(&m);
         for t in temps {
             self.touch_local(t);
         }
         let ty = self.unify(tt, ft, self.span_of(els));
-        let v = self.branch_value(m, vec![(c, then_stmts, t)], (else_stmts, f), ty);
-        (v, ty)
+        self.branch_val(m, vec![(c, then_stmts, t)], (else_stmts, f), ty)
     }
 }
 

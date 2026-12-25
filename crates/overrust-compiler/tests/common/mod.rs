@@ -67,17 +67,33 @@ pub fn modes() -> Vec<(String, Options)> {
             },
         ));
     }
-    // Every other combination of the default passes: a pass may rely on
-    // another having run (or not run) first, and each subset is a program
-    // a user can ask for with `--no-opt`.
-    for mask in 1..(1u32 << PASSES.len()) {
+    // Every other combination of the default passes of every goal: a pass
+    // may rely on another having run (or not run) first, and each subset
+    // is a program a user can ask for with `--no-opt`.
+    let every: Vec<&str> = (PASSES.iter().filter(|p| p.goal.is_none()))
+        .map(|p| p.name)
+        .filter(|n| !TEMPS.contains(n) && *n != FORMS)
+        .collect();
+    let mut sets: Vec<Vec<&str>> = subsets(&every);
+    // The three passes on temporaries, in every combination: with all the
+    // others on, with each of those they work with off, and alone. (Every
+    // combination of all nine would be 511 builds of each program.)
+    for off in subsets(TEMPS) {
+        sets.push(off.clone());
+        for other in ["fold", "inline-locals", "hoist"] {
+            sets.push([&[other][..], &off].concat());
+        }
+        sets.push([&every[..], &off].concat());
+    }
+    // The short numbers come after every other pass: off alone, off with
+    // the last that moves values, and off with all of them.
+    sets.push(vec![FORMS]);
+    sets.push(vec!["hoist", FORMS]);
+    sets.push([&every[..], TEMPS, &[FORMS]].concat());
+    for off in sets {
         let mut passes = Passes::default();
-        let mut off = Vec::new();
-        for (i, pass) in PASSES.iter().enumerate() {
-            if mask & (1 << i) != 0 {
-                passes.disable(pass.name);
-                off.push(pass.name);
-            }
+        for name in &off {
+            assert!(passes.disable(name), "no pass `{name}`");
         }
         out.push((
             format!("--no-opt={}", off.join(",")),
@@ -87,7 +103,38 @@ pub fn modes() -> Vec<(String, Options)> {
             },
         ));
     }
+    // A pass of one goal, off in that goal (it changes nothing in another).
+    for pass in PASSES {
+        if let Some(goal) = pass.goal {
+            out.push((
+                format!("--goal {} --no-opt={}", goal.name(), pass.name),
+                Options {
+                    goal,
+                    passes: Passes::default().without(pass.name),
+                    ..Options::default()
+                },
+            ));
+        }
+    }
     out
+}
+
+/// The pass that writes a 0 or 1 short (`src/constforms.rs`).
+const FORMS: &str = "short-numbers";
+
+/// The default passes on temporaries (`src/temps/`).
+const TEMPS: &[&str] = &["dead-temp", "copy-coalesce", "tmp-forward"];
+
+/// Every subset of `names` but the empty one.
+fn subsets<'a>(names: &[&'a str]) -> Vec<Vec<&'a str>> {
+    (1..1u32 << names.len())
+        .map(|mask| {
+            (names.iter().enumerate())
+                .filter(|(i, _)| mask & (1 << i) != 0)
+                .map(|(_, n)| *n)
+                .collect()
+        })
+        .collect()
 }
 
 /// Maps `f` over `items` on every available core and returns the results

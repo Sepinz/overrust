@@ -7,10 +7,14 @@
 //! frames: one per subroutine call.
 
 use super::eval::{Arith, append, remove};
+use super::groups::Reads;
 use super::value::Value;
 use super::{Effect, Sim, TICK};
 use crate::ir::{Expr, ExprId, Src, Stmt, VarIdx};
 use overrust_catalog::ActionId;
+
+/// `Append To Array` among the operations of a `Modify`.
+const APPEND: u16 = 8;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Ins<'p> {
@@ -239,6 +243,8 @@ pub(crate) struct Thread {
     /// (action list, position) per call.
     pub frames: Frames,
     pub wake: u32,
+    /// The tick its current `Wait` began (its start, before any).
+    pub slept: u32,
     pub wait: Wait,
     pub prev_cond: bool,
     /// The values of the event that started it (test world).
@@ -349,6 +355,7 @@ impl Thread {
             root,
             frames: Frames::new((root, 0)),
             wake: tick,
+            slept: tick,
             wait: Wait::None,
             prev_cond: true,
             data: None,
@@ -358,6 +365,7 @@ impl Thread {
     pub fn restart(&mut self, tick: u32) {
         self.frames = Frames::new((self.root, 0));
         self.wake = tick;
+        self.slept = tick;
         self.wait = Wait::None;
     }
 }
@@ -488,6 +496,7 @@ where
                         f.1 = pc + 1;
                     }
                     t.wake = self.tick + ticks;
+                    t.slept = self.tick;
                     t.wait = w;
                     return Turn::Waiting;
                 }
@@ -526,7 +535,7 @@ where
         let ev = t.ev;
         match ins {
             Ins::If { cond, next } => {
-                if self.eval(cond, ev).truthy() {
+                if self.eval_true(cond, ev) {
                     Next::Go(pc + 1)
                 } else {
                     Next::Go(self.branch(code, next, ev))
@@ -547,13 +556,16 @@ where
                     let pl = player.map(|p| self.eval(p, ev));
                     let v = self.for_var(pl.as_ref(), var);
                     let s = self.eval(step, ev).to_num();
+                    if matches!(v, Value::Bool(_) | Value::Null) {
+                        self.rely(super::fidelity::BOOL_ARGUMENT_OTHER.dep());
+                    }
                     self.set_for_var(pl.as_ref(), var, Value::num(v.to_num() + s));
                     Next::Go(self.for_test(head, pl.as_ref(), var, stop, step, end, ev))
                 }
                 _ => Next::Go(head),
             },
             Ins::While { cond, end } => {
-                if self.eval(cond, ev).truthy() {
+                if self.eval_true(cond, ev) {
                     Next::Go(pc + 1)
                 } else {
                     Next::Go(end + 1)
@@ -587,7 +599,7 @@ where
         loop {
             match self.code[code][at] {
                 Ins::ElseIf { cond, next, .. } => {
-                    if self.eval(cond, ev).truthy() {
+                    if self.eval_true(cond, ev) {
                         return at + 1;
                     }
                     at = next;
@@ -606,6 +618,12 @@ where
 
     fn for_var(&mut self, player: Option<&Value>, var: VarIdx) -> Value {
         match player {
+            // The writes to a group's variable do nothing here, so its
+            // read is not the first player's.
+            Some(Value::Array(_)) => {
+                self.rely(super::fidelity::GROUP_FOR.dep());
+                Value::ZERO
+            }
             Some(p) => self.read_player_var(p, var.0),
             None => self.read_global(var.0),
         }
@@ -616,6 +634,24 @@ where
             Some(p) => self.set_player_var(p, var.0, v),
             None => self.set_global(var.0, v),
         }
+    }
+
+    /// Records what a `For` rests on whose control variable, stop or step is
+    /// a Bool or Null when it is tested: a `True` step of the global form, the
+    /// other two numbers, was read (E01 L1, `num.bool-argument`); any other
+    /// is assumed.
+    fn rely_for_values(&mut self, bounds: [&Value; 2], step: &Value, player: bool) {
+        let short = |v: &Value| matches!(v, Value::Bool(_) | Value::Null);
+        let bounds = bounds.into_iter().any(short);
+        if !(bounds || short(step)) {
+            return;
+        }
+        let read = matches!(step, Value::Bool(true)) && !(player || bounds);
+        self.rely(if read {
+            super::fidelity::BOOL_ARGUMENT.dep()
+        } else {
+            super::fidelity::BOOL_ARGUMENT_OTHER.dep()
+        });
     }
 
     /// The loop test of `For`; the stop and step are evaluated each time.
@@ -633,14 +669,26 @@ where
         // On a player who left it runs no turn, whatever the variable reads
         // (p9-left-writes.ow, 2026-12-13: an observation, `var.leaver-for`).
         let leaver = matches!(player, Some(Value::Player(p)) if self.is_leaver(*p));
-        let v = self.for_var(player, var).to_num();
-        let stop = self.eval(stop, ev).to_num();
-        let step = self.eval(step, ev).to_num();
+        let v = self.for_var(player, var);
+        let (stop_at, step_at) = (stop, step);
+        let stop = self.eval(stop, ev);
+        let step = self.eval(step, ev);
+        self.rely_for_values([&v, &stop], &step, player.is_some());
+        let (v, stop, step) = (v.to_num(), stop.to_num(), step.to_num());
         // A step of 0 counts up: `For(i, 0, 3, 0)` runs for ever (check F1,
         // 2026-12-01), as W0107 warns.
         if leaver {
             self.rely_leaver_for(player);
             return end + 1;
+        }
+        if !self.constant(stop_at) {
+            self.rely(super::fidelity::FOR_REEVALUATES.dep());
+        }
+        if !self.constant(step_at) {
+            self.rely(super::fidelity::FOR_STEP.dep());
+        }
+        if v != stop && super::fidelity::near_equal(v, stop) {
+            self.rely(super::fidelity::FOR_BAND.dep());
         }
         let go = if step >= 0.0 { v < stop } else { v > stop };
         if go { head + 1 } else { end + 1 }
@@ -654,6 +702,7 @@ where
             Some(&e) => s.eval(e, ev),
             None => Value::Null,
         };
+        let arg_true = |s: &mut Self, i: usize| args.get(i).is_some_and(|&e| s.eval_true(e, ev));
         if id == a.wait {
             let secs = arg(self, 0).to_num();
             let w = match arg(self, 1) {
@@ -668,8 +717,11 @@ where
             let secs = arg(self, 1).to_num();
             let cond = args.first().copied();
             if let Some(cond) = cond
-                && !self.eval(cond, ev).truthy()
+                && !self.eval_true(cond, ev)
             {
+                if !self.waits_for_joins(cond) {
+                    self.rely(super::fidelity::WAIT_UNTIL.dep());
+                }
                 let deadline = self.tick + wait_ticks(secs);
                 return Next::Wait(1, Wait::Until { cond, deadline });
             }
@@ -679,7 +731,7 @@ where
             return Next::Abort;
         }
         if id == a.abort_if {
-            return if arg(self, 0).truthy() {
+            return if arg_true(self, 0) {
                 Next::Abort
             } else {
                 Next::Go(pc + 1)
@@ -697,7 +749,7 @@ where
             return Next::Restart;
         }
         if id == a.loop_if {
-            return if arg(self, 0).truthy() {
+            return if arg_true(self, 0) {
                 Next::Restart
             } else {
                 Next::Go(pc + 1)
@@ -715,8 +767,11 @@ where
             let (go, n) = if id == a.skip {
                 (true, arg(self, 0).to_num())
             } else {
-                (arg(self, 0).truthy(), arg(self, 1).to_num())
+                (arg_true(self, 0), arg(self, 1).to_num())
             };
+            if go && (n < 0.0 || n.fract() != 0.0) {
+                self.rely(super::fidelity::SKIP_COUNT.dep());
+            }
             let n = if go { n.max(0.0) as usize } else { 0 };
             // A skip past the end ends the rule; a huge count must not wrap.
             return Next::Go(pc.saturating_add(1).saturating_add(n));
@@ -745,18 +800,36 @@ where
         self.chase_action(id, args, ev);
         // Everything else acts on the game world: apply what the world
         // model knows of it, and record it.
-        let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
+        // A creation the `shown_*` queries can read records the values of
+        // its `Evaluate Once`s as it evaluates them (`shown.rs`).
+        let records = self.shown.is_some() && super::shown::shows(id);
+        if records {
+            self.once_seen = Some(Vec::new());
+        }
+        let mut vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
+        let seen = if records {
+            self.once_seen.take().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let f = self.cat.action(id);
+        self.number_slots(f.ident, &f.params, &mut vals);
         let at = self.here();
         self.live.maker = ev;
         let made = self.world_effects(id, &vals, at);
         self.live.maker = None;
+        if let Some(k) = made
+            && self.shown.is_some()
+        {
+            self.keep_shown(id, k, args, &vals, seen, ev);
+        }
         if made.is_none() && self.live.last_refused() == Some(super::entities::Counts::Entity) {
             self.rely(super::fidelity::ENTITY_CAP.dep());
         }
         if super::recurring::ongoing(id, &vals) {
             self.rely(super::fidelity::ONGOING_REEVAL.dep());
         }
-        if self.effects.len() >= super::MAX_EFFECTS {
+        if self.effects_made >= super::MAX_EFFECTS as u64 {
             self.clip_at(super::clip::Cap::Effects);
             return Next::Abort;
         }
@@ -774,10 +847,10 @@ where
             at,
             seen,
         };
-        if super::churn::repeats(&self.effects, &effect) {
+        if super::churn::repeats(self.last_effect(), &effect) {
             return Next::Go(pc + 1);
         }
-        self.effects.push(effect);
+        self.record_effect(effect);
         Next::Go(pc + 1)
     }
 
@@ -873,8 +946,8 @@ where
         let modify = id == a.mod_gv || id == a.mod_pv || id == a.mod_gv_at || id == a.mod_pv_at;
         // The values after the target, evaluated in order.
         let n_rest = args.len().saturating_sub(at + 1);
-        let rest = Rest::collect(n_rest, args[at + 1..].iter().map(|&e| self.eval(e, ev)));
-        let rest = rest.as_slice();
+        let values = &args[at + 1..];
+        let mut rest = Rest::collect(n_rest, values.iter().map(|&e| self.eval(e, ev)));
         // The players it applies to (one, or each of an array), in order.
         let (single, group) = if player {
             match self.eval(args[0], ev) {
@@ -886,7 +959,19 @@ where
         };
         let get = |rest: &[Value], i: usize| rest.get(i).cloned().unwrap_or(Value::Null);
         let count = group.as_ref().map_or(1, |g| g.len());
+        let mut again = false;
+        if group.is_some() && count > 1 {
+            let reads = Reads::of(self.prog, super::eval::ops(), args[0], var, values, indexed);
+            for rule in reads.rests_on(modify) {
+                self.rely(rule.dep());
+            }
+            again = !modify && reads.again();
+        }
         for k in 0..count {
+            if again && k > 0 {
+                rest = Rest::collect(n_rest, values.iter().map(|&e| self.eval(e, ev)));
+            }
+            let rest = rest.as_slice();
             let target = match &group {
                 Some(g) => g[k].clone(),
                 None => single.clone(),
@@ -907,7 +992,11 @@ where
                     let mut i = super::eval::fractional_index(raw);
                     if raw == -1.0 {
                         // Element 0 is written (arrays.ow Q8a, 2026-12-13).
-                        self.rely(super::fidelity::ARRAY_NEGATIVE_WRITE.dep());
+                        self.rely(if m {
+                            super::fidelity::ARRAY_NEGATIVE_MODIFY.dep()
+                        } else {
+                            super::fidelity::ARRAY_NEGATIVE_WRITE.dep()
+                        });
                         i = 0.0;
                     } else if i < 0.0 {
                         self.rely(super::fidelity::ARRAY_NEGATIVE_WRITE_OTHER.dep());
@@ -925,6 +1014,12 @@ where
                     let mut items = old.items().as_ref().clone();
                     let elem = items.get(i).cloned().unwrap_or(Value::ZERO);
                     let v = if m {
+                        if i >= items.len()
+                            && matches!(old, Value::Array(_))
+                            && matches!(get(rest, 1), Value::Enum(_, APPEND))
+                        {
+                            self.rely(super::fidelity::ARRAY_APPEND_PAST_END.dep());
+                        }
                         self.modify(&elem, &get(rest, 1), &get(rest, 2))
                     } else {
                         get(rest, 1)
@@ -964,7 +1059,7 @@ where
         ];
         match *op as usize {
             k @ 0..=7 => self.arith(ar[k], old, v),
-            8 => {
+            k if k == APPEND as usize => {
                 let n = old.items().len() as u64;
                 self.count_proposed(|u| u.array_length += n);
                 append(old, v)
@@ -980,8 +1075,12 @@ where
             10 => {
                 let n = old.items().len() as u64;
                 self.count_proposed(|u| u.array_length += n);
-                let i = v.to_num().floor();
+                let raw = v.to_num();
+                let i = raw.floor();
                 let mut items = old.items().as_ref().clone();
+                if raw != i || i < 0.0 || i >= items.len() as f64 {
+                    self.rely(super::fidelity::ARRAY_REMOVE_INDEX.dep());
+                }
                 if i >= 0.0 && (i as usize) < items.len() {
                     items.remove(i as usize);
                 }
@@ -1000,7 +1099,8 @@ pub(crate) enum Next {
     Abort,
 }
 
-/// Server ticks a wait lasts: at least one.
+/// Server ticks a wait lasts: at least one (`sched.wait-length`, an
+/// assumption no run records, as nearly every one would).
 fn wait_ticks(secs: f64) -> u32 {
     let t = (secs / TICK - 1e-6).ceil();
     if t.is_finite() {

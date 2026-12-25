@@ -1,6 +1,10 @@
 # Status
 
-_Last updated: 2026-12-24, for 1.0.0-rc.8 (released 2026-12-24): a corrective
+_Last updated: 2026-12-25, for 1.0.0-rc.9 (released 2026-12-25): the second
+Phase III release, with smaller output at every goal, the debugger, the
+simulator and warnings
+([qualification/v1.0.0-rc.9.md](qualification/v1.0.0-rc.9.md)).
+1.0.0-rc.8 (2026-12-24) was a corrective
 release for 1.0.0-rc.7, with one fix, of a value kept in a local and then
 assigned to several players
 ([qualification/v1.0.0-rc.8.md](qualification/v1.0.0-rc.8.md)).
@@ -36,6 +40,18 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
+* New in 1.0.0-rc.9 (Phase III, second release): every goal drops
+  temporaries a program does not need and writes a 0 or 1 as `False` or
+  `True` where the game was seen to read it as the number; `--goal size`
+  also shares functions, writes subroutines called once in place and never
+  gets larger from hoisting; the result of a function assigned to several
+  players is one value for all; a `match` or an `if let` can give a struct
+  or an enum; the debugger shows a local only while its variable is its
+  own, follows recursion and shared code, and debugs the build of
+  `overrust.goal`; the simulator assigns to several players as the game was
+  seen to; E0506 and E0507 refuse what the game refuses at import; W0115
+  names a subroutine that needs an event player and has none, and W0109
+  covers locals.
 * New in 1.0.0-rc.8 (corrective): `let v = (gs as Any).n + 5; gs.n = v;`,
   with `gs` several players, gives all of them the value of `v`; the
   compiler no longer writes a value into an assignment to several players
@@ -347,8 +363,20 @@ counter live across a recursive call in the loop is now E0464
     test outlines random programs, inlines the calls back and requires the
     original program.
     Since P1b step 1 `--goal size` runs it (rate 0, no profile): 3.00% fewer
-    elements on the corpus than the default goal; see
-    [optimisation.md](optimisation.md).
+    elements on the corpus than the default goal; since steps 2 to 4 it
+    also writes 0 and 1 in the Number slots read in game as `False`/`True`, a one-action `If`
+    as `Skip If`: 3.74% on the 48 corpus programs (string tables stay as
+    written under `--goal size` until Q-P1 is read). Since M3-a it also
+    writes a subroutine called once in place of its call and compiles a
+    function called twice or more as a subroutine where that is smaller:
+    3.92%. The size goal puts elements first and keeps no bound on the work
+    it adds. Against the default goal in 1.0.0-rc.9 (2026-12-25): corpus,
+    summed, +0.40% at 60 s and +0.27% at 300 s, one program +3.53% and
+    +1.33%; in-repo test programs, summed, +3.0% at 60 s, 71 of 139 more, at
+    most +88.4% (`tests/behaviour/fields_v03.ovr`, 300 s). On 2026-12-19,
+    before later changes: +0.28% at 300 s, one program +3.80% at 60 s,
+    in-repo at most +31.2% (`tests/behaviour/checks.ovr`), probes written for
+    it +20.3%. See [optimisation.md](optimisation.md).
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an
@@ -659,9 +687,15 @@ on either.
   what it does; and with `--goal size` a mode near the 128-subroutine
   limit can leave a test too few subroutines (E0476, where rc.4 ran it).
   `--goal size` compiles 2.2 times slower than in rc.4. They remain in
-  1.0.0-rc.6, which adds one: an enum-valued `match` or `if let` refused
-  in an argument the game keeps evaluating (E0335) can be followed by an
-  E0313 where its value is passed on.
+  1.0.0-rc.9. (The one 1.0.0-rc.6 added, an enum-valued `match` refused in
+  an argument the game keeps evaluating, is gone: it is accepted.)
+* Limits of 1.0.0-rc.9: `--goal size` takes about 1.5 times as long to compile as
+  in 1.0.0-rc.8, summed over the 48 OverPy programs of the corpus that
+  compile, since it builds a program in more than one way and keeps the
+  smallest. A group of players is taken for one player wherever the source
+  calls it `Player` (a cast, a declared type, an array whose first element
+  is one), so there a function's result can still come out different for
+  each of them.
 * The static analysis is a model of the program, not of the game. A
   loop's exit that depends on game state is "possible", not proven; a
   heavy stretch (W0602) is measured in simulated work units, which are
@@ -683,7 +717,7 @@ on either.
   call. Recursion that needs a value after its own call saves it on a
   stack (Phase II A3); an array needed after the call
   is still an error (E0464). Two rules running a subroutine that waits
-  share its parameters (W0109), and its stack if it recurses (W0110).
+  share its parameters and locals (W0109), and its stack if it recurses (W0110).
   The stack holds 1,000 values; only simulated games check the depth
   (W0652). The game nests at least 1,001 calls (check C6, 2026-12-01),
   and the patch notes of 2020-02-25 give a limit of 1,024. The simulator
@@ -725,8 +759,9 @@ on either.
 * Phase II limits (each in
   [qualification/phase2-final.md](qualification/phase2-final.md)):
   * `Option` holds only `Player`, and an option cannot go in an array (B2).
-  * A `match` or `if let` that produces an enum value, and `let` patterns
-    (`let State::X(a) = s;`), are not supported (B3).
+  * A `match` or `if let` that produces an enum value cannot stand in a
+    condition or a closure, nor end a function without `return`; `let`
+    patterns (`let State::X(a) = s;`) are not supported (B3).
   * `#[each]` is not taken by methods, structs or enums, and `{param}` is
     not replaced inside a string (B5).
   * Generics use static dispatch: no associated types, const generics,
@@ -781,11 +816,14 @@ on either.
   inside the bounds A16 and X9 set ([1.0e-5, 1e-4)), and the ordered
   comparisons take numbers within it as equal (N8); a wait lasts at least one tick; `For` re-evaluates its
   stop and step every iteration; appending to a variable holding 0 gives
-  a one-element array; `And`/`Or` evaluate both operands. A rule's
+  a one-element array (to an element read past the end of an array the
+  game gave [0, 7] instead: `array.append-past-end`, contradicted); `And`/`Or` evaluate both operands. A rule's
   conditions stop at the first false one (S12, measured); their work is
   counted only when what they read changes (A18, A19), and a rule that
   the game may see change late is recorded (`cond.sampled`,
-  `cond.volatile`). The string functions are computed on known texts
+  `cond.volatile`), as is one started by drawing a random value again
+  (`cond.random`, contradicted: beside a global nothing writes, the game
+  started such a rule 0 times). The string functions are computed on known texts
   (edge cases: checks A13, I9). Values the world does not model (facing,
   ultimate charge, ...) are deterministic stand-ins that hold by the
   value's nature (per tick, slow, per player, the match, static);

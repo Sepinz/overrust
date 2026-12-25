@@ -3,6 +3,7 @@
 //! small programs whose behaviour is worked out by hand.
 
 use overrust_compiler::MemLoader;
+use overrust_compiler::goal::Goal;
 use overrust_debug::engine::{
     BreakpointSpec, Event, Exception, Query, Reason, Reply, Resume, Stopped, VarOut,
 };
@@ -109,11 +110,16 @@ impl Driver {
 
     /// Variables of a scope of the top frame.
     fn scope(&self, thread: u32, name: &str) -> Vec<VarOut> {
+        self.scope_of(thread, 0, name)
+    }
+
+    /// [`Self::scope`] of the frame `at` calls up.
+    fn scope_of(&self, thread: u32, at: usize, name: &str) -> Vec<VarOut> {
         let Reply::Stack(frames) = self.s.query(Query::Stack { thread }) else {
             panic!()
         };
         let Reply::Scopes(scopes) = self.s.query(Query::Scopes {
-            frame: frames[0].id,
+            frame: frames[at].id,
         }) else {
             panic!()
         };
@@ -1289,4 +1295,1528 @@ fn a_packed_local_in_an_outer_recursive_frame_is_not_the_callees() {
             }
         }
     }
+}
+
+/// `val` is written straight to `gb`, and its copy on line 12 goes.
+const STRAIGHT: &str = "\
+global ga: Number = 1;
+global gb: Number = 0;
+
+rule \"r\" {
+    wait(1);
+    let mut val = 0;
+    if ga > 0 {
+        val = ga * 7;
+    } else {
+        val = ga + 5;
+    }
+    gb = val;
+    gb += 1;
+    let unused = val;
+    ga = gb;
+}
+";
+
+#[test]
+fn a_local_written_straight_to_a_variable_shows_until_that_changes() {
+    let target = Target {
+        optimize: true,
+        ..Target::default()
+    };
+    let mut d = start(STRAIGHT, target, &[8, 12, 15]);
+    let at = |d: &mut Driver| {
+        let s = d.stop().expect("a stop");
+        let line = s.at.as_ref().unwrap().line;
+        let v = named(&d.scope(s.thread, "Locals"), "val").value.clone();
+        d.s.resume(Resume::Continue);
+        (line, v)
+    };
+    assert_eq!(at(&mut d), (8, "0".to_string()));
+    // The copy has no code left: the breakpoint is on the line after it.
+    assert_eq!(at(&mut d), (13, "7".to_string()));
+    // `gb` is 8 now, which `val` never was; `unused`, not in the program,
+    // still reads it in the source.
+    let (line, v) = at(&mut d);
+    assert_eq!(line, 15);
+    assert!(v.contains("not live"), "{v}");
+}
+
+/// The statement after the copy is in a loop that changes `gb`: at its
+/// second turn `val` is not what `gb` holds.
+#[test]
+fn a_local_written_straight_to_a_variable_is_not_shown_in_a_loop_after_it() {
+    let src = "\
+global ga: Number = 1;
+global gb: Number = 0;
+global gc: Number = 0;
+rule \"r\" {
+    wait(1);
+    let mut val = ga * 3;
+    if ga > 0 {
+        val = ga * 7;
+    }
+    gc += 1; // before
+    gb = val;
+    for i in 0..2 {
+        gc = gb; // turn
+        gb = gc + 5;
+    }
+}
+";
+    let cases = [
+        ("before", "val", Some("7")),
+        ("turn", "val", None),
+        ("turn", "val", None),
+    ];
+    shows(src, &cases);
+}
+
+/// `val` is read in `ga`, and `more` in `gc`, which it was given: each shows
+/// until that variable changes, and then not the new value.
+const COPIED: &str = "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 4;
+fn keep(given: Number, more: Number) {
+    gb = given + more;
+    gc = gb * 9;
+    gb += 1;
+}
+rule \"r\" {
+    wait(0.5);
+    let val = ga;
+    gb = val;
+    gb += 1;
+    ga = 59;
+    gb += 2;
+    keep(gb, gc);
+}
+";
+
+#[test]
+fn a_name_read_in_a_variable_shows_until_that_changes() {
+    for optimize in [true, false] {
+        let target = Target {
+            optimize,
+            ..Target::default()
+        };
+        let mut d = start(COPIED, target, &[5, 7, 13, 15]);
+        for (line, name, want) in [
+            (13, "val", Some("3")),
+            (15, "val", None),
+            (5, "more", Some("4")),
+            (7, "more", None),
+        ] {
+            let s = d.stop().expect("a stop");
+            assert_eq!(s.at.as_ref().unwrap().line, line);
+            let v = named(&d.scope(s.thread, "Locals"), name).value.clone();
+            match want {
+                Some(w) => assert_eq!(v, w, "{optimize} {line}"),
+                None => assert!(v.contains("not live"), "{optimize} {line}: {v}"),
+            }
+            d.s.resume(Resume::Continue);
+        }
+    }
+}
+
+/// `dead-temp` takes `kept`, which leaves `back` one read: `inline-locals`
+/// takes it too, and it is `ga` until the loop changes that.
+#[test]
+fn a_local_taken_after_a_removed_read_does_not_show_a_later_value() {
+    let src = "\
+use std::entity::Hud;
+use std::ui::top;
+global ga: Number = 3;
+global gb: Number = 0;
+global hud: Hud = Hud::none();
+rule \"r\" {
+    for turn in 0..2 {
+        hud = top(|| format!(\"{}\", gb));
+        let back = ga;
+        ga = back;
+        for i in 0..2 {
+            ga += 5;
+        }
+        let mut kept = back;
+        wait(0.3);
+    }
+}
+";
+    let target = Target {
+        optimize: true,
+        ..Target::default()
+    };
+    let mut d = start(src, target, &[12, 15]);
+    for line in [12, 12, 15, 12, 12, 15] {
+        let s = d.stop().expect("a stop");
+        assert_eq!(s.at.as_ref().unwrap().line, line);
+        let v = named(&d.scope(s.thread, "Locals"), "back").value.clone();
+        assert!(v.contains("not live"), "{line}: {v}");
+        d.s.resume(Resume::Continue);
+    }
+}
+
+/// What the debugger shows for the names of `cases`, `(mark, name, value)`:
+/// at each stop on the line ending in `// mark`, in the frame of the
+/// function called there or, with `mark^`, in its caller's. `None`: not live.
+fn shows(src: &str, cases: &[(&str, &str, Option<&str>)]) {
+    shows_at(Goal::default(), src, cases);
+}
+
+fn shows_at(goal: Goal, src: &str, cases: &[(&str, &str, Option<&str>)]) {
+    let line = |mark: &str| {
+        let end = format!("// {}", mark.trim_end_matches('^'));
+        src.lines().position(|l| l.ends_with(&end)).unwrap() as u32 + 1
+    };
+    let mut lines: Vec<u32> = cases.iter().map(|c| line(c.0)).collect();
+    lines.sort_unstable();
+    lines.dedup();
+    let target = Target {
+        optimize: true,
+        goal,
+        ..Target::default()
+    };
+    let mut d = start(src, target, &lines);
+    for &(mark, name, want) in cases {
+        let s = d.stop().expect(mark);
+        assert_eq!(s.at.as_ref().unwrap().line, line(mark), "{mark}");
+        let v = d.scope_of(s.thread, usize::from(mark.ends_with('^')), "Locals");
+        let v = &named(&v, name).value;
+        match want {
+            Some(w) => assert_eq!(v, w, "{mark}: {name}"),
+            None => assert!(v.contains("not live"), "{mark}: {name} = {v}"),
+        }
+        d.s.resume(Resume::Continue);
+    }
+}
+
+#[test]
+fn a_wait_ends_what_another_rule_may_change() {
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 4;
+rule \"r\" {
+    let val = ga;
+    gb = val;
+    let same = gc;
+    gb = same;
+    gb += 1; // before
+    wait(0.3);
+    gb += 2; // changed
+    gb += 3; // kept
+}
+rule \"other\" {
+    wait(0.1);
+    ga = 7;
+}
+",
+        &[
+            ("before", "val", Some("3")),
+            ("changed", "val", None),
+            ("kept", "same", Some("4")),
+        ],
+    );
+}
+
+#[test]
+fn a_chase_may_change_a_variable_no_rule_assigns() {
+    shows(
+        "\
+global ga: Number = 0;
+global gb: Number = 0;
+rule \"r\" {
+    let val = ga;
+    gb = val;
+    gb += 1; // before
+    chase_global_var_at_rate(ga, 10, 1, None);
+    wait(1);
+    gb += 2; // after
+}
+",
+        &[("before", "val", Some("0")), ("after", "val", None)],
+    );
+}
+
+#[test]
+fn a_loop_comes_round_to_the_lines_before_a_change() {
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+fn add(given: Number) {
+    gb += given;
+    gb += 1; // given
+}
+rule \"r\" {
+    let old = ga;
+    gb = old;
+    for i in 0..2 {
+        gb += 3; // old
+        ga += 1;
+    }
+    for i in 0..2 {
+        let new = ga;
+        gb = new;
+        gb += 4; // new
+        ga += 1;
+    }
+    for i in 0..2 {
+        add(i);
+    }
+}
+",
+        &[
+            ("old", "old", None),
+            ("old", "old", None),
+            ("new", "new", Some("5")),
+            ("new", "new", Some("6")),
+            ("given", "given", Some("0")),
+            ("given", "given", Some("1")),
+        ],
+    );
+}
+
+/// The caller is at its call while the subroutine runs, waits or not, and
+/// while it calls itself.
+#[test]
+fn a_caller_s_name_ends_when_a_subroutine_may_change_it() {
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn bump() {
+    ga = 59;
+    gb += 2; // bump
+}
+#[subroutine]
+fn slow() {
+    wait(1);
+    gb += 2; // slow
+}
+rule \"r\" {
+    let val = ga;
+    gb = val;
+    gb += 1; // before
+    bump();
+    gb += 1;
+    bump();
+    let two = ga;
+    gb = two;
+    slow();
+    gb += 1; // after
+    slow();
+}
+rule \"other\" {
+    wait(0.5);
+    ga = 7;
+}
+",
+        &[
+            ("before", "val", Some("3")),
+            ("bump^", "val", None),
+            ("bump^", "val", None),
+            ("slow^", "two", None),
+            ("after", "two", None),
+        ],
+    );
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn rec(n: Number) {
+    let given = ga;
+    gb += given;
+    gb += 1; // down
+    if n > 0 {
+        rec(n - 1);
+        gb += 1; // up
+    } else {
+        ga = 59;
+        gb += 1; // base
+    }
+}
+rule \"r\" {
+    rec(1);
+}
+",
+        &[
+            ("down", "given", Some("3")),
+            ("down", "given", Some("3")),
+            ("base^", "given", None),
+            ("up", "given", None),
+        ],
+    );
+}
+
+/// A rule that waits at the end of an `if` is shown at the `if`, whose `End`
+/// comes next: before the wait in the source, after it in time.
+#[test]
+fn a_rule_that_waits_in_an_if_does_not_show_a_later_value() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 1;
+rule \"w\" {
+    let val = ga;
+    gb = val;
+    if gc > 0 {
+        if gc > 5 {
+            gb += 1;
+        } else {
+            gb += 2;
+            wait(1);
+        }
+    }
+    gb += 3;
+}
+rule \"o\" {
+    wait(0.3);
+    ga = 7;
+    gb += 100;
+}
+";
+    let target = Target {
+        optimize: true,
+        ..Target::default()
+    };
+    let mut d = start(src, target, &[19]);
+    let stopped = d.stop().expect("a stop").thread;
+    let Reply::Threads(threads) = d.s.query(Query::Threads) else {
+        panic!()
+    };
+    let waiting = threads.iter().find(|t| t.id != stopped).expect("rule w");
+    let locals = d.scope(waiting.id, "Locals");
+    let v = &named(&locals, "val").value;
+    assert!(v.contains("not live"), "{v}");
+}
+
+/// A watchpoint stops at the action after the change: here the `End` of the
+/// `if`, whose line comes before the change.
+#[test]
+fn a_watchpoint_at_the_end_of_an_if_does_not_show_a_later_value() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 1;
+rule \"w\" {
+    let val = ga;
+    gb = val;
+    gb += 1;
+    if gc > 0 {
+        ga = 7;
+    }
+    gb += 3;
+}
+";
+    let target = Target {
+        optimize: true,
+        ..Target::default()
+    };
+    let mut d = start(src, target, &[7]);
+    let s = d.stop().expect("the breakpoint");
+    assert_eq!(named(&d.scope(s.thread, "Locals"), "val").value, "3");
+    let Reply::Watch(Some(w)) = d.s.query(Query::WatchExpr {
+        text: "ga".into(),
+        frame: None,
+    }) else {
+        panic!("ga can be watched")
+    };
+    d.s.set_watches(vec![w]);
+    let s = d.go(Resume::Continue).expect("the watchpoint");
+    assert_eq!(s.at.as_ref().unwrap().line, 8);
+    let locals = d.scope(s.thread, "Locals");
+    let v = &named(&locals, "val").value;
+    assert!(v.contains("not live"), "{v}");
+}
+
+/// `--goal size` puts `set`, called once, into the rule: what it changes
+/// ends the ranges of its own names and of the caller's.
+#[test]
+fn a_subroutine_put_into_its_caller_ends_the_caller_s_ranges() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn set() {
+    let own = ga;
+    gb = own;
+    gb += 1; // own
+    ga = 59;
+    gb += 2; // changed
+}
+rule \"one\" {
+    wait(0.5);
+    let val = ga;
+    gb = val;
+    gb += 3; // before
+    set();
+    gb += 4; // after
+}
+";
+    let cases = [
+        ("before", "val", Some("3")),
+        ("own", "own", Some("3")),
+        ("changed", "own", None),
+        ("after", "val", None),
+    ];
+    shows_at(Goal::Size, src, &cases);
+}
+
+/// The function called first in a rule has the call's own position.
+#[test]
+fn a_parameter_shows_in_the_first_call_of_a_rule() {
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+fn set(given: Number) {
+    gb += given; // in
+    gb += 1; // still
+    ga = 59;
+    gb += 2; // out
+}
+rule \"r\" {
+    set(ga);
+    let val = ga;
+    gb = val;
+    gb += 1; // before
+    set(1);
+    gb += 1;
+}
+",
+        &[
+            ("in", "given", Some("3")),
+            ("still", "given", Some("3")),
+            ("out", "given", None),
+            ("before", "val", Some("59")),
+            ("in^", "val", None),
+            ("still^", "val", None),
+            ("out^", "val", None),
+        ],
+    );
+}
+
+/// The line that calls `bump` still adds its result after `bump` changed
+/// `ga`, and is the caller's line meanwhile.
+#[test]
+fn a_call_that_changes_the_variable_ends_the_range() {
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 0;
+fn bump(given: Number) -> Number {
+    gb += given; // in
+    ga = 59;
+    gb += 2; // out
+    return gb * 2;
+}
+rule \"r\" {
+    let val = ga;
+    gc = val;
+    gc += 1; // before
+    gc += bump(ga);
+    gc += 1; // after
+}
+",
+        &[
+            ("before", "val", Some("3")),
+            ("in", "given", Some("3")),
+            ("out^", "val", None),
+            ("after", "val", None),
+        ],
+    );
+}
+
+/// An inlined body reuses the variable of a caller's local that is not
+/// needed any more: the caller's frame must not show the body's value
+/// (C7-3).
+#[test]
+fn a_callers_local_ends_where_the_body_takes_its_variable() {
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+fn deep() {
+    gb += 1; // early
+    let own = ga * 7 + gb;
+    gb += own;
+    gb += own; // late
+}
+rule \"r\" {
+    let kept = ga + 4;
+    let old = ga + 2;
+    gb += old;
+    gb += old;
+    deep();
+    gb += kept;
+    gb += kept;
+}
+",
+        &[("early^", "old", Some("5")), ("late^", "old", None)],
+    );
+}
+
+/// A watchpoint can stop on the `End` of an `if`, which has the line of its
+/// head: the body has run by then (C7-4).
+#[test]
+fn a_stop_at_the_end_of_a_block_is_after_its_body() {
+    for (head, optimize) in [
+        ("if ga > 2 {", true),
+        ("if ga > 2 {", false),
+        ("if ga > 5 { gb += 2; } else {", true),
+        ("if ga > 5 { gb += 2; } else {", false),
+    ] {
+        let src = format!(
+            "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 0;
+rule \"r\" {{
+    let kept = ga + 4;
+    let old = ga + 2;
+    gb += old;
+    gb += old;
+    {head}
+        gb += 1;
+        let own = ga * 7;
+        gb += own;
+        gb += own;
+        gc += 1;
+    }}
+    gb += kept;
+    gb += kept;
+}}
+"
+        );
+        let target = Target {
+            optimize,
+            ..Target::default()
+        };
+        let mut d = start(&src, target, &[7]);
+        d.stop().expect("the breakpoint");
+        let Reply::Watch(Some(w)) = d.s.query(Query::WatchExpr {
+            text: "gc".into(),
+            frame: None,
+        }) else {
+            panic!("gc can be watched");
+        };
+        d.s.set_watches(vec![w]);
+        let s = d.go(Resume::Continue).expect("the write of gc");
+        assert_eq!(s.at.as_ref().unwrap().line, 9, "{head} {optimize}");
+        let v = d.scope(s.thread, "Locals");
+        let old = &named(&v, "old").value;
+        assert!(old.contains("not live"), "{head} {optimize}: old = {old}");
+        assert_eq!(named(&v, "kept").value, "7", "{head} {optimize}");
+    }
+}
+
+/// The rest of a statement runs after the call in it returns: what the body
+/// put in the caller's variables is there (C7-3).
+#[test]
+fn a_statement_resumed_after_its_call_is_after_the_body() {
+    for (stmt, optimize) in [
+        ("if pick() > 0 { gb += 1; }", true),
+        ("if pick() > 0 { gb += 1; }", false),
+        ("gb = pick() + kept;", true),
+        ("gb = pick() + kept;", false),
+        ("gb = twice() + kept;", true),
+        ("gb = twice() + kept;", false),
+    ] {
+        let src = format!(
+            "\
+global ga: Number = 3;
+global gb: Number = 0;
+rule \"r\" {{
+    let kept = ga + 4;
+    let old = ga + 2;
+    gb += old;
+    gb += old;
+    {stmt}
+    gb += kept;
+    gb += kept;
+}}
+fn pick() -> Number {{
+    gb += 1;
+    let own = ga * 7 + gb;
+    gb += own;
+    gb += own;
+    return gb;
+}}
+fn twice() -> Number {{
+    gb += 2;
+    gb += pick();
+    return gb;
+}}
+"
+        );
+        let target = Target {
+            optimize,
+            ..Target::default()
+        };
+        let mut d = start(&src, target, &[16]);
+        let mut s = d.stop().expect("the last line of `pick`");
+        while s.at.as_ref().unwrap().line != 8 {
+            // The rule's frame is the outermost.
+            let depth = d.stack(s.thread).len() - 1;
+            let v = d.scope_of(s.thread, depth, "Locals");
+            let old = &named(&v, "old").value;
+            assert!(old.contains("not live"), "{stmt} {optimize}: old = {old}");
+            s = d.go(Resume::StepOut).expect("the caller");
+        }
+        let v = d.scope(s.thread, "Locals");
+        let old = &named(&v, "old").value;
+        assert!(old.contains("not live"), "{stmt} {optimize}: old = {old}");
+        assert_eq!(named(&v, "kept").value, "7", "{stmt} {optimize}");
+    }
+}
+
+/// A loop comes back to its head, and to the lines before the change, after
+/// its body gave a finished local's variable to one of its own (C7-4).
+#[test]
+fn a_later_pass_of_a_loop_is_after_its_body() {
+    let own = [
+        ("let own = ga * 7 + gb; wait(0.1); gb += own;", ""),
+        (
+            "gb += pick();",
+            "fn pick() -> Number { let own = ga * 7 + gb; wait(0.1); gb += own; own }",
+        ),
+    ];
+    for (body, pick) in own {
+        for optimize in [true, false] {
+            let src = format!(
+                "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 0;
+rule \"r\" {{
+    let old = ga + 2;
+    wait(0.1);
+    gb += old;
+    gb += old;
+    gb += 100;
+    while gc < 3 {{
+        gb += 1;
+        {body}
+        gc += 1;
+    }}
+    gb += 1;
+}}
+{pick}
+"
+            );
+            let target = Target {
+                optimize,
+                ..Target::default()
+            };
+            let mut d = start(&src, target, &[9, 10, 11]);
+            let mut seen = Vec::new();
+            for _ in 0..6 {
+                let s = d.stop().expect("a stop");
+                let v = named(&d.scope(s.thread, "Locals"), "old").value.clone();
+                seen.push((s.at.as_ref().unwrap().line, v));
+                d.s.resume(Resume::Continue);
+            }
+            let right = |v: &str| v == "5";
+            // The first pass still has it.
+            for (line, v) in &seen[..3] {
+                assert!(right(v), "{body} {optimize}: line {line}: {seen:?}");
+            }
+            for (line, v) in &seen[3..] {
+                assert!(
+                    v.contains("not live"),
+                    "{body} {optimize}: line {line}: {seen:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A `for` goes on to its next pass at its `End`: that
+/// writes the counter too, which may start with the finished local's value.
+#[test]
+fn a_counter_that_goes_on_takes_the_variable() {
+    for body in ["gc += i;", "if i > 5 { continue; } gc += i;"] {
+        for optimize in [true, false] {
+            let src = format!(
+                "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 0;
+rule \"r\" {{
+    let old = ga + 2;
+    wait(0.1);
+    gb += old;
+    gb += old;
+    gb += 100;
+    while gb < 1000 {{
+        gb += 1;
+        for i in 5..8 {{
+            wait(0.1);
+            {body}
+        }}
+        gb += 200;
+    }}
+}}
+"
+            );
+            let target = Target {
+                optimize,
+                ..Target::default()
+            };
+            let mut d = start(&src, target, &[10]);
+            for pass in 0..3 {
+                let s = d.stop().expect("the head of the loop");
+                let v = named(&d.scope(s.thread, "Locals"), "old").value.clone();
+                if pass == 0 {
+                    assert_eq!(v, "5", "{body} {optimize}");
+                } else {
+                    assert!(v.contains("not live"), "{body} {optimize}: {v}");
+                }
+                d.s.resume(Resume::Continue);
+            }
+        }
+    }
+}
+
+/// `loop-builtins` puts one assignment, with the loop's position, in place
+/// of the loop: the debugger still knows whose variable it writes.
+#[test]
+fn a_write_a_pass_moved_takes_the_variable() {
+    for own in [
+        "let mut own = false; for x in [gb, 2] { if x == 2 { own = true; } }",
+        "let mut own = 0; for x in [gb, 2] { if x == 2 { own += 1; } }",
+    ] {
+        for goal in [Goal::Balanced, Goal::Speed, Goal::Size] {
+            let src = format!(
+                "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 0;
+global keep: Any = 0;
+rule \"r\" {{
+    let old = ga + 2;
+    wait(0.1);
+    gb += old;
+    gb += old;
+    gb += 100;
+    while gc < 3 {{
+        gb += 1;
+        {own}
+        wait(0.1);
+        keep = [own as Any, own as Any];
+        gc += 1;
+    }}
+}}
+"
+            );
+            let target = Target {
+                optimize: true,
+                goal,
+                ..Target::default()
+            };
+            let mut d = start(&src, target, &[12]);
+            for pass in 0..3 {
+                let s = d.stop().expect("the first line of the body");
+                let v = named(&d.scope(s.thread, "Locals"), "old").value.clone();
+                if pass == 0 {
+                    assert_eq!(v, "5", "{own} {goal:?}");
+                } else {
+                    assert!(v.contains("not live"), "{own} {goal:?}: {v}");
+                }
+                d.s.resume(Resume::Continue);
+            }
+        }
+    }
+}
+
+/// The builds whose subroutines stay subroutines.
+fn calling_builds() -> [Target; 3] {
+    [
+        (false, Goal::Balanced),
+        (true, Goal::Balanced),
+        (true, Goal::Speed),
+    ]
+    .map(|(optimize, goal)| Target {
+        optimize,
+        goal,
+        ..Target::default()
+    })
+}
+
+/// A `#[subroutine]` may take the variable of a caller's local that is not
+/// read again: the caller's frame shows that, during the call and after it.
+#[test]
+fn a_subroutine_that_takes_the_variable_ends_the_callers_local() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn work() {
+    wait(0.1);
+    let other = 5000 + ga % 7;
+    gb = other;
+    gb += other;
+}
+fn outer(_given: Number) {
+    work();
+}
+rule \"r\" {
+    let mut own = 8000 + ga % 7;
+    let more = 9000 + ga % 7;
+    gb = own + more;
+    own += 1;
+    outer(7000 + ga % 7);
+    gb = 3;
+}
+";
+    let mut shared = 0;
+    for target in calling_builds() {
+        let mut d = start(src, target, &[8, 19]);
+        let s = d.stop().expect("in `work`");
+        assert_eq!(named(&d.scope(s.thread, "Locals"), "other").value, "5003");
+        let own = named(&d.scope_of(s.thread, 2, "Locals"), "own")
+            .value
+            .clone();
+        shared += usize::from(own != "8004");
+        assert!(
+            own == "8004" || own.contains("not live"),
+            "in the call: {own}"
+        );
+        let s = d.go(Resume::Continue).expect("after the call");
+        let own = named(&d.scope(s.thread, "Locals"), "own").value.clone();
+        assert!(own == "8004" || own.contains("not live"), "after it: {own}");
+    }
+    assert!(
+        shared > 0,
+        "no build shares the variable: the test shows nothing"
+    );
+}
+
+/// The caller writes a subroutine's parameter: it is the subroutine's.
+#[test]
+fn a_parameter_shows_the_value_the_caller_wrote() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn work(given: Number) {
+    gb += given;
+    gb += given;
+}
+rule \"r\" {
+    let handed = 6000 + ga % 7;
+    gb = handed;
+    work(handed);
+    let next = 7000 + ga % 7;
+    gb = next;
+    work(next);
+}
+";
+    for target in calling_builds() {
+        let mut d = start(src, target, &[6]);
+        for value in ["6003", "7003"] {
+            let s = d.stop().expect("in `work`");
+            assert_eq!(named(&d.scope(s.thread, "Locals"), "given").value, value);
+            d.s.resume(Resume::Continue);
+        }
+    }
+}
+
+/// A local that is read once is shown in the variable a subroutine left its
+/// result in, which the subroutine wrote.
+#[test]
+fn a_subroutines_result_is_still_the_locals() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn give() -> Number {
+    100 + ga
+}
+#[subroutine]
+fn two(m: Number, n: Number) -> Number {
+    gb += m + n;
+    gb += m;
+    m * n
+}
+rule \"r\" {
+    let r = give();
+    gb += r;
+    let u = two(ga, 4);
+    gb += u;
+}
+";
+    for target in calling_builds() {
+        let mut d = start(src, target, &[15, 17]);
+        for (name, value) in [("r", "103"), ("u", "12")] {
+            let s = d.stop().expect("a stop in the rule");
+            assert_eq!(named(&d.scope(s.thread, "Locals"), name).value, value);
+            d.s.resume(Resume::Continue);
+        }
+    }
+}
+
+/// The values a recursive call saves are found when it is not the first
+/// call of its body.
+#[test]
+fn a_second_call_of_the_body_finds_its_saved_values() {
+    let src = "\
+global gb: Number = 0;
+global gc: Number = 0;
+#[subroutine]
+fn helper(m: Number) {
+    gb += m;
+    gb += 1;
+}
+#[subroutine]
+fn rec(n: Number) {
+    helper(n);
+    if n > 0 {
+        rec(n - 1);
+        gc += n;
+    }
+    gb += 1; // here
+}
+rule \"r\" {
+    rec(2);
+}
+";
+    let line = src.lines().position(|l| l.ends_with("// here")).unwrap() as u32 + 1;
+    for target in calling_builds() {
+        let mut d = start(src, target, &[line]);
+        let s = d.stop().expect("in the innermost call");
+        let n = |frame| {
+            named(&d.scope_of(s.thread, frame, "Locals"), "n")
+                .value
+                .clone()
+        };
+        assert_eq!([n(0), n(1), n(2)], ["0", "1", "2"]);
+    }
+}
+
+/// A value a recursive call does not save, as nothing reads it after the
+/// call, is not shown with an inner call's: not in the outer frame during
+/// the call, and not in the frame itself after it.
+#[test]
+fn a_value_not_saved_is_not_an_inner_calls() {
+    let src = "\
+global gb: Number = 0;
+#[subroutine]
+fn rec(n: Number) {
+    let v = 100 * n;
+    gb = v;
+    gb += v; // first
+    if n > 0 {
+        rec(n - 1);
+    }
+    gb += 1; // last
+}
+rule \"r\" {
+    rec(1);
+}
+";
+    let line = |mark: &str| src.lines().position(|l| l.ends_with(mark)).unwrap() as u32 + 1;
+    for target in calling_builds() {
+        let mut d = start(src, target, &["// first", "// last"].map(line));
+        let show = |d: &Driver, s: &Stopped, frame, name: &str| {
+            named(&d.scope_of(s.thread, frame, "Locals"), name)
+                .value
+                .clone()
+        };
+        let s = d.stop().expect("outer, first line");
+        assert_eq!(show(&d, &s, 0, "n"), "1");
+        assert_eq!(show(&d, &s, 0, "v"), "100");
+        let s = d.go(Resume::Continue).expect("inner, first line");
+        assert_eq!(show(&d, &s, 0, "n"), "0");
+        assert_eq!(show(&d, &s, 0, "v"), "0");
+        assert!(show(&d, &s, 1, "n").contains("not live"));
+        assert!(show(&d, &s, 1, "v").contains("not live"));
+        let s = d.go(Resume::Continue).expect("inner, last line");
+        assert_eq!(show(&d, &s, 0, "n"), "0");
+        let s = d.go(Resume::Continue).expect("outer, last line");
+        assert!(show(&d, &s, 0, "n").contains("not live"));
+        assert!(show(&d, &s, 0, "v").contains("not live"));
+    }
+}
+
+/// Two rules that run one `#[subroutine]` at a time share its variables: a
+/// run shows what it will read, which may be the other run's.
+#[test]
+fn overlapping_runs_show_the_shared_value() {
+    let src = "\
+global gb: Number = 0;
+#[subroutine(global)]
+fn work(n: Number) {
+    let own = n * 3;
+    wait(0.1);
+    gb += own + n;
+    gb += own;
+}
+rule \"r1\" {
+    work(4);
+}
+rule \"r2\" {
+    wait(0.05);
+    work(9);
+}
+";
+    for target in calling_builds() {
+        let mut d = start(src, target, &[6]);
+        let s = d.stop().expect("the first run, after its wait");
+        assert_eq!(named(&d.scope(s.thread, "Locals"), "n").value, "9");
+        assert_eq!(named(&d.scope(s.thread, "Locals"), "own").value, "27");
+    }
+}
+
+/// Two recursive calls in one expression, and one in another's argument:
+/// each frame shows its own parameter.
+#[test]
+fn calls_in_one_statement_keep_their_parameters() {
+    for call in ["rec(n - 1) + rec(n - 2)", "rec(rec(n - 1) - 3)"] {
+        let src = format!(
+            "\
+global gb: Number = 0;
+#[subroutine]
+fn rec(n: Number) -> Number {{
+    gb += n;
+    if n <= 0 {{
+        return 1;
+    }}
+    let sum = {call} + n;
+    gb += sum + n;
+    return sum + n - n;
+}}
+rule \"r\" {{
+    gb = rec(2);
+}}
+"
+        );
+        for target in calling_builds() {
+            let mut d = start(&src, target, &[4]);
+            let mut stops = 0;
+            while let Some(s) = d.stop() {
+                stops += 1;
+                let depth = frames(&d, s.thread) - 1;
+                let shown = |k| named(&d.scope_of(s.thread, k, "Locals"), "n").value.clone();
+                assert_eq!(shown(depth - 1), "2", "{call}: the first call");
+                if depth > 2 {
+                    assert_eq!(shown(1), "1", "{call}: the second");
+                }
+                d.s.resume(Resume::Continue);
+                if stops > 20 {
+                    break;
+                }
+            }
+            assert!(stops > 3, "{call}: {stops}");
+        }
+    }
+}
+
+fn frames(d: &Driver, thread: u32) -> usize {
+    match d.s.query(Query::Stack { thread }) {
+        Reply::Stack(f) => f.len(),
+        r => panic!("{r:?}"),
+    }
+}
+
+/// Both uses of `v` read the function's result, so its assignment is
+/// dropped at the default goal: its variable still holds `first`.
+#[test]
+fn a_local_whose_assignment_is_dropped_is_not_an_earlier_one() {
+    let src = "\
+global tick: Number = 0;
+global ga: Number = 0;
+global gb: Number = 0;
+#[subroutine]
+fn give() -> Number {
+    return 3000 + tick;
+}
+rule \"r\" {
+    let first = 9000 + tick;
+    ga = first;
+    ga += first;
+    let v = give();
+    gb = v + 2;
+    ga = v + 2;
+    gb += 1;
+}
+";
+    for target in calling_builds() {
+        let mut d = start(src, target, &[13, 14]);
+        for _ in 0..2 {
+            let s = d.stop().expect("where `v` is read");
+            let shown = named(&d.scope(s.thread, "Locals"), "v").value.clone();
+            assert!(shown == "3000" || shown.contains("inlined"), "{shown}");
+            d.s.resume(Resume::Continue);
+        }
+    }
+}
+
+/// `--goal size` finishes several candidates and keeps one. What was
+/// dropped only in another one is not gone from this one.
+#[test]
+fn a_candidate_build_does_not_hide_a_local() {
+    let src = "\
+global tick: Number = 0;
+global ga: Number = 0;
+global gb: Number = 0;
+global gc: Number = 0;
+global gv: Vector = vector(0, 0, 0);
+struct P { x: Number, y: Number }
+#[subroutine]
+fn give() -> Number {
+    tick += 1;
+    return 3000 + tick;
+}
+#[subroutine]
+fn inc(n: Number) -> Number {
+    return n + 7;
+}
+#[subroutine]
+fn sink(p: Number, q: Number) {
+    gc += p;
+    gc += q;
+}
+#[subroutine]
+fn mk() -> P {
+    return P { x: 500 + tick, y: 600 + tick };
+}
+fn dbl(n: Number) -> Number {
+    n * 2 + tick
+}
+fn two(n: Number) {
+    gb = n + 3;
+    ga = n + 3;
+}
+fn get() -> Number {
+    give()
+}
+fn twice() -> Number {
+    let q = give();
+    gb = q + 2;
+    ga = q + 2;
+    let z = inc(q);
+    gc = z + 5;
+    gb = z + 5;
+    z
+}
+fn part(n: Number) -> P {
+    let p = mk();
+    gb = p.x + n;
+    ga = p.x + n;
+    p
+}
+rule \"r\" {
+    let v1 = twice() + twice();
+    gb = v1 + 2;
+    ga = v1 + 2;
+    let v2 = part(1);
+    let v3 = part(1);
+    sink(v3.x, inc(v2.x));
+    if tick >= 0 {
+        let v6 = give();
+        gv = vector(v6 + 2, v6 + 2, 0); // read
+        gb = v1 + 2;
+        ga = v1 + 2;
+    }
+}
+";
+    shows_at(Goal::Size, src, &[("read", "v6", Some("3003"))]);
+}
+
+/// A `#[subroutine]`'s parameter, or a field of one, that the body never
+/// reads is passed by no call: it has no value to show, not `null`.
+#[test]
+fn a_parameter_never_read_is_not_null() {
+    let src = "\
+global gb: Number = 0;
+struct P { x: Number, y: Number }
+#[subroutine]
+fn work(n: Number, unused: Number, p: P, q: P, many: [P]) {
+    gb += n;
+    gb += p.x;
+}
+rule \"r\" {
+    let p = P { x: 5 + gb, y: 6 + gb };
+    work(4 + gb, 7 + gb, p, p, [p, p]);
+    work(5 + gb, 8 + gb, p, p, [p]);
+}
+";
+    for target in calling_builds() {
+        let mut d = start(src, target, &[6]);
+        let s = d.stop().expect("in the subroutine");
+        let locals = d.scope(s.thread, "Locals");
+        for name in ["unused", "q", "many"] {
+            let shown = &named(&locals, name).value;
+            assert_eq!(shown, "<never read: no call passes it>", "{name}");
+        }
+        assert_eq!(named(&locals, "n").value, "4");
+        assert_eq!(d.eval("p.x"), "5");
+        for (path, named) in [("unused", "unused"), ("p.y", "p.y"), ("q.x", "q")] {
+            let said = d.eval(path);
+            let want = format!("`{named}` is never read");
+            assert!(said.contains(&want), "{path}: {said}");
+        }
+    }
+}
+
+/// Two calls back into `fa` in one statement save different values. At the
+/// size goal `g` is written in place there: its call is gone, and each other
+/// call still has its own values.
+#[test]
+fn a_call_written_in_place_does_not_shift_the_saved_values() {
+    let src = "\
+global w: Number = 0;
+#[subroutine]
+fn g(m: Number) -> Number {
+    w = m;
+    1000 + m * 100
+}
+#[subroutine]
+fn fa(n: Number, p1: Number, p2: Number) -> Number {
+    if n > 0 {
+        let v = fa(n - 1, g(n - 1), fa(n - 1, 900 + n * 100, 1900 + n * 100) * 0 + 1900 + n * 100);
+        w = p2;
+    }
+    w = p2 + p1;
+    p1
+}
+rule \"r\" {
+    let r = fa(3, 1300, 2300);
+    w = r;
+}
+";
+    let size = Target {
+        optimize: true,
+        goal: Goal::Size,
+        ..Target::default()
+    };
+    for target in calling_builds().into_iter().chain([size]) {
+        let goal = target.goal;
+        let mut d = start(src, target, &[17]);
+        let mut seen = 0;
+        let mut last = d.stop();
+        while let Some(s) = last {
+            let locals = d.scope(s.thread, "Locals");
+            let number = |name: &str| {
+                let v = locals.iter().find(|v| v.name == name)?;
+                v.value.parse::<f64>().ok()
+            };
+            if let (Some(n), Some(p1), Some(p2)) = (number("n"), number("p1"), number("p2")) {
+                let want = (1000.0 + n * 100.0, 2000.0 + n * 100.0);
+                assert_eq!((p1, p2), want, "{goal:?}: n = {n}, {}", s.text);
+                seen += 1;
+            }
+            last = d.go(Resume::StepIn);
+        }
+        assert!(seen > 20, "{goal:?}: {seen}");
+    }
+}
+
+/// A `#[subroutine]` with one call is written in place at the size goal: it
+/// is still a frame, with its callers under it.
+#[test]
+fn a_subroutine_written_in_place_has_its_callers() {
+    let src = "\
+global w: Number = 0;
+#[subroutine]
+fn g(m: Number) {
+    w = m;
+    w = m + 1;
+}
+#[subroutine]
+fn h(k: Number) {
+    w = k;
+    g(k * 2);
+    w = k + 5;
+}
+rule \"r\" {
+    h(3 + w);
+    w = 9;
+}
+";
+    let size = Target {
+        optimize: true,
+        goal: Goal::Size,
+        ..Target::default()
+    };
+    for target in calling_builds().into_iter().chain([size]) {
+        let goal = target.goal;
+        let mut d = start(src, target, &[5]);
+        let s = d.stop().expect("in g");
+        let stack = d.stack(s.thread);
+        let want = [("g", 5), ("h", 10), ("rule \"r\"", 14)];
+        assert_eq!(stack.len(), 3, "{goal:?}: {stack:?}");
+        for (f, (name, line)) in stack.iter().zip(want) {
+            assert!(name.contains(&f.0) && f.1 == line, "{goal:?}: {f:?}");
+        }
+        assert_eq!(local_of(&d, s.thread, 0, "m").as_deref(), Some("6"));
+        assert_eq!(local_of(&d, s.thread, 1, "k").as_deref(), Some("3"));
+        // Out of `g`, then of `h`.
+        let s = d.go(Resume::StepOut).expect("in h");
+        assert_eq!(d.stack(s.thread).len(), 2, "{goal:?}");
+        let s = d.go(Resume::StepOut).expect("in the rule");
+        assert_eq!(d.stack(s.thread).len(), 1, "{goal:?}");
+    }
+}
+
+const BUMPS: &str = "\
+global w: Number = 0;
+global t: Number = 0;
+fn bump(n: Number) {
+    w += n;
+    t += w % 7;
+    big_message(all_players(), w);
+    small_message(all_players(), t);
+    big_message(all_players(), t);
+    small_message(all_players(), w);
+}
+rule \"one\" {
+    for i in 0..2 {
+        bump(1);
+        wait(0.1);
+    }
+    bump(2);
+}
+rule \"two\" {
+    wait(1);
+    bump(3);
+    bump(4);
+}
+";
+
+/// Statements written once for several places (outlining, at the size goal)
+/// are shown where the place that runs them has them: the stack, the
+/// breakpoints and the parameter's value.
+#[test]
+fn shared_statements_are_those_of_the_place_that_runs() {
+    let build = |goal, optimize| Target {
+        optimize,
+        goal,
+        ..Target::default()
+    };
+    let mut shared = false;
+    for target in [
+        build(Goal::Balanced, false),
+        build(Goal::Balanced, true),
+        build(Goal::Size, true),
+    ] {
+        let goal = (target.goal, target.optimize);
+        let mut d = start(BUMPS, target, &[8]);
+        let calls = [
+            (13, "one"),
+            (13, "one"),
+            (16, "one"),
+            (20, "two"),
+            (21, "two"),
+        ];
+        for (line, rule) in calls {
+            let s = d.stop().expect("in bump");
+            let stack = d.stack(s.thread);
+            assert_eq!(stack.len(), 2, "{goal:?}: {stack:?}");
+            assert!(stack[0].0.contains("bump") && stack[0].1 == 8, "{stack:?}");
+            assert!(
+                stack[1].0.contains(rule) && stack[1].1 == line,
+                "{goal:?}: {stack:?}, not {rule}:{line}"
+            );
+            let s = d.go(Resume::Next).expect("the next line");
+            assert_eq!(d.stack(s.thread)[0].1, 9, "{goal:?}");
+            if line == 13 {
+                let s = d.go(Resume::StepOut).expect("after the call");
+                assert_eq!(d.stack(s.thread).len(), 1, "{goal:?}");
+            }
+            d.s.resume(Resume::Continue);
+        }
+        shared |= target_shares(BUMPS, goal);
+    }
+    assert!(shared, "the size goal should share the statements");
+}
+
+/// The lines and rules of every stop, at `--no-opt` and at the size goal,
+/// which must share statements.
+fn stops_alike(src: &str, bps: &[u32], how: Resume) -> Vec<(u32, String)> {
+    let run = |target: Target| {
+        let mut d = start(src, target, bps);
+        let mut out = Vec::new();
+        let mut at = d.stop();
+        while let Some(s) = at {
+            let stack = d.stack(s.thread);
+            out.push((stack[0].1, stack.last().unwrap().0.clone()));
+            assert!(out.len() < 100, "{out:?}");
+            at = d.go(how);
+        }
+        out
+    };
+    assert!(target_shares(src, (Goal::Size, true)), "nothing is shared");
+    let plain = run(Target::default());
+    let size = run(Target {
+        optimize: true,
+        goal: Goal::Size,
+        ..Target::default()
+    });
+    assert_eq!(size, plain, "breakpoints {bps:?}");
+    size
+}
+
+/// A breakpoint on a call binds to that call's copy of shared statements,
+/// and to no other's.
+#[test]
+fn a_breakpoint_on_a_call_is_not_hit_by_another_call() {
+    for (line, rule, times) in [(13, "one", 2), (16, "one", 1), (21, "two", 1)] {
+        let stops = stops_alike(BUMPS, &[line], Resume::Continue);
+        assert_eq!(stops.len(), times, "{line}: {stops:?}");
+        assert!(stops.iter().all(|s| s.1.contains(rule)), "{stops:?}");
+    }
+}
+
+/// The first of the shared statements is an arrival on its line: the call
+/// the compiler made for them has that line too, and is no action of the
+/// source.
+#[test]
+fn a_breakpoint_on_the_first_shared_statement_stops() {
+    let src = "\
+global w: Number = 0;
+rule \"r\" {
+    wait(0.1);
+    w += 1;
+    big_message(all_players(), w);
+    small_message(all_players(), w);
+    w += 2;
+    big_message(all_players(), w);
+    small_message(all_players(), w);
+    w += 3;
+}
+rule \"loops\" {
+    wait(1);
+    for i in 0..3 {
+        big_message(all_players(), w);
+        small_message(all_players(), w);
+    }
+}
+";
+    for (line, times) in [(5, 1), (6, 1), (8, 1), (9, 1), (15, 3), (16, 3)] {
+        let stops = stops_alike(src, &[line], Resume::Continue);
+        assert_eq!(stops.len(), times, "{line}: {stops:?}");
+    }
+    // Every line of `bump`, in each of its five runs.
+    for line in 4..=9 {
+        assert_eq!(stops_alike(BUMPS, &[line], Resume::Continue).len(), 5);
+    }
+}
+
+/// Whether the build of `src` has shared statements.
+fn target_shares(src: &str, (goal, optimize): (Goal, bool)) -> bool {
+    let opts = overrust_compiler::Options {
+        goal,
+        optimize,
+        unshipped: !optimize,
+        ..Default::default()
+    };
+    let (c, _) = overrust_compiler::compile_str("t.ovr", src, opts);
+    c.output.unwrap().contains("rule(\"_outline")
 }

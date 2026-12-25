@@ -15,9 +15,11 @@
 use crate::lower::stmt::PlaceBase;
 use crate::lower::structs::Leaf;
 use crate::lower::{Binding, Lowered, VIRTUAL_BASE};
+use crate::temps::{Held, Moved, Shown, Start, shown};
 use overrust_catalog::ValueId;
 use overrust_syntax::ast::{Ast, Block, Else, ItemKind, Stmt, StmtKind};
 use overrust_syntax::{FxHashMap, Interner, Span};
+use overrust_workshop::ir::Src;
 use overrust_workshop::{Expr, ExprId, Program, VarIdx, VarScope};
 
 /// Debug information of one compilation.
@@ -32,6 +34,12 @@ pub struct DebugInfo {
     /// lowered at (`(0, 0)` when unknown), to tell whether a local is live
     /// there.
     pub pos: Vec<(u32, u32)>,
+    /// For an origin of a subroutine written in place of its only call: the
+    /// origin of the call.
+    pub in_place: FxHashMap<u32, u32>,
+    /// The subroutines outlining made, and what each place that runs one
+    /// had there. Their rules are numbered as in the output.
+    pub shared: overrust_workshop::ir::Shared,
     /// The program's enums: name, and each variant's name and value.
     pub enums: Vec<(String, Vec<(String, f64)>)>,
     /// Functions and rules of the source, with their spans, innermost
@@ -54,6 +62,13 @@ pub struct DebugInfo {
     /// An outer frame suspended at such a call keeps those values on the
     /// stack, not in their variables.
     pub spills: Vec<DebugSpill>,
+    /// By origin: the body (an owner of locals) it is in.
+    pub(crate) bodies: Vec<u32>,
+    /// What each statement writes (`debugwrites.rs`).
+    pub(crate) writes: FxHashMap<(u32, bool, u16), Vec<(u32, u32)>>,
+    /// The variables of subroutines' parameters and results (`true`:
+    /// global).
+    pub(crate) handed: std::collections::HashSet<(bool, u16)>,
 }
 
 /// A call back into its own recursion cycle that saves values (A3):
@@ -75,9 +90,10 @@ pub struct DebugInfo {
 #[derive(Clone, Debug)]
 pub struct DebugSpill {
     /// The origin of the `Call Subroutine` action (index into
-    /// `Compilation::origins`), and which call of that origin in the body
-    /// it is, in emission order from 0 (an inlined function can make one
-    /// origin call twice).
+    /// `Compilation::origins`), and which push of that origin in the body
+    /// saves its values, in emission order from 0 (one statement can call
+    /// twice). Pushes and not calls are counted: the optimizer writes some
+    /// subroutines in place of their call.
     pub origin: u32,
     pub nth: u32,
     /// The calling body (`fn fact`) and the subroutine called (`fn fact`).
@@ -151,7 +167,15 @@ pub enum Alias {
     Local(u32),
     /// A declared variable (of the event player, for `Player`).
     Var(VarScope, u16),
+    /// A declared variable that holds the local's value from the local's
+    /// start to the copy that stood at this origin (`copy-coalesce`), and
+    /// may be given another after it. The local's own end may be later: a
+    /// read that was dropped still counts there.
+    UntilCopy(VarScope, u16, Src),
 }
+
+/// No body: see [`DebugValue::Local`].
+pub const NO_BODY: u32 = u32::MAX;
 
 /// Where a binding's value is.
 #[derive(Clone, Debug)]
@@ -164,8 +188,10 @@ pub enum DebugValue {
     /// `(start, until]` of its body, from its first assignment until the
     /// next local in the variable starts (its last use, when the variable
     /// is shared between rules). [`DebugInfo::at`] makes it a `Var` there
-    /// and `NotLive` elsewhere.
-    Local(VarScope, u16, u32, u32),
+    /// and `NotLive` elsewhere. Last, the body of the local the variable is
+    /// for ([`NO_BODY`] if not known): a subroutine's, for a name that
+    /// stands for its result.
+    Local(VarScope, u16, u32, u32, u32),
     /// A local whose variable may hold another local's value here (before
     /// its first assignment, or after its last use).
     NotLive,
@@ -175,6 +201,9 @@ pub enum DebugValue {
     Const(String),
     /// Replaced by its value where it is used: there is no variable to read.
     Inlined,
+    /// A subroutine's parameter (or a field of one) that its body never
+    /// reads: no call passes it.
+    Unread,
     /// Element `index` of a Workshop variable: a value a re-entering call
     /// saved on its stack ([`DebugInfo::spills`]). The compiler never
     /// emits it; the debugger puts it in place of the binding's own value
@@ -184,12 +213,26 @@ pub enum DebugValue {
     /// a packed struct local (A5). Like [`Self::Local`], only at the
     /// positions `(start, until]`; [`DebugInfo::at`] makes it an `Element`
     /// there and `NotLive` elsewhere.
-    LocalElement(VarScope, u16, u32, u32, u32),
+    LocalElement(VarScope, u16, u32, u32, u32, u32),
 }
 
-pub(crate) fn build(l: &Lowered, ast: &Ast, int: &Interner, origins: usize) -> DebugInfo {
+/// `prog` is the finished program, and `moved` what `tmp-forward` took.
+pub(crate) fn build(
+    l: &Lowered,
+    ast: &Ast,
+    int: &Interner,
+    prog: &Program,
+    moved: &[Moved],
+) -> DebugInfo {
     let vis = &l.vis;
-    let until = intact_until(l);
+    let origins = prog.origins.len();
+    let slots = Slots {
+        until: intact_until(l),
+        shown: shown(l, prog, moved),
+        first: first_positions(l),
+        held: Held::new(l, prog),
+        starts: node_starts(l),
+    };
     let ty_of = |i: usize| DebugTy {
         name: vis.type_names[i].clone(),
         enum_of: vis.type_enums[i],
@@ -203,14 +246,16 @@ pub(crate) fn build(l: &Lowered, ast: &Ast, int: &Interner, origins: usize) -> D
             decl: n.decl,
             parent: n.parent,
             ty: ty_of(i),
-            value: value_of(l, &until, n.binding, i),
+            value: value_of(l, &slots, n.binding, i),
         })
         .collect();
     let mut visible = vec![None; origins];
     let mut pos = vec![(0, 0); origins];
-    for &(src, top, at) in &vis.at {
+    let mut bodies = vec![0; origins];
+    for (&(src, top, at), &owner) in vis.at.iter().zip(&vis.at_owner) {
         if let Some(k) = src.index().filter(|&k| k < origins) {
             visible[k] = top;
+            bodies[k] = owner;
             // A statement lowered more than once (a loop's condition):
             // a local is live there only if live at each.
             pos[k] = match pos[k] {
@@ -223,6 +268,13 @@ pub(crate) fn build(l: &Lowered, ast: &Ast, int: &Interner, origins: usize) -> D
         bindings,
         visible,
         pos,
+        bodies,
+        writes: crate::debugwrites::writes(l, prog),
+        handed: crate::debugwrites::handed(l),
+        in_place: (prog.in_place.iter())
+            .filter_map(|(from, to)| Some((from.index()? as u32, to.index()? as u32)))
+            .collect(),
+        shared: prog.shared.clone().unwrap_or_default(),
         enums: vis.enums.clone(),
         items: items(ast, int),
         struct_vars: vis.struct_vars.clone(),
@@ -281,7 +333,7 @@ fn spills(l: &Lowered, int: &Interner) -> Vec<DebugSpill> {
         if own.binding.is_some() {
             return own;
         }
-        match copy.map(&shown) {
+        match copy.map(shown) {
             Some(DebugSpilled {
                 binding: Some(b),
                 path,
@@ -416,15 +468,96 @@ fn intact_until(l: &Lowered) -> Vec<u32> {
     until
 }
 
-fn value_of(l: &Lowered, until: &[u32], b: Binding, node: usize) -> DebugValue {
+/// By local: how long its variable holds its value ([`intact_until`]), and
+/// where the value is.
+struct Slots {
+    until: Vec<u32>,
+    shown: Vec<Shown>,
+    /// By origin: the first position of its statement.
+    first: FxHashMap<usize, u32>,
+    /// Until where a variable in a name's place holds its value.
+    held: Held,
+    /// By binding: where it starts.
+    starts: Vec<Option<Start>>,
+}
+
+/// By binding: where the first statement that sees it is.
+fn node_starts(l: &Lowered) -> Vec<Option<Start>> {
+    let vis = &l.vis;
+    let mut out: Vec<Option<Start>> = vec![None; vis.nodes.len()];
+    let earlier = |x: &mut Option<Start>, y: Start| {
+        if x.is_none_or(|x| y.at < x.at) {
+            *x = Some(y);
+        }
+    };
+    for (&(_, top, at), &owner) in vis.at.iter().zip(&vis.at_owner) {
+        if let Some(x) = top.and_then(|t| out.get_mut(t as usize)) {
+            earlier(
+                x,
+                Start {
+                    owner,
+                    at: at.saturating_sub(1),
+                },
+            );
+        }
+    }
+    // A statement that sees a binding sees the ones made before it.
+    for i in (0..out.len()).rev() {
+        if let (Some(y), Some(p)) = (out[i], vis.nodes[i].parent) {
+            earlier(&mut out[p as usize], y);
+        }
+    }
+    out
+}
+
+/// `v`, another variable shown for the name `node`, for as long as it
+/// holds the name's value.
+fn while_held(slots: &Slots, v: DebugValue, node: usize) -> DebugValue {
+    let Some(start) = slots.starts.get(node).copied().flatten() else {
+        return v;
+    };
+    let (scope, var, from, to, of) = match v {
+        DebugValue::Var(scope, var) => (scope, var, start.at, None, NO_BODY),
+        DebugValue::Local(scope, var, from, to, of) => {
+            (scope, var, from.max(start.at), Some(to), of)
+        }
+        v => return v,
+    };
+    let until = slots.held.until((scope, var), start);
+    match (until, to) {
+        (None, None) => DebugValue::Var(scope, var),
+        (Some(x), None) | (None, Some(x)) => DebugValue::Local(scope, var, from, x, of),
+        (Some(x), Some(y)) => DebugValue::Local(scope, var, from, x.min(y), of),
+    }
+}
+
+fn first_positions(l: &Lowered) -> FxHashMap<usize, u32> {
+    let mut out: FxHashMap<usize, u32> = FxHashMap::default();
+    for &(src, _, at) in &l.vis.at {
+        if let Some(k) = src.index() {
+            out.entry(k).and_modify(|x| *x = at.min(*x)).or_insert(at);
+        }
+    }
+    out
+}
+
+fn value_of(l: &Lowered, slots: &Slots, b: Binding, node: usize) -> DebugValue {
     match b {
-        Binding::Local(id) => local(l, until, id),
+        Binding::Local(id) => of_local(l, slots, id, node),
+        _ if all_unread(l, node) => DebugValue::Unread,
         Binding::Value(..) => match l.vis.aliases.get(node).copied().flatten() {
             _ if matches!(l.vis.consts.get(node), Some(Some(_))) => {
                 constant(l.vis.consts.get(node))
             }
-            Some(Alias::Local(id)) => local(l, until, id),
-            Some(Alias::Var(scope, v)) => DebugValue::Var(scope, v),
+            Some(alias) => {
+                let v = match alias {
+                    Alias::Local(id) => local(l, slots, id),
+                    Alias::Var(scope, v) | Alias::UntilCopy(scope, v, _) => {
+                        DebugValue::Var(scope, v)
+                    }
+                };
+                while_held(slots, v, node)
+            }
             None => DebugValue::Inlined,
         },
         Binding::Agg(a) => {
@@ -448,9 +581,15 @@ fn value_of(l: &Lowered, until: &[u32], b: Binding, node: usize) -> DebugValue {
                         });
                         let v = match leaf {
                             Leaf::P(p) if p.index.is_none() => match p.base {
-                                PlaceBase::Local(id) => local(l, until, id),
-                                PlaceBase::Global(v) => DebugValue::Var(VarScope::Global, v.0),
-                                PlaceBase::Player(_, v) => DebugValue::Var(VarScope::Player, v.0),
+                                PlaceBase::Local(id) => of_local(l, slots, id, node),
+                                PlaceBase::Global(v) => {
+                                    let v = DebugValue::Var(VarScope::Global, v.0);
+                                    while_held(slots, v, node)
+                                }
+                                PlaceBase::Player(_, v) => {
+                                    let v = DebugValue::Var(VarScope::Player, v.0);
+                                    while_held(slots, v, node)
+                                }
                             },
                             // A field of a packed struct local (A5).
                             Leaf::P(p) => match (
@@ -462,15 +601,16 @@ fn value_of(l: &Lowered, until: &[u32], b: Binding, node: usize) -> DebugValue {
                                     .copied()
                                     .flatten(),
                             ) {
-                                (PlaceBase::Local(id), Some(k)) => match local(l, until, id) {
+                                (PlaceBase::Local(id), Some(k)) => match local(l, slots, id) {
                                     DebugValue::Var(sc, slot) => DebugValue::Element(sc, slot, k),
-                                    DebugValue::Local(sc, slot, start, to) => {
-                                        DebugValue::LocalElement(sc, slot, k, start, to)
+                                    DebugValue::Local(sc, slot, start, to, of) => {
+                                        DebugValue::LocalElement(sc, slot, k, start, to, of)
                                     }
                                     _ => DebugValue::Inlined,
                                 },
                                 _ => DebugValue::Inlined,
                             },
+                            Leaf::V(..) if is_unread(l, node, k) => DebugValue::Unread,
                             Leaf::V(..) => {
                                 constant(l.vis.leaf_consts.get(node).and_then(|c| c.get(k)))
                             }
@@ -484,7 +624,19 @@ fn value_of(l: &Lowered, until: &[u32], b: Binding, node: usize) -> DebugValue {
     }
 }
 
-fn local(l: &Lowered, until: &[u32], id: u32) -> DebugValue {
+/// The local `id` as the name `node` shows it.
+fn of_local(l: &Lowered, slots: &Slots, id: u32, node: usize) -> DebugValue {
+    let v = local(l, slots, id);
+    match l.locals.get(id as usize) {
+        // The writes of the variable a copy went to are the local's own.
+        Some(x) if x.removed && !matches!(x.alias, Some(Alias::UntilCopy(..))) => {
+            while_held(slots, v, node)
+        }
+        _ => v,
+    }
+}
+
+fn local(l: &Lowered, slots: &Slots, id: u32) -> DebugValue {
     // A removed local stands for the variable put in its place, which may
     // itself be a removed local: follow a short chain.
     let mut id = id;
@@ -493,12 +645,22 @@ fn local(l: &Lowered, until: &[u32], id: u32) -> DebugValue {
             return DebugValue::Inlined;
         };
         if !loc.removed {
+            match slots.shown.get(id as usize) {
+                Some(Shown::In((scope, v))) => {
+                    return DebugValue::Local(*scope, *v, loc.start, loc.end, loc.owner);
+                }
+                Some(Shown::Lost) => return DebugValue::Inlined,
+                _ => {}
+            }
             return match l.local_slots.get(id as usize).copied().flatten() {
-                // Pinned locals keep their variable for the whole rule.
-                Some(slot) if loc.pinned => DebugValue::Var(loc.scope, slot),
+                // Pinned locals keep their variable for the whole body, but
+                // another call of it may take it.
+                Some(slot) if loc.pinned => {
+                    DebugValue::Local(loc.scope, slot, 0, u32::MAX, loc.owner)
+                }
                 Some(slot) => {
-                    let to = until.get(id as usize).copied().unwrap_or(loc.end);
-                    DebugValue::Local(loc.scope, slot, loc.start, to)
+                    let to = slots.until.get(id as usize).copied().unwrap_or(loc.end);
+                    DebugValue::Local(loc.scope, slot, loc.start, to, loc.owner)
                 }
                 None => DebugValue::Inlined,
             };
@@ -506,6 +668,26 @@ fn local(l: &Lowered, until: &[u32], id: u32) -> DebugValue {
         match loc.alias {
             Some(Alias::Local(next)) => id = next,
             Some(Alias::Var(scope, v)) => return DebugValue::Var(scope, v),
+            Some(Alias::UntilCopy(scope, v, src)) => {
+                // Up to the statement after the copy, which has not run
+                // yet when the debugger stops there; not even that far if
+                // it is in a loop that changes the variable.
+                let Some(&at) = src.index().and_then(|k| slots.first.get(&k)) else {
+                    return DebugValue::Inlined;
+                };
+                let copied = Start {
+                    owner: loc.owner,
+                    at,
+                };
+                let until = slots.held.until((scope, v), copied).unwrap_or(at + 1);
+                return DebugValue::Local(
+                    scope,
+                    v,
+                    loc.start,
+                    loc.end.min(at + 1).min(until),
+                    NO_BODY,
+                );
+            }
             None => return DebugValue::Inlined,
         }
     }
@@ -534,6 +716,20 @@ pub(crate) fn alias_of(prog: &Program, event_player: ValueId, e: ExprId) -> Opti
         },
         _ => None,
     }
+}
+
+/// Whether no call passes any of the parameter `node` binds.
+fn all_unread(l: &Lowered, node: usize) -> bool {
+    let of = l.vis.nodes.get(node).map(|n| &n.unread);
+    of.is_some_and(|u| !u.is_empty() && u.iter().all(|&x| x))
+}
+
+/// Whether leaf `k` of the parameter `node` binds is passed by no call.
+fn is_unread(l: &Lowered, node: usize, k: usize) -> bool {
+    l.vis
+        .nodes
+        .get(node)
+        .is_some_and(|n| n.unread.get(k) == Some(&true))
 }
 
 fn constant(text: Option<&Option<String>>) -> DebugValue {
@@ -589,37 +785,6 @@ impl DebugInfo {
             at = b.parent;
         }
         out
-    }
-
-    /// A binding's value as seen at an origin: a local's variable where
-    /// the local is live, [`DebugValue::NotLive`] where the variable may
-    /// hold another local's value.
-    pub fn at(&self, origin: usize, v: &DebugValue) -> DebugValue {
-        match v {
-            DebugValue::Local(scope, slot, start, end) => {
-                let (lo, hi) = self.pos.get(origin).copied().unwrap_or((0, 0));
-                if lo == 0 || (*start < lo && hi <= *end) {
-                    DebugValue::Var(*scope, *slot)
-                } else {
-                    DebugValue::NotLive
-                }
-            }
-            DebugValue::LocalElement(scope, slot, k, start, end) => {
-                let (lo, hi) = self.pos.get(origin).copied().unwrap_or((0, 0));
-                if lo == 0 || (*start < lo && hi <= *end) {
-                    DebugValue::Element(*scope, *slot, *k)
-                } else {
-                    DebugValue::NotLive
-                }
-            }
-            DebugValue::Struct(fields) => DebugValue::Struct(
-                fields
-                    .iter()
-                    .map(|(n, t, f)| (n.clone(), t.clone(), self.at(origin, f)))
-                    .collect(),
-            ),
-            v => v.clone(),
-        }
     }
 
     /// The rule or function a source position is in.

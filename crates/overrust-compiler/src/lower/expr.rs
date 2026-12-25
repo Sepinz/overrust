@@ -91,14 +91,18 @@ impl<'a> Lowerer<'a> {
                 els,
                 bind: Some(name),
                 ..
-            } => self.if_let_value(*name, *cond, *then, *els, expected, e.span),
+            } => self
+                .if_let_val(*name, *cond, *then, *els, expected, e.span, false)
+                .scalar_or_error(self.b.null()),
             ExprKind::If {
                 cond,
                 then,
                 els,
                 bind: None,
                 pat: Some(pat),
-            } => self.enum_if_let_value(*pat, *cond, *then, *els, expected, e.span),
+            } => self
+                .enum_if_let_val(*pat, *cond, *then, *els, expected, e.span, false)
+                .scalar_or_error(self.b.null()),
             ExprKind::If {
                 cond,
                 then,
@@ -346,6 +350,7 @@ impl<'a> Lowerer<'a> {
                 .map(|(s, _)| self.name(*s).to_string())
                 .collect();
             let s = suggest(&var_name, cands.iter().map(String::as_str)).map(str::to_string);
+            let hides = self.enum_package_note(en);
             let d = self.err(
                 "E0412",
                 format!("no variant `{var_name}` in enum `{en_name}`"),
@@ -353,6 +358,9 @@ impl<'a> Lowerer<'a> {
             );
             if let Some(s) = s {
                 d.help.push(format!("did you mean `{en_name}::{s}`?"));
+            }
+            if let Some(note) = hides {
+                d.notes.push(note);
             }
             return (self.b.null(), Type::ERROR);
         }
@@ -371,6 +379,9 @@ impl<'a> Lowerer<'a> {
                     en.span,
                 )
                 .with_help(format!("write `{var_name}`"));
+                return (self.b.null(), Type::ERROR);
+            }
+            if self.hides_a_package(en) {
                 return (self.b.null(), Type::ERROR);
             }
             let cands: Vec<&str> = self.cat.enums.iter().map(|e| e.name).collect();
@@ -804,15 +815,29 @@ impl Lowerer<'_> {
         expected: Option<Type>,
         span: Span,
     ) -> (ExprId, Type) {
+        self.match_val(scrutinee, arms, expected, span, false)
+            .scalar_or_error(self.b.null())
+    }
+
+    /// [`Self::match_value`], or with `agg` a `match` whose arms are
+    /// structs: the fields of the arm taken.
+    pub(crate) fn match_val(
+        &mut self,
+        scrutinee: AstExpr,
+        arms: &[overrust_syntax::ast::MatchExprArm],
+        expected: Option<Type>,
+        span: Span,
+        agg: bool,
+    ) -> Val {
         if self
             .peek_struct(scrutinee)
             .and_then(|t| self.enum_of_type(t))
             .is_some()
         {
-            return self.enum_match_value(scrutinee, arms, expected, span);
+            return self.enum_match_val(scrutinee, arms, expected, span, agg);
         }
         let (s, st) = self.expr(scrutinee, None);
-        if let Some(r) = self.option_match_value(s, st, scrutinee, arms, expected, span) {
+        if let Some(r) = self.option_match_val(s, st, scrutinee, arms, expected, span, agg) {
             return r;
         }
         let mut temp = None;
@@ -838,7 +863,7 @@ impl Lowerer<'_> {
             }
             s
         };
-        let mut branches: Vec<(ExprId, Vec<Stmt>, ExprId)> = Vec::new();
+        let mut branches: Vec<(ExprId, Vec<Stmt>, Val)> = Vec::new();
         let mut default = None;
         let m = self.mark();
         let mut ty: Option<Type> = None;
@@ -870,7 +895,8 @@ impl Lowerer<'_> {
                 });
             }
             self.in_condition = saved;
-            let (v, vt) = self.expr(arm.value, expected.or(ty));
+            let v = self.arm_val(arm.value, expected.or(ty), agg);
+            let vt = v.ty();
             let stmts = self.take_since(&m);
             ty = Some(match ty {
                 None => vt,
@@ -915,7 +941,7 @@ impl Lowerer<'_> {
                         }
                         _ => d.help.push("add `_ => value` as the last arm".into()),
                     }
-                    return (self.b.null(), Type::ERROR);
+                    return Val::S(self.b.null(), Type::ERROR);
                 }
             },
         };
@@ -924,8 +950,8 @@ impl Lowerer<'_> {
             // Only `_`: its statements simply run.
             let (stmts, v) = default;
             self.restore(stmts);
-            return (v, ty);
+            return v;
         }
-        (self.branch_value(m, branches, default, ty), ty)
+        self.branch_val(m, branches, default, ty)
     }
 }

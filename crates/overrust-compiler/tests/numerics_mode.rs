@@ -5,7 +5,11 @@
 //! `verify/numerics-observed.txt`, must match it; and `verify/numerics.ow`
 //! must be the compiled mode, so the paste is what the tests check.
 
-use overrust_compiler::{Options, compile_str};
+#[path = "common/numbers.rs"]
+mod numbers;
+
+use numbers::keeping_numbers;
+use overrust_compiler::compile_str;
 use overrust_syntax::Diagnostics;
 use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::{Config, Value, simulate};
@@ -19,7 +23,7 @@ fn root() -> PathBuf {
 
 fn compiled() -> String {
     let src = std::fs::read_to_string(root().join("numerics.ovr")).unwrap();
-    let (c, _) = compile_str("numerics.ovr", &src, Options::default());
+    let (c, _) = compile_str("numerics.ovr", &src, keeping_numbers());
     assert!(c.diags.list.is_empty(), "{:?}", c.diags.list);
     c.output.expect("numerics.ovr compiles")
 }
@@ -89,6 +93,6 @@ fn the_paste_is_the_compiled_mode() {
     assert_eq!(
         on_disk.replace("\r\n", "\n"),
         compiled().replace("\r\n", "\n"),
-        "regenerate with `overrust compile verify/numerics.ovr -o verify/numerics.ow`"
+        "regenerate with `overrust compile --no-opt=short-numbers verify/numerics.ovr -o verify/numerics.ow`"
     );
 }

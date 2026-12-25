@@ -127,10 +127,12 @@ async function copyWorkshop() {
 /**
  * Runs a report command on the active file and shows its output.
  * @param {string} cmd
- * @param {boolean} timed whether the command takes `--seconds`
+ * @param {string | null} setting the setting that gives `--seconds`, if the
+ *   command takes it; an empty setting leaves it to the command's default
  */
-async function report(cmd, timed = true) {
-  const seconds = timed ? ['--seconds', String(config().get('simulateSeconds'))] : [];
+async function report(cmd, setting = null) {
+  const s = setting ? config().get(setting) : null;
+  const seconds = typeof s === 'number' && s > 0 ? ['--seconds', String(s)] : [];
   const r = await runOnActive([cmd, '--color', 'never', ...seconds]);
   if (!r) return;
   output.clear();
@@ -180,10 +182,10 @@ async function activate(context) {
   context.subscriptions.push(
     output,
     vscode.commands.registerCommand('overrust.copyWorkshop', copyWorkshop),
-    vscode.commands.registerCommand('overrust.cost', () => report('cost')),
-    vscode.commands.registerCommand('overrust.simulate', () => report('simulate')),
-    vscode.commands.registerCommand('overrust.test', () => report('test', false)),
-    vscode.commands.registerCommand('overrust.explain', () => report('explain', false)),
+    vscode.commands.registerCommand('overrust.cost', () => report('cost', 'costSeconds')),
+    vscode.commands.registerCommand('overrust.simulate', () => report('simulate', 'simulateSeconds')),
+    vscode.commands.registerCommand('overrust.test', () => report('test')),
+    vscode.commands.registerCommand('overrust.explain', () => report('explain')),
     vscode.commands.registerCommand('overrust.analyze', async () => {
       // Every finding, simulated games included: the language server
       // already shows the static ones as they are typed.
@@ -235,21 +237,23 @@ async function startAndDiscover(context) {
  * F5 with no launch.json, or a configuration missing its program: debug
  * the active OverRust file.
  */
-function resolveDebugConfiguration(_folder, config) {
+function resolveDebugConfiguration(_folder, launch) {
   const editor = vscode.window.activeTextEditor;
   const active = editor && editor.document.languageId === 'overrust' ? editor.document : undefined;
-  if (!config.type && !config.request && !config.name) {
+  if (!launch.type && !launch.request && !launch.name) {
     if (!active) return undefined;
-    config = { type: 'overrust', request: 'launch', name: 'Debug the current file' };
+    launch = { type: 'overrust', request: 'launch', name: 'Debug the current file' };
   }
-  if (!config.program) {
+  if (!launch.program) {
     if (!active) {
       vscode.window.showErrorMessage('OverRust: open a .ovr file to debug, or set "program".');
       return undefined;
     }
-    config.program = active.uri.fsPath;
+    launch.program = active.uri.fsPath;
   }
-  return config;
+  // The build that is pasted. A test keeps the build tests run in.
+  if (launch.goal === undefined && !launch.test) launch = { ...launch, goal: config().get('goal') };
+  return launch;
 }
 
 /** Asks which #[test] of the active file to debug, then starts it. */
@@ -283,4 +287,4 @@ function deactivate() {
   return client ? client.stop() : undefined;
 }
 
-module.exports = { activate, deactivate };
+module.exports = { activate, deactivate, resolveDebugConfiguration };

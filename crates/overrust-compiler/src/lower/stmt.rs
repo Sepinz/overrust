@@ -672,7 +672,8 @@ impl<'a> Lowerer<'a> {
                     .with_help(format!("declare it with `player {n}: Type;`"));
                     return None;
                 };
-                let (pl, pt) = self.expr(*base, Some(Type::of(Base::Players)));
+                let players = Some(Type::of(Base::Players));
+                let (pl, pt) = self.worked_out_once(|l| l.expr(*base, players));
                 if !Type::of(Base::Players).accepts(pt) {
                     let s = self.ty_str(pt);
                     let d = self.err(
@@ -803,6 +804,10 @@ impl<'a> Lowerer<'a> {
             self.err("E0474", "assignment is not allowed here", span);
             return;
         }
+        self.for_target(target, |l| l.assign_to(op, target, value, span));
+    }
+
+    fn assign_to(&mut self, op: AssignOp, target: AstExpr, value: AstExpr, span: Span) {
         if self.peek_struct(target).is_some() {
             self.struct_assign(op, target, value, span);
             return;
@@ -842,7 +847,7 @@ impl<'a> Lowerer<'a> {
 
     /// The type of the place `e` names, found without lowering anything;
     /// `None` when `e` is not a place.
-    fn place_type(&self, e: AstExpr) -> Option<Type> {
+    pub(crate) fn place_type(&self, e: AstExpr) -> Option<Type> {
         match &self.ast.expr(e).kind {
             ExprKind::Paren(x) => self.place_type(*x),
             ExprKind::Name(id) => match self.lookup_decl(id.sym) {
@@ -1188,22 +1193,35 @@ impl<'a> Lowerer<'a> {
         let span = self.span_of(e);
         match &self.ast.expr(e).kind {
             ExprKind::Call { callee, .. } if self.is_variant_path(*callee) => {
+                // Not said of a call that names no variant (`s::bump()`
+                // where the enum `s` has no `bump`): it is an error.
+                let variant = self.names_a_variant(*callee);
                 self.expr(e, None);
-                self.warn("W0103", "expression statement has no effect", span);
+                if variant {
+                    self.warn("W0103", "expression statement has no effect", span);
+                }
             }
             ExprKind::Call { callee, args } => {
+                // A call that runs an action (a function that writes a
+                // variable, say) has an effect (D1); one that only computes
+                // its result, in however many statements, has none.
+                let acts = self.expr_acts(e);
                 if let Some((_, t)) = self.call_expr(*callee, args, span, true, None)
                     && t != Type::VOID
                     && !t.is_error()
+                    && !acts
                 {
                     self.warn("W0102", "unused value", span)
                         .with_note("calling a value function as a statement has no effect");
                 }
             }
             ExprKind::MethodCall { recv, method, args } => {
+                // A `&mut self` method that returns a value still mutates.
+                let acts = self.expr_acts(e);
                 if let Some((_, t)) = self.method_call(*recv, *method, args, span, true)
                     && t != Type::VOID
                     && !t.is_error()
+                    && !acts
                 {
                     self.warn("W0102", "unused value", span)
                         .with_note("calling a value function as a statement has no effect");
@@ -1373,12 +1391,14 @@ impl<'a> Lowerer<'a> {
                 } else {
                     let tmp_name = self.int.intern("__iter");
                     let t = self.new_local(tmp_name, at);
+                    self.note_local_name(var, Binding::Local(t));
                     self.write_local(t, arr);
                     self.bind(tmp_name, Binding::Local(t));
                     self.read_local(t)
                 };
                 let idx_name = self.int.intern("__i");
                 let i = self.new_local(idx_name, Type::NUMBER);
+                self.note_local_name(var, Binding::Local(i));
                 self.bind(idx_name, Binding::Local(i));
                 let start = self.b.num(0.0);
                 let count = self.sp.count_of;

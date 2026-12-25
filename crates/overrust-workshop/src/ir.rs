@@ -223,6 +223,29 @@ pub struct Rule {
     pub origin: Option<overrust_syntax::Span>,
 }
 
+/// The subroutines outlining made of statements that repeat, and what each
+/// place that calls one had there.
+#[derive(Clone, Default, Debug)]
+pub struct Shared {
+    /// Their rules (indices into [`Program::rules`]).
+    pub bodies: Vec<u32>,
+    pub copies: Vec<SharedCopy>,
+}
+
+/// One place a shared subroutine runs for.
+#[derive(Clone, Debug)]
+pub struct SharedCopy {
+    /// The calls that lead to it, from a rule of the source inwards: the
+    /// rule each is in, and which of that rule's enabled `Call Subroutine`
+    /// actions it is, in the order they are written.
+    pub path: Vec<(u32, u32)>,
+    /// The rule of the subroutine.
+    pub body: u32,
+    /// For each origin in the body, the one it stands for here
+    /// ([`Src::NONE`]: more than one).
+    pub stands: Vec<(Src, Src)>,
+}
+
 /// A complete Workshop program.
 #[derive(Clone, Default, Debug)]
 pub struct Program {
@@ -238,6 +261,14 @@ pub struct Program {
     pub rules: Vec<Rule>,
     /// Where statements came from (see [`Src`]).
     pub origins: Vec<Origin>,
+    /// Subroutines `--goal size` wrote in place of their only call, for the
+    /// debugger's stack: an origin of the body, and that of the call. Not
+    /// an [`Origin::parent`], which is what the source inlines: reports
+    /// compare builds by it.
+    pub in_place: Vec<(Src, Src)>,
+    /// What outlining shared between places, for the debugger alone. `None`:
+    /// not asked for. Asked for, and empty before outlining.
+    pub shared: Option<Shared>,
     /// Expressions known to hold a Bool where they are an operand of `Not`,
     /// `And` or `Or`, beyond values that return one by the catalog. Every
     /// front end leaves it empty: a declared type is no proof, since an
@@ -268,11 +299,26 @@ pub struct Reading {
     pub declared_subroutines: Vec<u16>,
     /// One entry for each rule of the program as read, in order.
     pub rules: Vec<RuleReading>,
+    /// Each name the source gives a variable or subroutine, where it first
+    /// gives it: a reader keeps the names it is given, so whether each is
+    /// one the Workshop takes is checked of the source (E0302).
+    pub names: Vec<NameRead>,
+}
+
+/// A name the source gives a variable or subroutine ([`Reading::names`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct NameRead {
+    /// `"global variable"`, `"player variable"` or `"subroutine"`.
+    pub what: &'static str,
+    pub name: String,
+    pub at: Span,
 }
 
 /// One rule's [`Reading`].
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct RuleReading {
+    /// Where the rule's head (`rule("name")`) is in the text.
+    pub at: Option<Span>,
     /// Blocks the rule's end closed, which have no `End` in the text.
     pub implicit_ends: u32,
     /// `End` actions with no block to close, which the IR drops.

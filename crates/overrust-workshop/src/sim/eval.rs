@@ -161,6 +161,9 @@ pub(crate) enum Op {
     CountPlayers(Life),
     IsAlive,
     IsDead,
+    /// `Has Spawned`: True, but False of a player who left
+    /// (`world.spawned-left`).
+    HasSpawned,
     /// `Is On Objective`: see [`Sim::on_objective`].
     OnObjective,
     SlotOf,
@@ -182,6 +185,9 @@ pub(crate) enum Op {
     Str(super::strings::StrOp),
     CustomColor,
     TotalTime,
+    /// What a living text, effect or icon shows: a value only tests have
+    /// (`shown.rs`).
+    Shown(super::shown::Query),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -372,7 +378,7 @@ pub(crate) fn ops() -> &'static [Op] {
             ("is_on_objective", Op::OnObjective),
             ("is_alive", Op::IsAlive),
             ("is_dead", Op::IsDead),
-            ("has_spawned", Op::Bool(true)),
+            ("has_spawned", Op::HasSpawned),
             ("is_game_in_progress", Op::Bool(true)),
             ("slot_of", Op::SlotOf),
             ("team_of", Op::TeamOf),
@@ -435,6 +441,9 @@ pub(crate) fn ops() -> &'static [Op] {
             ("assist_count", Counts::Assist),
         ] {
             t[c.must_value(ident).0 as usize] = Op::Count(what);
+        }
+        for &(ident, q) in super::shown::QUERIES {
+            t[c.must_value(ident).0 as usize] = Op::Shown(q);
         }
         t
     })
@@ -550,10 +559,92 @@ where
         }
     }
 
+    /// Evaluates `e` for its value alone: no values and no work of any
+    /// class are counted, in the run or in a kept condition's echoes, and
+    /// the random state is left as it was. What it reads and relies on is
+    /// recorded as usual.
+    fn eval_uncounted(&mut self, e: ExprId, ev: Option<u8>) -> Value {
+        let saved = (self.rng, self.quiet, self.evaluated);
+        let outer = self.echo.take();
+        if outer.is_some() {
+            self.echo = Some(Vec::new());
+        }
+        self.quiet = true;
+        let v = self.eval(e, ev);
+        (self.rng, self.quiet, self.evaluated) = saved;
+        let inner = std::mem::replace(&mut self.echo, outer);
+        if let (Some(log), Some(inner)) = (self.echo.as_mut(), inner) {
+            for x in inner {
+                if !matches!(x, super::memo::Echo::Class(..)) {
+                    super::memo::push(log, x);
+                }
+            }
+        }
+        v
+    }
+
     fn arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> Value {
         match args.get(i) {
             Some(&e) => self.eval(e, ev),
             None => Value::Null,
+        }
+    }
+
+    /// Whether expression `e` is true, as a condition takes it: a number,
+    /// a Bool and Null are measured; of any other kind of value it is the
+    /// simulator's choice (`fidelity::TRUTHINESS`).
+    pub(crate) fn eval_true(&mut self, e: ExprId, ev: Option<u8>) -> bool {
+        let v = self.eval(e, ev);
+        self.truth(&v)
+    }
+
+    fn truth(&mut self, v: &Value) -> bool {
+        if !v.is_numeric() {
+            self.rely(super::fidelity::TRUTHINESS.dep());
+        }
+        v.truthy()
+    }
+
+    /// Whether `e` is a constant the parser kept as one.
+    pub(crate) fn constant(&self, e: ExprId) -> bool {
+        match self.prog.expr(e) {
+            Expr::Num(_) | Expr::Literal(..) => true,
+            Expr::Value(v, args) => {
+                matches!(
+                    self.ops[usize::from(v.0)],
+                    Op::Number | Op::Bool(_) | Op::Null
+                ) && args.iter().all(|&a| self.constant(a))
+            }
+            _ => false,
+        }
+    }
+
+    /// Does this condition only count players against a constant, as the
+    /// one every `#[test]` starts with does? The tests wait a tick more
+    /// after it, so when exactly it is seen decides nothing, and recording
+    /// it would put `sched.wait-until` beside every test.
+    pub(crate) fn waits_for_joins(&self, e: ExprId) -> bool {
+        let counts = |a: ExprId| {
+            matches!(self.prog.expr(a), Expr::Value(v, _)
+                if matches!(self.ops[usize::from(v.0)], Op::CountPlayers(Life::Any)))
+        };
+        matches!(self.prog.expr(e), Expr::Value(_, args)
+            if args.iter().any(|&a| counts(a))
+                && args.iter().all(|&a| counts(a) || self.constant(a)))
+    }
+
+    /// One element is taken of the list `args[0]`: when that is a list of
+    /// several players as the game gives it, its order decides which
+    /// (`fidelity::PLAYER_ORDER`).
+    fn picks_player(&mut self, args: &[ExprId], list: &[Value]) {
+        if list.len() > 1
+            && let Some(Expr::Value(v, _)) = args.first().map(|&e| self.prog.expr(e))
+            && matches!(
+                self.ops[usize::from(v.0)],
+                Op::Players(_) | Op::WithinRadius | Op::OnHero | Op::InSlot
+            )
+        {
+            self.rely(super::fidelity::PLAYER_ORDER.dep());
         }
     }
 
@@ -573,6 +664,7 @@ where
                 | Value::Array(_)
                 | Value::Str(_)
                 | Value::Player(_)
+                | Value::Enum(..)
                 | Value::Opaque(_)
         ) {
             self.rely(super::fidelity::NUM_COERCION.dep());
@@ -585,6 +677,14 @@ where
         use super::fidelity as f;
         match op {
             Arith::Mod if b < 0.0 => self.rely(f::MOD_NEGATIVE_DIVISOR.dep()),
+            // The powers check A17 read, and the rest of their kind.
+            Arith::Pow if a < 0.0 || (a == 0.0 && b < 0.0) => {
+                let read = (a == -2.0 && [2.0, 3.0, 0.5, 1.0, 0.0].contains(&b))
+                    || (a == 0.0 && b == -1.0);
+                if !read {
+                    self.rely(f::NUM_POWER_NEGATIVE_OTHER.dep());
+                }
+            }
             _ => {}
         }
         let a = match op {
@@ -622,6 +722,9 @@ where
             Value::Vector(v) => *v,
             Value::Player(p) => {
                 self.read_world(usize::from(*p), super::memo::POSITION);
+                if let Some(t) = self.traced.as_mut() {
+                    t.push(super::recurring::place_key(*p));
+                }
                 self.world
                     .get(usize::from(*p))
                     .map_or([0.0; 3], |p| p.position)
@@ -633,7 +736,11 @@ where
                 }
                 None => [0.0; 3],
             },
-            v => [v.to_num(), 0.0, 0.0],
+            Value::Null => [0.0; 3],
+            v => {
+                self.rely(super::fidelity::VECTOR_ARGUMENT.dep());
+                [v.to_num(), 0.0, 0.0]
+            }
         }
     }
 
@@ -678,19 +785,38 @@ where
 
     fn call(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
         let op = self.ops[v.0 as usize];
+        // A `shown_*` query's viewer. (Not match guards: `if let` guards
+        // need a newer Rust than the minimum supported, 1.88.)
+        if matches!(op, Op::Oracle)
+            && v == super::recurring::local_player()
+            && let Some(p) = self.shown_viewer
+        {
+            return Value::Player(p);
+        }
+        // `Evaluate Once` in what a `shown_*` query reads: as created.
+        if matches!(op, Op::First)
+            && !self.shown_once.is_empty()
+            && v == super::shown::evaluate_once()
+            && let Some(kept) = args.first().and_then(|&a| self.kept_once(a))
+        {
+            return kept;
+        }
         match op {
             Op::Oracle => {
                 if let Some(&Some(c)) = self.oracle_classes.get(usize::from(v.0)) {
                     self.count_class(c, 1);
                 }
-                let vals = self.take_args(args, ev);
+                let vals = self.take_value_args(v, args, ev);
                 let r = self.oracle_typed(v, &vals, ev);
                 self.give_args(vals);
                 r
             }
             Op::Script(q) => {
-                let vals = self.take_args(args, ev);
+                let vals = self.take_value_args(v, args, ev);
                 let r = if self.script.on || (self.script.bots && matches!(q, Query::IsBot)) {
+                    if matches!(q, Query::InSpawn) {
+                        self.rely(super::fidelity::HERO_SELECT.dep());
+                    }
                     self.query(q, &vals, ev)
                 } else if matches!(q, Query::IsBot) {
                     // The standard worlds ignore Create Dummy Bot: nobody
@@ -757,7 +883,7 @@ where
                 }
             }
             Op::Str(op) => {
-                let vals = self.take_args(args, ev);
+                let vals = self.take_value_args(v, args, ev);
                 let r = match super::strings::eval(op, &vals) {
                     Some(v) => {
                         if super::strings::reads_unmeasured_punctuation(op, &vals) {
@@ -768,6 +894,18 @@ where
                     None => self.oracle_typed(v, &vals, ev),
                 };
                 self.give_args(vals);
+                r
+            }
+            // `Evaluate Once` in a creation a query may read: recorded.
+            Op::First
+                if self.once_seen.is_some()
+                    && !self.reevaluating
+                    && v == super::shown::evaluate_once() =>
+            {
+                let r = self.arg(args, 0, ev);
+                if let (Some(seen), Some(&a)) = (self.once_seen.as_mut(), args.first()) {
+                    seen.push((a, r.clone()));
+                }
                 r
             }
             Op::Number | Op::First => self.arg(args, 0, ev),
@@ -871,7 +1009,7 @@ where
             Op::And | Op::Or => {
                 let l = self.arg(args, 0, ev);
                 let r = self.arg(args, 1, ev);
-                let decides = l.truthy() != matches!(op, Op::And);
+                let decides = self.truth(&l) != matches!(op, Op::And);
                 let pick = if decides { l } else { r };
                 match pick {
                     Value::Bool(_) => pick,
@@ -881,7 +1019,10 @@ where
                     }
                 }
             }
-            Op::Not => Value::Bool(!self.arg(args, 0, ev).truthy()),
+            Op::Not => {
+                let v = self.arg(args, 0, ev);
+                Value::Bool(!self.truth(&v))
+            }
             Op::Compare => {
                 let l = self.arg(args, 0, ev);
                 let o = self.arg(args, 1, ev);
@@ -914,7 +1055,8 @@ where
                 })
             }
             Op::IfThenElse => {
-                if self.arg(args, 0, ev).truthy() {
+                let v = self.arg(args, 0, ev);
+                if self.truth(&v) {
                     self.arg(args, 1, ev)
                 } else {
                     self.arg(args, 2, ev)
@@ -1112,7 +1254,7 @@ where
     /// The order is player (slot) order, not recorded (see the entry).
     /// With a check (no map geometry), the oracle as before.
     fn within_radius(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
-        let vals = self.take_args(args, ev);
+        let vals = self.take_value_args(v, args, ev);
         let r = self.within_radius_of(v, &vals, ev);
         self.give_args(vals);
         r
@@ -1154,10 +1296,17 @@ where
         Value::array(out)
     }
 
+    /// Whether an expression is a `Value In Array`.
+    fn is_value_in(&self, e: Option<&ExprId>) -> bool {
+        matches!(e.map(|&e| self.prog.expr(e)), Some(Expr::Value(v, _))
+            if matches!(self.ops[usize::from(v.0)], Op::ValueIn))
+    }
+
     /// `Value In Array`.
     fn value_in(&mut self, args: &[ExprId], ev: Option<u8>) -> Value {
         let a = self.arg(args, 0, ev);
-        if !matches!(a, Value::Array(_)) {
+        let is_array = matches!(a, Value::Array(_));
+        if !is_array {
             self.rely(super::fidelity::ARRAY_INDEX_NON_ARRAY.dep());
         }
         let a = a.items();
@@ -1167,10 +1316,12 @@ where
             self.rely(super::fidelity::ARRAY_FRACTIONAL_INDEX.dep());
         }
         let i = fractional_index(raw);
+        self.read_past_end = is_array && i >= a.len() as f64;
         if i < 0.0 {
             self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
             return Value::ZERO;
         }
+        self.picks_player(args, &a);
         a.get(i as usize).cloned().unwrap_or(Value::ZERO)
     }
 
@@ -1179,7 +1330,11 @@ where
             Op::Array => Value::array(args.iter().map(|&a| self.eval(a, ev)).collect()),
             Op::EmptyArray => Value::array(Vec::new()),
             Op::Append => {
+                self.read_past_end = false;
                 let a = self.arg(args, 0, ev);
+                if self.read_past_end && self.is_value_in(args.first()) {
+                    self.rely(super::fidelity::ARRAY_APPEND_PAST_END.dep());
+                }
                 let b = self.arg(args, 1, ev);
                 append(&a, &b)
             }
@@ -1238,18 +1393,16 @@ where
                 }
             },
             // Like indexing: 0 for an empty array (check A4).
-            Op::FirstOf => self
-                .arg(args, 0, ev)
-                .items()
-                .first()
-                .cloned()
-                .unwrap_or(Value::ZERO),
-            Op::LastOf => self
-                .arg(args, 0, ev)
-                .items()
-                .last()
-                .cloned()
-                .unwrap_or(Value::ZERO),
+            Op::FirstOf | Op::LastOf => {
+                let a = self.arg(args, 0, ev).items();
+                self.picks_player(args, &a);
+                let x = if matches!(op, Op::FirstOf) {
+                    a.first()
+                } else {
+                    a.last()
+                };
+                x.cloned().unwrap_or(Value::ZERO)
+            }
             Op::IndexOf => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
@@ -1325,11 +1478,11 @@ where
             let r = self.eval(f, ev);
             self.elems.pop();
             match op {
-                Op::Filtered if r.truthy() => out.push(x.clone()),
+                Op::Filtered if self.truth(&r) => out.push(x.clone()),
                 Op::Mapped => out.push(r),
-                Op::Sorted => ranks.push((r.to_num(), x.clone())),
-                Op::ForAll if !r.truthy() => return Value::Bool(false),
-                Op::ForAny if r.truthy() => return Value::Bool(true),
+                Op::Sorted => ranks.push((self.num_rely(&r), x.clone())),
+                Op::ForAll if !self.truth(&r) => return Value::Bool(false),
+                Op::ForAny if self.truth(&r) => return Value::Bool(true),
                 _ => {}
             }
         }
@@ -1338,6 +1491,14 @@ where
             Op::ForAny => Value::Bool(false),
             Op::Sorted => {
                 ranks.sort_by(|a, b| a.0.total_cmp(&b.0));
+                // Equal ranks keep the order of the array; two equal
+                // elements are the same either way.
+                if ranks
+                    .windows(2)
+                    .any(|w| super::value::num_eq(w[0].0, w[1].0).0 && !w[0].1.same(&w[1].1))
+                {
+                    self.rely(super::fidelity::ARRAY_SORT_TIES.dep());
+                }
                 Value::array(ranks.into_iter().map(|r| r.1).collect())
             }
             _ => Value::array(out),
@@ -1428,6 +1589,50 @@ where
         vals
     }
 
+    /// [`Sim::take_args`] for the value `v`, the arguments in its `Number`
+    /// slots read as numbers ([`Sim::number_slots`]).
+    fn take_value_args(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Vec<Value> {
+        let mut vals = self.take_args(args, ev);
+        let f = self.cat.value(v);
+        self.number_slots(f.ident, &f.params, &mut vals);
+        vals
+    }
+
+    /// The arguments in the `Number` slots that were read in game with a
+    /// `True`, `False` or `Null` in them ([`crate::read_slots`]) read as
+    /// numbers: a `True` is 1, a `False` or `Null` is 0
+    /// (`num.bool-argument`), before an action records it or a value is
+    /// drawn from it. In any other `Number` slot the argument stays as
+    /// written (the callee reads it as a number where it reads one, as it
+    /// always did) and the run records `num.bool-argument-other`, which is
+    /// assumed, so a result that rests on it is reported.
+    pub(crate) fn number_slots(
+        &mut self,
+        ident: &str,
+        params: &[overrust_catalog::Param],
+        vals: &mut [Value],
+    ) {
+        let (mut read, mut other) = (false, false);
+        for (p, v) in params.iter().zip(vals.iter_mut()) {
+            if p.ty != overrust_catalog::Ty::NUMBER || !matches!(v, Value::Bool(_) | Value::Null) {
+                continue;
+            }
+            let value = !matches!(v, Value::Null | Value::Bool(false));
+            if crate::read_slots::is_read(ident, p.name, value) {
+                *v = Value::Num(v.to_num());
+                read = true;
+            } else {
+                other = true;
+            }
+        }
+        if read {
+            self.rely(super::fidelity::BOOL_ARGUMENT.dep());
+        }
+        if other {
+            self.rely(super::fidelity::BOOL_ARGUMENT_OTHER.dep());
+        }
+    }
+
     pub(crate) fn give_args(&mut self, mut vals: Vec<Value>) {
         vals.clear();
         self.arg_pool.push(vals);
@@ -1512,6 +1717,35 @@ where
                 };
                 Value::Bool(alive == matches!(op, Op::IsAlive))
             }
+            // The simulator has no hero select, so a player in the match
+            // has spawned (`world.hero-select`), and so has a value that
+            // is no player, as before. A player who left has not: life.ow
+            // Q6a (2026-12-13) read `Has Spawned` False of a stored bot a
+            // second after `Destroy Dummy Bot` (`world.spawned-left`).
+            // Before, the argument was not evaluated at all; it is now,
+            // uncounted, so that no work count moves (the registered
+            // measure among them).
+            Op::HasSpawned => {
+                let who = match args.first() {
+                    Some(&e) => self.eval_uncounted(e, ev),
+                    None => Value::Null,
+                };
+                match who {
+                    Value::Player(p) => {
+                        self.read_world(usize::from(p), super::memo::ID);
+                        if self.has_left(usize::from(p)) {
+                            self.rely(fidelity::SPAWNED_LEFT.dep());
+                            Value::Bool(false)
+                        } else {
+                            Value::Bool(true)
+                        }
+                    }
+                    _ => {
+                        self.rely(fidelity::SPAWNED_OTHER.dep());
+                        Value::Bool(true)
+                    }
+                }
+            }
             Op::OnObjective => match self.arg(args, 0, ev) {
                 Value::Player(p) if usize::from(p) < self.world.len() => {
                     Value::Bool(self.on_objective(usize::from(p)))
@@ -1595,6 +1829,9 @@ where
                 }
                 let t = self.arg(args, 0, ev);
                 let vals = self.take_args(args.get(1..).unwrap_or_default(), ev);
+                if vals.iter().any(super::value::text_edge) {
+                    self.rely(super::fidelity::TEXT_NUMBER_EDGE.dep());
+                }
                 let s = match &t {
                     Value::Str(t) => format_text(t, &vals),
                     t => format_text(&t.to_string(), &vals),
@@ -1613,6 +1850,7 @@ where
             // Entities alive (see `entities.rs` for what each counts).
             Op::Count(c) => Value::num(self.live.count(c) as f64),
             Op::CustomColor => self.custom_color(args, ev),
+            Op::Shown(q) => self.shown(q, args, ev),
             _ => Value::Null,
         }
     }
@@ -1669,9 +1907,9 @@ where
         let crate::ir::EventHeader::Player { event, .. } = &r.event else {
             return false;
         };
-        events
-            .iter()
-            .any(|e| self.cat.event_by_ident(e) == Some(*event))
+        // By ident, as the catalog names each event once: no lookup by
+        // name (this runs at every evaluation of an event value).
+        events.contains(&self.cat.event(*event).ident)
     }
 
     /// The value of an unmodelled function, shaped by its return type.

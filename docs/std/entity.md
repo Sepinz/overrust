@@ -178,6 +178,7 @@ site of one pool should pass the same `max`.
 | `pool.clear()` | destroys and forgets them all, in one tick |
 | `pool.len()` | how many it keeps |
 | `pool.holds(owner)` | whether it keeps a handle for `owner` |
+| `pool.raw_at(i)`, `pool.raw_of(owner)` | the bare id of the `i`th handle kept, or of `owner`'s first; null if there is none. For tests, which read what it shows (`shown_string` and its kin, docs/testing.md); stale after any destroy, like `raw()` |
 
 One pool holds one kind. An owner of `null` is the supported form for an
 entity that belongs to no player: appending Null to an array adds an

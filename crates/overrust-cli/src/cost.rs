@@ -113,8 +113,6 @@ struct Ctx<'a> {
     fitted: Option<Table>,
     /// Entity kinds the text uses that `fitted-2026-12` never measured.
     kinds: String,
-    /// Rules the refit is known to charge too little for.
-    distances: usize,
 }
 
 /// Profiles Workshop text in each scenario and renders the report.
@@ -199,7 +197,6 @@ pub fn report(
         } else {
             String::new()
         },
-        distances: overrust_workshop::sim::unchanged_distances(&p),
     };
     let mut s = String::new();
     summary(&mut s, &p, &runs, (goal, mode), &cx);
@@ -250,7 +247,7 @@ fn finish(mut s: String, all: &Reliance) -> String {
     if let Some(line) = all.line(4) {
         let _ = writeln!(
             s,
-            "\nsimulated figures: {line}\n(not measured in game: `overrust simulate` lists where; see docs/fidelity.md)"
+            "\nsimulated figures: {line}\n(not measured in game, or known to differ: `overrust simulate` lists where; see docs/fidelity.md)"
         );
     }
     s
@@ -273,6 +270,7 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str)
     );
     let _ = writeln!(s, "elements {elements}   as the game's editor counts them");
     cost_load::clip_warnings(s, runs);
+    waiting_note(s, p, runs);
     let _ = writeln!(s);
     let _ = write!(s, "simulated work per second  ");
     for r in runs {
@@ -301,7 +299,8 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str)
     cost_load::class_table(s, runs);
     cost_load::load_lines(s, runs, cx.prices);
     if let Some(t) = cx.fitted {
-        crate::cost_fitted::lines(s, t, runs, cx.model, &cx.kinds, cx.distances);
+        let f = crate::cost_fitted::Fitted::new(t, p);
+        crate::cost_fitted::lines(s, &f, runs, cx.model, &cx.kinds);
     }
     for r in runs {
         let _ = writeln!(
@@ -312,6 +311,28 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str)
             r.scenario.about
         );
     }
+}
+
+/// The note that a run ended inside a long `Wait`: the latest one of any
+/// scenario, which a warmup the run is shorter than would be. Nothing when
+/// no run did.
+fn waiting_note(s: &mut String, p: &Program, runs: &[Run]) {
+    let Some((r, rule, until)) = runs
+        .iter()
+        .filter_map(|r| r.outcome.waiting.first().map(|&(i, t)| (r, i, t)))
+        .max_by(|a, b| a.2.total_cmp(&b.2))
+    else {
+        return;
+    };
+    let name = p.rules.get(rule).map_or("?", |x| x.name.as_str());
+    let _ = writeln!(
+        s,
+        "note: the run ended at {:.1} s with rule \"{name}\" in a wait begun at the start that \
+         ends at {until:.1} s; if that is a warmup or setup, these figures are only its: \
+         `--seconds {}` runs past it",
+        r.seconds,
+        (until / 10.0).ceil() * 10.0 + 30.0
+    );
 }
 
 /// Work units: actions plus values at the goals' weight.
@@ -892,9 +913,9 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.n += 
             },
         )
         .unwrap();
-        let j = overrust_lsp::json::parse(&out).expect("valid JSON");
+        let j = overrust_json::parse(&out).expect("valid JSON");
         assert_eq!(j.get("clipped").as_bool(), Some(true));
-        let overrust_lsp::json::Json::Arr(scenarios) = j.get("scenarios") else {
+        let overrust_json::Json::Arr(scenarios) = j.get("scenarios") else {
             panic!("{out}")
         };
         for sc in scenarios {
@@ -942,9 +963,9 @@ clipping: none
             },
         )
         .unwrap();
-        let j = overrust_lsp::json::parse(&out).expect("valid JSON");
+        let j = overrust_json::parse(&out).expect("valid JSON");
         assert_eq!(j.get("clipped").as_bool(), Some(false));
-        let overrust_lsp::json::Json::Arr(scenarios) = j.get("scenarios") else {
+        let overrust_json::Json::Arr(scenarios) = j.get("scenarios") else {
             panic!("{out}")
         };
         for sc in scenarios {
@@ -994,9 +1015,9 @@ clipping: none
             },
         )
         .unwrap();
-        let j = overrust_lsp::json::parse(&out).expect("valid JSON");
+        let j = overrust_json::parse(&out).expect("valid JSON");
         assert_eq!(j.get("conditions").as_str(), Some("every-tick"));
-        let overrust_lsp::json::Json::Arr(scenarios) = j.get("scenarios") else {
+        let overrust_json::Json::Arr(scenarios) = j.get("scenarios") else {
             panic!("{out}")
         };
         assert!(!scenarios.is_empty());
@@ -1011,7 +1032,7 @@ clipping: none
             }
             assert!(sc.at(&["load", m, "load"]).as_f64().is_some());
         }
-        let overrust_lsp::json::Json::Arr(rules) = j.get("rules") else {
+        let overrust_json::Json::Arr(rules) = j.get("rules") else {
             panic!("{out}")
         };
         assert_eq!(rules.len(), 2);

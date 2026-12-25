@@ -14,7 +14,7 @@
 //! each check on standard error when `OVERRUST_LSP_TRACE` is set), the
 //! number of checks, and the time from the last key to the final answer.
 
-use overrust_lsp::json::{Json, obj, parse};
+use overrust_json::{Json, obj, parse};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};

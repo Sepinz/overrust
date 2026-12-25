@@ -6,12 +6,14 @@
 //! `players.n + 5`, they got 410 / 410 / 405). It fits `E` being worked out
 //! again for each of them in turn, after the write to the one before. So a
 //! value that reads `n` is not the same there as in a statement before, and
-//! no pass may move one in. A value that does not read `n` is the same for
-//! every player.
+//! no pass may move one in. A random value is drawn for each of them; no pass
+//! moves one. Any other value that does not read `n` is the same for every
+//! player.
 //!
 //! Read in game: a whole variable and an element, `E` reading the variable
 //! through the group or of one named player. An index that reads the
-//! variable, and the value of a `Modify`, were not; they are taken to
+//! variable was not, nor the value of a `Modify` but for `Add` of the group's
+//! own variable, which did not see the writes; both are taken to
 //! change on the way too.
 //!
 //! Whether a target is one player is proved from what the program writes to

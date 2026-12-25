@@ -2,7 +2,7 @@
 //! diagnostics (a full compile) and a hover (an analysis).
 //! `cargo run --release -p overrust-lsp --example latency -- FILE`
 
-use overrust_lsp::json::{Json, obj};
+use overrust_json::{Json, obj};
 use std::time::Instant;
 
 fn frame(m: &Json) -> String {

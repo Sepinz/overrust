@@ -48,6 +48,6 @@ rule("r")
 		Stop Healing Modification(Global.heal);
 		Remove Health Pool From Player(Global.pool);
 		If(Global.gone);
-			Wait(1, Ignore Condition);
+			Wait(True, Ignore Condition);
 	}
 }

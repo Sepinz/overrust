@@ -16,7 +16,7 @@
 
 mod tools;
 
-use overrust_lsp::json::{Json, obj, parse};
+use overrust_json::{Json, obj, parse};
 use overrust_lsp::server::read_line_capped;
 use std::io::Write;
 use std::process::ExitCode;

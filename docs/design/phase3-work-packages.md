@@ -253,13 +253,39 @@ mutant run again.
 
 | Gap | Fault | The program a check must hold | Check to extend | State |
 |---|---|---|---|---|
-| M16 | the built-in-type fallback of an unused package's visible impls is false | an unused dependency's `impl KT for Number { fn zz(self) -> Number { return self + 1; } }`, called as `3.zz()` by the mode, compiles (`Global.o = 4;`, as rc.4) | `known` (a compile-succeeds case) and `pkggraph` (a dimension "the mode calls an unused package's impl", against rc.4) | open |
-| M18 | an unused package's visible impls are not kept at all | the same program | as M16 | open |
-| M21 | a test's build leaves out a helper package's rules | a test that waits and reads a value a helper package's own rule set (`assert_eq(th::get(), 7)`) passes | `verdicts` (a helper package whose rule a test depends on) | open |
+| M16 | the built-in-type fallback of an unused package's visible impls is false | an unused dependency's `impl KT for Number { fn zz(self) -> Number { return self + 1; } }`, called as `3.zz()` by the mode, compiles (`Global.o = 4;`, as rc.4) | `known` (a compile-succeeds case) and `pkggraph` (a dimension "the mode calls an unused package's impl", against rc.4) | closed 2026-12-17 (0b77cbd2): `known` P3 and `pkggraph` `calls`; the mutant fails 17 cases |
+| M18 | an unused package's visible impls are not kept at all | the same program | as M16 | closed 2026-12-17 (0b77cbd2): the same checks; the mutant fails 18 cases |
+| M21 | a test's build leaves out a helper package's rules | a test that waits and reads a value a helper package's own rule set (`assert_eq(th::get(), 7)`) passes | `verdicts` (a helper package whose rule a test depends on) | closed 2026-12-17 (0b77cbd2): `known` P4 and `verdicts` `right_tk_rule`; the mutant fails 4 cases |
 | M17 | costly items kept through a visible impl | an unused package's impl naming its global and subroutine ships neither | `pkggraph` `fixed/visible-costly` | closed during rc.5 qualification |
 
 Not mutated in that run: `stitch.rs`'s allocation, initial-value moving
 and subroutine renumbering; the workspace tests were not run per mutant.
+
+## Open correctness work after 1.0.0-rc.7
+
+Accepted for rc.7 by the owner on 2026-12-22 as documented limits, to be
+followed up in Phase III. C7-1 and C7-2 give a wrong result without a message;
+what is said of their values is the simulator's, not read in game. C7-3 to C7-5
+were found while the later fixes were checked, 2026-12-23.
+
+| Id | Fault | Done when | State |
+|---|---|---|---|
+| C7-1 | A subroutine that a global rule runs, directly, with `start_rule` or through others, reads 0 where it uses `event_player()` or another event value itself, or a `player` variable by its bare name; a write to one is lost. E0504 covers only what the compiler keeps on the player, and event values in the rule itself. | each such use is refused or warned of, naming the rule; no new report where no global rule reaches it, or the rule or call is disabled; refused programs and ways out are documented | fixed on phase3/dev after rc.7 (W0115), qualified 2026-12-23; not in rc.7 |
+| C7-2 | Runs of one subroutine that overlap across a wait share its parameters, locals and saved values, and rc.7 names only some: 672 of 6,000 made-up programs, written to provoke it, went wrong with no warning. phase3/dev already warned of all 672 (W0109 on locals); what was left was W0110, recursion that waits, which counted callers and not runs. | the 672 are sorted by cause; each cause is warned of or documented with a reason; false warnings are counted on the repository's programs and do not grow without one | fixed on phase3/dev after rc.7 (W0109, W0110), qualified 2026-12-23; not in rc.7 |
+| C7-3 | The debugger shows a caller's local with the value of a called function's local that reuses its Workshop variable; a real `#[subroutine]`'s too (Session 2, 40 of 300 programs with the first fix). Seen in rc.7; 4 of 500 made-up programs. | the caller's frame shows the right value or "not live"; the 500 programs show none wrong | fixed (4e368e59) |
+| C7-4 | A watchpoint can stop on the `End` of an `if`, shown at the line of the `if`; a local that ended before it then shows what the body put in its reused variable, with `--no-opt` too. 5 of 600 made-up programs. | as C7-3, for watchpoint stops | fixed (4e368e59) |
+| C7-5 | The result of a function is written into an assignment to several players, so it can come out different for each: if it reads the variable (`gs.n = f()`), or is random (`gs.n = roll()`); one that adds to the group's own variable can become a `+=`. Every goal and `--no-opt`; confirmed in the compiled text of rc.6, rc.7, the rc.8 candidate and phase3/dev. The Workshop form was read in game, a compiled program was not. Public in the rc.6 and rc.7 notes since 2026-12-23. A result kept in a declared `global` first is right in all of them; a `let` is from rc.8 on. | `gs.n = f()` gives one value for all at every goal, with `.opy` and `migrate` unchanged | fixed, qualified 2026-12-24 (822e8ce8) |
+| C7-6 | Under `--goal size`, a statement moved into `_outline0` keeps the source position of one copy: at the others the debugger shows that copy's line, call stack and locals. | each copy shows its own, or none | fixed (6a445fd9) |
+| C7-7 | A parameter of a `#[subroutine]` that nothing reads shows `null` in the debugger. | `<never read>` | fixed (29b9f552) |
+| C7-8 | The debug adapter reads `optimize` but no goal: an editor debugs the default build whatever `overrust.goal` says. | the adapter takes a goal, or the documentation says so | fixed (43f5395a) |
+| C7-9 | A recursive `#[subroutine]`, in the debugger; two causes, in rc.8 too (Session 2). R1: a saved value is shown wrong when the recursive call is not the first call of the body. R2: a local or parameter that is not needed after the call is not saved, and shows the inner call's value. | recmin.py and rec.py show none wrong and no fewer right values | fixed (a0b13c93) |
+| C7-10 | The debugger shows an earlier local's value for a local whose assignment the optimizer dropped (both uses hoisted, `let v = give(); w = v + 2; x = v + 2;`). 2 of 120 made-up programs at the default goal; older than C7-3's fix. | the local shows its own value or `<not live here>` | fixed (799f2653) |
+| C7-11 | Under `--goal size`, the debugger shows a caller's wrong values for one step after a recursive call in another's argument returns (`fa(n - 1, g(..), fa(n - 1, ..))`, `g` a `#[subroutine]` written in place); found by Session 2, 1 of 300 made-up programs. The two calls save different sets on `_stack`, matched by the number of the call; with `g` written in place its call is gone and the second took the first's. | the caller's own values | fixed (1c1ad0cb) |
+| C7-12 | Under `--goal size`, a `#[subroutine]` written in place at its one call shows as the only frame: the stack lists neither its caller nor the rule. The values are right (Session 2). docs/debugging.md says that subroutines are frames. | the callers are listed, or the documentation says so | fixed (1c1ad0cb) |
+
+`overrust.lock` written whole (`9207c96e`), which is not in rc.7, has had its
+macOS run: CI run 51179112878 on `2379f499`, 2,429 passed on macOS and Linux,
+the Unix tests of the write among them.
 
 ## In-game questions G1 to G10: answered 2026-12-12
 
@@ -273,7 +299,7 @@ answer lifted is in [size study 9.1](../research/phase3/size-study.md).
 | G1, G6 | 2026-12-12, 2.26.0.0 | `Last Created Entity` and `Last Text ID` cross a call both ways (rows used `Create Effect` and `Create HUD Text` only): lifted for programs that create them with those, kept for other creating actions and other `Last ...` kinds |
 | G2 | 2026-12-12, 2.26.0.0 | a waiting callee keeps `Event Player` for both callers: lifted for a callee that waits itself with `Ignore Condition`, from an each-player rule that reads nothing; kept for the rest |
 | G3, G7 | 2026-12-12, 2.26.0.0 | a subroutine sees its caller's `Victim`, `Attacker`, `Event Damage` in damage dealt, damage taken, death and elimination rules: shared between taken, death and elimination; dealt shared with its own kind; other values kept |
-| G11 | new, for the next sheet | the third level for other values and events, `Last ...` across other creating actions, conditional and `Wait Until` waits, other callers of a waiting callee, reads after the call; see size study 9.1 |
+| G11 | read 2026-12-17 (G11a-d, 4 PASS); lifted in M3 for `Event Player` alone where every chain of calls starts at an each-player or damage-taken rule, and `Last Created Entity` alone (made by `Create Effect`) where every chain starts at a global rule, the events G11 and G9 read them from: nothing a `Start Rule` reaches; corpus -0.56% at `--goal size`; the rest stays open | the third level for other values and events, `Last ...` across other creating actions, conditional and `Wait Until` waits, other callers of a waiting callee, reads after the call; see size study 9.1 |
 | G4 | not asked | nesting beyond 1,001 untested; recursion stays untouched |
 | G5 | 2026-12-12, 2.26.0.0 | condition actions test the calling rule's conditions, return one level: the guard stays (one call level tested) |
 | G8 | 2026-12-12, 2.26.0.0 | a global rule's call reads `Event Player` as Null: not shared with global rules |

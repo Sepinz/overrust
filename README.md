@@ -70,8 +70,11 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 </details>
 
 > [!NOTE]
-> **[1.0.0-rc.8](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.8)
-> is a release candidate (2026-12-24).** A corrective release for 1.0.0-rc.7: a value
+> **[1.0.0-rc.9](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.9)
+> is a release candidate (2026-12-25).** The second Phase III release:
+> smaller output at every goal, a debugger that shows the right values, a
+> simulator closer to the game and more warnings. 1.0.0-rc.8 (2026-12-24)
+> was a corrective release for 1.0.0-rc.7: a value
 > kept in a local and then assigned to several players is one value for all
 > of them again. 1.0.0-rc.7 (2026-12-22) corrected 1.0.0-rc.6: an update
 > at an array index that may be -1 and a write or wait in a parameter's
@@ -300,7 +303,8 @@ checked, in game included, is in
 [its qualification report](docs/qualification/v1.0.0-rc.5.md), and
 the corrections since in [1.0.0-rc.6's](docs/qualification/v1.0.0-rc.6.md),
 [1.0.0-rc.7's](docs/qualification/v1.0.0-rc.7.md) and
-[1.0.0-rc.8's](docs/qualification/v1.0.0-rc.8.md).
+[1.0.0-rc.8's](docs/qualification/v1.0.0-rc.8.md). What this version adds
+is in [1.0.0-rc.9's](docs/qualification/v1.0.0-rc.9.md).
 
 Things to know before you rely on it:
 
@@ -336,6 +340,14 @@ Things to know before you rely on it:
   trade-off for the Phase II features. In 1.0.0-rc.5 the default goal
   compiles 32.5% faster than rc.4 on the corpus, and `--goal size`, which
   now outlines repeated code, 2.2 times slower.
+* **`--goal size` may add work:** it puts elements first and keeps no
+  bound on the work it adds. Against the default goal, on the corpus, summed:
+  +0.40% over 60 s and +0.27% over 300 s; one program +3.5% over 60 s. Small
+  in-repo test programs do up to +88.4% (`tests/behaviour/fields_v03.ovr`,
+  300 s), and 71 of 139 do more (1.0.0-rc.9, 2026-12-25). On 2026-12-19 the
+  most was +31.2%, and +20.3% in probes written for it.
+  Measure a size build with `overrust cost --seconds 300` before shipping it
+  ([docs/optimisation.md](docs/optimisation.md)).
 * **`--goal size` and tests:** in a mode near the 128-subroutine limit,
   outlining can leave a test too few subroutines; the test then fails
   before it runs (E0476). Run it at the default goal.
@@ -347,7 +359,7 @@ The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations).
 [qualification](docs/qualification/phase2-final.md)), and the first
 Phase III work in 1.0.0-rc.5 on 2026-12-17
 ([plan](docs/design/phase3.md)), corrected in 1.0.0-rc.6,
-1.0.0-rc.7 and 1.0.0-rc.8. The focus now is
+1.0.0-rc.7 and 1.0.0-rc.8, and continued in 1.0.0-rc.9. The focus now is
 on people using OverRust on real modes, and on reaching a stable 1.0
 from what they find ([roadmap](docs/ROADMAP.md)). If you try it, an
 [issue](https://github.com/Sepinz/overrust/issues) describing what
@@ -370,6 +382,7 @@ worked and what didn't helps the most.
 
 | | |
 |---|---|
+| [1.0.0-rc.9](docs/qualification/v1.0.0-rc.9.md) | Phase III's second release: smaller output at every goal, the debugger, the simulator, warnings |
 | [1.0.0-rc.8](docs/qualification/v1.0.0-rc.8.md) | A corrective release: a value kept in a local and then assigned to several players |
 | [1.0.0-rc.7](docs/qualification/v1.0.0-rc.7.md) | A corrective release: updates at an array index that may be -1, writes and waits in a parameter's default, OverPy's `#!disableOptimizations`, `analyze --deny` |
 | [1.0.0-rc.6](docs/qualification/v1.0.0-rc.6.md) | A corrective release: helpers in arguments the game keeps evaluating, array literals of structs, branches not taken, W0114 |

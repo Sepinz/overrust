@@ -552,7 +552,8 @@ impl Lowerer<'_> {
 
     /// `match` on an option, used as a value. `None` when the scrutinee is
     /// not an option.
-    pub(crate) fn option_match_value(
+    #[allow(clippy::too_many_arguments)] // the match's parts, and whether its arms are structs
+    pub(crate) fn option_match_val(
         &mut self,
         s: ExprId,
         st: Type,
@@ -560,7 +561,8 @@ impl Lowerer<'_> {
         arms: &[overrust_syntax::ast::MatchExprArm],
         expected: Option<Type>,
         span: Span,
-    ) -> Option<(ExprId, Type)> {
+        agg: bool,
+    ) -> Option<Val> {
         let o = self.known_option(st, self.span_of(scrutinee))?;
         if let Some(a) = arms.iter().find(|a| self.calls_sub(a.value)) {
             self.conditional_sub_call(self.span_of(a.value));
@@ -570,11 +572,12 @@ impl Lowerer<'_> {
             .into_iter()
             .map(|(i, c)| (c, arms[i].value))
             .collect();
-        Some(self.option_value(s, scrutinee, o, &cases, expected, span))
+        Some(self.option_value(s, scrutinee, o, &cases, expected, span, agg))
     }
 
     /// `if let Some(name) = cond { then } else { els }` used as a value.
-    pub(crate) fn if_let_value(
+    #[allow(clippy::too_many_arguments)] // the match's parts, and whether its arms are structs
+    pub(crate) fn if_let_val(
         &mut self,
         name: Ident,
         cond: AstExpr,
@@ -582,7 +585,8 @@ impl Lowerer<'_> {
         els: AstExpr,
         expected: Option<Type>,
         span: Span,
-    ) -> (ExprId, Type) {
+        agg: bool,
+    ) -> Val {
         if self.calls_sub(then) || self.calls_sub(els) {
             self.conditional_sub_call(span);
         }
@@ -598,6 +602,7 @@ impl Lowerer<'_> {
             &[(Some(Some(name)), then), (None, els)],
             expected,
             span,
+            agg,
         )
     }
 
@@ -605,6 +610,7 @@ impl Lowerer<'_> {
     /// `Some(Some(x))` for `Some(x)`, `Some(None)` for `None` and `None`
     /// for `_`, with its value. With `o` unknown (an error was reported),
     /// the values are checked and the result is an error.
+    #[allow(clippy::too_many_arguments)] // the match's parts, and whether its arms are structs
     fn option_value(
         &mut self,
         s: ExprId,
@@ -613,7 +619,8 @@ impl Lowerer<'_> {
         cases: &[(Option<Option<Ident>>, AstExpr)],
         expected: Option<Type>,
         span: Span,
-    ) -> (ExprId, Type) {
+        agg: bool,
+    ) -> Val {
         let bind = cases.iter().find_map(|c| c.0.flatten());
         // A value cannot assign: its calls, waits and array changes are
         // all that can change the variable.
@@ -631,14 +638,15 @@ impl Lowerer<'_> {
         let null = self.b.null();
         let m = self.mark();
         let mut ty: Option<Type> = None;
-        let mut branches: Vec<(ExprId, Vec<Stmt>, ExprId)> = Vec::new();
+        let mut branches: Vec<(ExprId, Vec<Stmt>, Val)> = Vec::new();
         let mut default = None;
         for &(case, value) in cases {
             self.push_scope();
             if let (Some(Some(n)), Some(b)) = (case, bound) {
                 self.bind_at(n, b, false);
             }
-            let (v, vt) = self.expr(value, expected.or(ty));
+            let v = self.arm_val(value, expected.or(ty), agg);
+            let vt = v.ty();
             self.pop_scope();
             let stmts = self.take_since(&m);
             ty = Some(match ty {
@@ -656,7 +664,7 @@ impl Lowerer<'_> {
             }
         }
         if o == Opt::Any {
-            return (self.b.null(), Type::ERROR);
+            return Val::S(self.b.null(), Type::ERROR);
         }
         let default = match default {
             Some(d) => d,
@@ -671,16 +679,16 @@ impl Lowerer<'_> {
                     .with_help(format!(
                         "add an arm for {missing}, or `_ => value` as the last arm"
                     ));
-                return (self.b.null(), Type::ERROR);
+                return Val::S(self.b.null(), Type::ERROR);
             }
         };
         let ty = ty.unwrap_or(Type::ERROR);
         if branches.is_empty() {
             let (stmts, v) = default;
             self.restore(stmts);
-            return (v, ty);
+            return v;
         }
-        (self.branch_value(m, branches, default, ty), ty)
+        self.branch_val(m, branches, default, ty)
     }
 
     /// `e?`: what option `e` holds, taken into a copy. When it holds

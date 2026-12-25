@@ -210,6 +210,19 @@ pub fn estimate_kb(s: &Shape) -> f64 {
         / 1000.0
 }
 
+/// Each rule's [`estimate_kb`], largest first (ties in the program's
+/// order): what `overrust stats` lists against [`RULE_LIMIT_KB`].
+#[must_use]
+pub fn by_rule(p: &Program) -> Vec<(String, f64)> {
+    let mut v: Vec<(String, f64)> = p
+        .rules
+        .iter()
+        .map(|r| (r.name.to_string(), estimate_kb(&Shape::of(p, r))))
+        .collect();
+    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+    v
+}
+
 /// The estimate with the [`MARGIN`], which the warning compares with the
 /// limit. Provisional: not an upper bound for rules of kinds the readings
 /// do not cover.

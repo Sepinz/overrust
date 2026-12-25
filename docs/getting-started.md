@@ -148,7 +148,7 @@ error[E0410]: cannot find `death` in this scope
 |---|---|
 | `overrust check main.ovr` | Errors and warnings only (what the editor shows). `--fix` writes the fixes diagnostics carry (a missing `;`, `=` in a condition) back to the source; `--fix-guesses` adds the nearest name for a misspelt one. |
 | `overrust fmt *.ovr` | Format in place; `--check` lists unformatted files. |
-| `overrust stats main.ovr` | Elements used, variables, subroutines, strings, the heaviest rules. `--by-function` adds where the elements go, by source function and rule, std functions included (own and total elements, calls; a clearly labelled glue row; they add up to the program); `--variables` where the variables go (declared, struct fields, pooled locals, a rule's own locals, subroutine slots, hoist temporaries; each column adds up to its total); `--json` writes the whole report as one JSON object; `--top N` limits the rows. Report only: the compiled text is unchanged. What one call of each std function costs is in [std-costs.md](std-costs.md). Given Workshop text (`game.ow`), it reports the text as written, not an optimised version of it; `--optimise` reports that instead. The `mode` line says which. |
+| `overrust stats main.ovr` | Elements used, variables, subroutines, strings, the heaviest rules, and the largest rules by estimated size against the game's 98 KB per rule (provisional, as W0503's; `rule_sizes` in `--json` has every rule). `--by-function` adds where the elements go, by source function and rule, std functions included (own and total elements, calls; a clearly labelled glue row; they add up to the program); `--variables` where the variables go (declared, struct fields, pooled locals, a rule's own locals, subroutine slots, hoist temporaries; each column adds up to its total); `--json` writes the whole report as one JSON object; `--top N` limits the rows. Report only: the compiled text is unchanged. What one call of each std function costs is in [std-costs.md](std-costs.md). Given Workshop text (`game.ow`), it reports the text as written, not an optimised version of it; `--optimise` reports that instead. The `mode` line says which. |
 | `overrust simulate main.ovr` | Run the program headless: every action it takes on the game. |
 | `overrust cost main.ovr` | Profile: which rules, conditions and actions cost the most work, with suggestions. |
 | `overrust explain main.ovr` | What optimisation saved or spent, by pass, by rule and by source line. |
@@ -160,8 +160,13 @@ an event for each every few seconds and no deaths (this default world is
 not `skirmish`, in which a player dies every 10 s). `--scenario NAME` runs
 one named world instead (`skirmish`, `duel`, `full`, `brawl`, `bots`); a
 list is an error, as `simulate` runs one world.
+Rules whose event never happened in the run (nobody leaves the default
+world, so a `Player Left Match` rule never runs there) are named in a note
+on standard error, by `compare` too: the run says nothing about them.
 `cost` plays a 2v2, a full 6v6 and a heavy 6v6 brawl by default
-(`--scenario` picks others). Between them you can see what a program does
+(`--scenario` picks others), for 60 s each (`--seconds`): long enough to
+leave a warmup. If a run ends while a rule is still in a wait it began at
+the start, as a warmup's is, the report says so and how long to run. Between them you can see what a program does
 and what it costs before taking it into a match. They are
 estimates from a model of the game; the Workshop itself is what counts.
 
@@ -200,7 +205,7 @@ Walkable Position, progress bars, player state re-issues, array copies and bots 
 intervals for them hold 0 (the one for `Start Rule` is mostly negative, which
 is a misfit). One **known underestimate**: a condition on `Distance Between`
 whose inputs do not change is charged nothing, and in game 50 such rules added
-3 to 7 load; the report counts a program's rules of that form. The table is a draft (chi2/dof 2.8; the bar is 2), and the
+3 to 7 load; the report counts a program's rules of that form. A condition that gives a player as a point (`Distance Between(Event Player, p)`) is charged every check by this table only: the registered `on change` counts miss that the player walks, and stay so to keep figures comparable (`cond.unchanged` in [fidelity.md](fidelity.md)). The table is a draft (chi2/dof 2.8; the bar is 2), and the
 tick budget (`sched.tick-budget`, 100,000 units of an action 1 and a value
 0.25) stays in the registered units: it has no fit yet, because no closure
 has been tied to a measured amount of work.

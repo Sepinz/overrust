@@ -6,6 +6,7 @@
 //! them); these tests pin the shape and the decision.
 
 use overrust_compiler::experimental::Experimental;
+use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_str};
 
 fn compile(src: &str, tables: bool) -> overrust_compiler::Compilation {
@@ -378,7 +379,8 @@ fn fnv(s: &str) -> u64 {
 
 /// Without the flag the output is what phase2/main `5bd6247` wrote (the
 /// hashes were taken from that build's `overrust compile`, `-o` text, and
-/// checked equal here). These fail if the off path changes at all.
+/// checked equal here). These fail if the off path changes at all, but for
+/// the 0s and 1s `short-numbers` writes at every goal since: left out here.
 #[test]
 fn without_the_flag_the_output_is_the_base_output() {
     let pins = [
@@ -387,7 +389,12 @@ fn without_the_flag_the_output_is_the_base_output() {
         (include_str!("behaviour/eval_order.ovr"), PIN_EVAL_ORDER),
     ];
     for (src, pin) in pins {
-        assert_eq!(fnv(&output(src, false)), pin);
+        let opts = Options {
+            passes: Passes::default().without("short-numbers"),
+            ..Options::default()
+        };
+        let (c, _) = compile_str("tables.ovr", src, opts);
+        assert_eq!(fnv(&c.output.expect("output")), pin);
     }
     // And the flag does change a program with a table to make.
     assert_ne!(

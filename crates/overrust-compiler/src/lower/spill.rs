@@ -50,8 +50,9 @@ pub struct Spill {
     /// The subroutine making the call, and the one it calls.
     pub owner: u32,
     pub callee: usize,
-    /// The call action's origin, and which call of that origin in the
-    /// body it is (emission order, from 0).
+    /// The call action's origin, and which push of that origin in the
+    /// body is its (emission order, from 0). Not which call: a subroutine
+    /// written in place later leaves fewer calls.
     pub src: Src,
     pub nth: u32,
     /// The stack local, and the saved locals in push order.
@@ -147,9 +148,9 @@ impl Lowerer<'_> {
         for r in &mut rules {
             let mut calls = FxHashMap::default();
             collect_calls(&r.actions, &mut calls);
-            let mut nth: FxHashMap<Src, u32> = FxHashMap::default();
-            let mut copies = FxHashMap::default();
-            self.patch(&mut r.actions, &by_call, &calls, &mut nth, &mut copies);
+            let mut nth: FxHashMap<Option<usize>, u32> = FxHashMap::default();
+            let mut pushed = FxHashMap::default();
+            self.patch(&mut r.actions, &by_call, &calls, &mut nth, &mut pushed);
         }
         self.rules = rules;
     }
@@ -159,22 +160,14 @@ impl Lowerer<'_> {
         stmts: &mut Vec<Stmt>,
         by_call: &FxHashMap<usize, Vec<u32>>,
         calls: &FxHashMap<usize, Src>,
-        nth: &mut FxHashMap<Src, u32>,
-        copies: &mut FxHashMap<usize, Vec<Option<u32>>>,
+        nth: &mut FxHashMap<Option<usize>, u32>,
+        pushed: &mut FxHashMap<usize, (u32, Vec<Option<u32>>)>,
     ) {
         let old = std::mem::take(stmts);
         for mut s in old {
             for b in children(&mut s) {
-                self.patch(b, by_call, calls, nth, copies);
+                self.patch(b, by_call, calls, nth, pushed);
             }
-            let is_call = matches!(&s, Stmt::Action { id, .. } if *id == self.sp.call_subroutine);
-            let k = if is_call {
-                let c = nth.entry(src_of(&s)).or_insert(0);
-                *c += 1;
-                *c - 1
-            } else {
-                0
-            };
             let Some((ci, flags)) = marked(&s) else {
                 stmts.push(s);
                 continue;
@@ -191,7 +184,10 @@ impl Lowerer<'_> {
                 let found = (locals.iter())
                     .map(|&l| self.copy_source(stmts, l))
                     .collect();
-                copies.insert(ci, found);
+                // By index: any two `Src` are equal.
+                let c = nth.entry(at.index()).or_insert(0);
+                pushed.insert(ci, (*c, found));
+                *c += 1;
                 let mut push = self.push(stack, locals);
                 set_src(&mut push, at);
                 stmts.push(push);
@@ -203,14 +199,17 @@ impl Lowerer<'_> {
                     stmts.push(p);
                 }
                 let (owner, _, callee, _, _) = self.sub_calls[ci];
+                let Some((nth, copies)) = pushed.remove(&ci) else {
+                    continue;
+                };
                 self.spills.push(Spill {
                     owner,
                     callee,
                     src: at,
-                    nth: k,
+                    nth,
                     stack,
                     locals: locals.clone(),
-                    copies: (copies.remove(&ci)).unwrap_or_else(|| vec![None; locals.len()]),
+                    copies,
                 });
             }
         }

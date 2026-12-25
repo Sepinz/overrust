@@ -67,7 +67,7 @@ rule("OverRust nesting verification")
 	{
 		Disable Built-In Game Mode Completion;
 		Create HUD Text(All Players(All Teams), Custom String("OverRust nesting verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Global.one = 1;
 		Global.a = Array(Global.one, 2, 3, 4, 5);
 		Global.b = Array(2 * Global.one, 4);
@@ -82,10 +82,10 @@ rule("OverRust nesting verification")
 		Global._tmp0 = Is True For Any(Global.a, Global._nest21);
 		Global.detail = Custom String("{0} (True)", Global._tmp0);
 		If(Global._tmp0);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   N1  any inside any"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N1  any inside any"), Global.detail, Null, Left, True, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   N1  any inside any"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N1  any inside any"), Global.detail, Null, Left, True, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 1;
 		End;

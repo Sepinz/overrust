@@ -46,7 +46,7 @@ rule("R")
 		Global.out = (Global._hoist3 > (Event Player._tmp2 + Event Player._tmp3)) ? Event Player._tmp0 : Event Player._tmp2;
 		Global.out = 9;
 		Global.out = (((Global._hoist3 + (Global._hoist3 * 2)) + 0) + 28) + ((X Component Of(Global.v1) + (X Component Of(Global.v1) * 2)) + 0);
-		Global.flag = Distance Between(Position Of(Event Player), Vector(0, 0, 0)) > 10;
+		Global.flag = Distance Between(Position Of(Event Player), Vector(0, False, 0)) > 10;
 		Global.out = 5;
 	}
 }

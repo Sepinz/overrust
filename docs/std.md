@@ -106,6 +106,8 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `Pool::fn empty() -> Self`: A pool with nothing in it.
 * `Pool::fn len(&self) -> Number`: How many handles it keeps.
 * `Pool::fn holds(&self, owner: Player) -> Bool`: Whether it keeps a handle for `owner`.
+* `Pool::fn raw_at(&self, i: Number) -> Any`: The bare id of the `i`th handle kept (0 first), null past the end. For tests, which read what it shows (`shown_string` and the rest); stale after any destroy, like `raw`.
+* `Pool::fn raw_of(&self, owner: Player) -> Any`: The bare id of the first handle kept for `owner`, null if none. For tests, as `raw_at`.
 * `Pool::fn keep(&mut self, h: H, owner: Player, max: Number)`: Keeps `h` for `owner` if it names something and fewer than `max` are kept; destroys it at once if the pool is full. A none handle (a creation the game refused) is neither kept nor destroyed. `max` is read at each call, not stored: every call site of one pool should pass the same limit. An `owner` of `null` is kept (appending Null to an array adds an element, measured, v09 A27) and never swept by `release_gone`.
 * `Pool::fn release(&mut self, owner: Player)`: Destroys and forgets every handle `owner` has.
 * `Pool::fn release_gone(&mut self)`: Destroys and forgets the handles of players who are no longer in the game. Run it from a global rule (glue rule E2), not a `left` rule. An entry may name an entity the game itself removed on the leave (E5d): destroying that id is safe only if a destroy of a dead id is harmless (RFC 0001 question 5) and the id was not given to a new entity meanwhile (question 3); neither is measured.

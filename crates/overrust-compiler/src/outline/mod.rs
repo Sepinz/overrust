@@ -39,8 +39,13 @@
 //! * no chain of calls deeper than three levels, the program's own
 //!   subroutines counted (`kinds::MAX_DEPTH`). G9 ran three levels in one
 //!   rule for damage taken reading `Event Player`, `Victim`, `Event Damage`
-//!   and `Last Text ID`: the third level takes a sequence that reads nothing,
-//!   or no more than those, in such a rule (`Kinds::deep_ok`);
+//!   and `Last Text ID`, and G11 (2026-12-17) `Event Player` from
+//!   each-player rules and `Last Created Entity` made with `Create Effect`:
+//!   the third level takes a sequence that reads nothing, no more than
+//!   G9's values in such a rule, `Event Player` alone where every chain of
+//!   calls starts at an each-player or damage-taken rule, or `Last Created
+//!   Entity` alone where every chain starts at a global rule, as G11d's
+//!   did (`Kinds::deep_ok`);
 //! * a sequence that reads `Victim`, `Attacker` or `Event Damage` is shared
 //!   between rules of the damage taken, death and elimination events (each
 //!   gives the values read; G3, G7), else only between rules of the same
@@ -72,9 +77,12 @@
 //! and only candidates that still save something are taken. Without a
 //! profile, element savings alone decide.
 
-mod kinds;
-mod touch;
-mod weights;
+mod copies;
+pub mod inline;
+pub(crate) mod kinds;
+mod roots;
+pub(crate) mod touch;
+pub(crate) mod weights;
 
 use kinds::{Kinds, MAX_DEPTH};
 use overrust_syntax::FxHashMap;
@@ -99,7 +107,17 @@ const RULE_COST: u32 = 1;
 /// at run time when a profile is given. Returns how many subroutines were
 /// added.
 pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
+    outline_seen(p, profile, rate).0
+}
+
+/// [`outline`], and the rules (indices into `p.rules` before it) with an
+/// occurrence of a sequence it outlined that the profile never ran (no
+/// entry, in any scenario): its calls were priced as free there, which is
+/// known only for code the profile reached. None without a profile or at
+/// rate 0, where calls are free anyway.
+pub fn outline_seen(p: &mut Program, profile: Option<&Profile>, rate: f64) -> (usize, Vec<usize>) {
     let mut kinds = Kinds::of(p);
+    let was = p.shared.is_some().then(|| p.rules.clone());
     let sp = overrust_workshop::Special::get();
     let seconds = profile.map_or(1.0, |pr| pr.seconds.max(1e-9));
     let mut weights: Vec<Vec<W>> = p
@@ -112,10 +130,17 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
         })
         .collect();
     let mut added = 0;
+    let mut blind: Vec<usize> = Vec::new();
+    let original = p.rules.len();
     while p.subroutine_names.len() < MAX_SUBROUTINES {
         let Some(found) = best_candidate(p, &weights, &kinds, seconds, rate) else {
             break;
         };
+        if profile.is_some() && rate > 0.0 {
+            // A subroutine made by this pass holds copies of occurrences
+            // already listed under their own rules: not again.
+            blind.extend(found.unseen.iter().filter(|&&i| i < original));
+        }
         let best = &found.seq;
         let sub_reads = if found.touched == 0 {
             0
@@ -133,7 +158,7 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
                     && kinds.class(r, found.need) == found.class
                     // No chain of calls deeper than `MAX_DEPTH`.
                     && kinds.depth_in(r) + 1 + found.depth <= MAX_DEPTH
-                    // The third level only for what G9 read there.
+                    // The third level only for what G9 and G11 read there.
                     && (kinds.depth_in(r) + 1 + found.depth < MAX_DEPTH
                         || kinds.deep_ok(r, found.need, found.raw))
                     // A call that waits moves only out of an each-player
@@ -189,7 +214,10 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
         kinds.graph(p);
         added += 1;
     }
-    added
+    if let Some(was) = was {
+        p.shared = Some(copies::find(p, &kinds, &was));
+    }
+    (added, blind)
 }
 
 /// Finds the sequence whose outlining saves the most: elements, less the
@@ -201,10 +229,29 @@ fn best_candidate(
     seconds: f64,
     rate: f64,
 ) -> Option<Best> {
+    best_of(p, weights, kinds, (seconds, rate), Hashes::of)
+}
+
+/// [`best_candidate`], among the sequences `hashes` lets through.
+fn best_of(
+    p: &Program,
+    weights: &[Vec<W>],
+    kinds: &Kinds,
+    (seconds, rate): (f64, f64),
+    hashes: impl Fn(&Blocks) -> Hashes,
+) -> Option<Best> {
     let counter = Counter::new(p);
     let mut blocks: Blocks = Vec::new();
     let sp = overrust_workshop::Special::get();
-    let infos: Vec<RuleInfo> = p.rules.iter().map(|r| RuleInfo::new(p, r, kinds)).collect();
+    let infos: Vec<RuleInfo> = p
+        .rules
+        .iter()
+        .enumerate()
+        .map(|(index, r)| RuleInfo {
+            index,
+            ..RuleInfo::new(p, r, kinds)
+        })
+        .collect();
     let sub_reads = kinds.sub_reads(p);
     for ((r, w), info) in p.rules.iter().zip(weights).zip(&infos) {
         // A rule that jumps by counting actions keeps its layout.
@@ -213,10 +260,13 @@ fn best_candidate(
         }
         gather(&r.actions, w, info, &mut blocks);
     }
+    let hashes = hashes(&blocks);
     // Per sequence hash: occurrences, cost and where the first one is.
     let mut seen: FxHashMap<u64, Group> = FxHashMap::default();
     for id in 0..blocks.len() {
-        collect(id, p, &blocks, &counter, kinds, sub_reads, &mut seen);
+        collect(
+            id, p, &blocks, &hashes, &counter, kinds, sub_reads, &mut seen,
+        );
     }
     let mut best: Option<(f64, &Group)> = None;
     for g in seen.values() {
@@ -256,6 +306,7 @@ fn best_candidate(
         }
         Best {
             seq,
+            unseen: g.unseen.clone(),
             need: g.need,
             class: g.class,
             touched,
@@ -270,6 +321,8 @@ fn best_candidate(
 /// The sequence chosen, and what limits where it may be used.
 struct Best {
     seq: Vec<Stmt>,
+    /// The rules with an occurrence of it that the profile never entered.
+    unseen: Vec<usize>,
     /// The event values it reads, and the class of rules that may share it.
     need: u32,
     class: u64,
@@ -288,6 +341,8 @@ struct Best {
 /// What a rule reads of the `Last ...` values.
 struct RuleInfo<'a> {
     rule: &'a Rule,
+    /// Its place in the program's rules (0 where not asked).
+    index: usize,
     /// Per kind, the statements of the rule that read it.
     totals: Counts,
     /// How deep calls reach the rule (0 for a rule, not a subroutine).
@@ -301,6 +356,7 @@ impl<'a> RuleInfo<'a> {
     fn new(p: &Program, rule: &'a Rule, kinds: &Kinds) -> Self {
         RuleInfo {
             rule,
+            index: 0,
             totals: kinds.touches.totals(p, &rule.actions),
             depth_in: kinds.depth_in(rule),
             any: rule.actions.iter().fold(0, |f, s| {
@@ -336,6 +392,8 @@ struct Group {
     count: u32,
     /// Times the counted occurrences were entered, together.
     runs: u64,
+    /// The rules of the counted occurrences the profile never entered.
+    unseen: Vec<usize>,
     /// (block, end) of the last counted occurrence, to skip overlaps.
     last: (usize, usize),
     /// The event values the sequence reads, and which rules may share it.
@@ -353,11 +411,61 @@ fn gather<'a>(block: &'a [Stmt], w: &'a [W], r: &'a RuleInfo<'a>, out: &mut Bloc
     }
 }
 
-/// Counts the sequences of `blocks[id]`.
+/// The statements of the blocks, hashed, and what occurs more than once.
+struct Hashes {
+    /// By block, the hash of each statement.
+    stmts: Vec<Vec<u64>>,
+    /// By block, what is known of each statement.
+    again: Vec<Vec<Again>>,
+}
+
+/// Whether a statement occurs more than once.
+#[derive(Clone, Copy)]
+struct Again {
+    /// Anywhere.
+    elsewhere: bool,
+    /// After the same statement as here.
+    in_pair: bool,
+}
+
+impl Hashes {
+    fn of(blocks: &Blocks) -> Hashes {
+        let stmts: Vec<Vec<u64>> = blocks
+            .iter()
+            .map(|b| b.0.iter().map(stmt_hash).collect())
+            .collect();
+        let (mut ones, mut pairs) = (FxHashMap::default(), FxHashMap::default());
+        for row in &stmts {
+            for h in row {
+                *ones.entry(*h).or_insert(0u32) += 1;
+            }
+            for w in row.windows(2) {
+                *pairs.entry((w[0], w[1])).or_insert(0u32) += 1;
+            }
+        }
+        let again = stmts
+            .iter()
+            .map(|row| {
+                let again = |(j, h): (usize, &u64)| Again {
+                    elsewhere: ones[h] > 1,
+                    in_pair: j > 0 && pairs[&(row[j - 1], *h)] > 1,
+                };
+                row.iter().enumerate().map(again).collect()
+            })
+            .collect();
+        Hashes { stmts, again }
+    }
+}
+
+/// Counts the sequences of `blocks[id]` that may occur more than once: every
+/// statement of one that does, and every two in a row, occur more than once
+/// too.
+#[allow(clippy::too_many_arguments)]
 fn collect(
     id: usize,
     p: &Program,
     blocks: &[(&[Stmt], &[W], &RuleInfo<'_>)],
+    all: &Hashes,
     counter: &Counter<'_>,
     kinds: &Kinds,
     sub_reads: u32,
@@ -366,8 +474,11 @@ fn collect(
     let (block, w, info) = blocks[id];
     let rule = info.rule;
     let runs = |i: usize| w.get(i).map_or(0, |x| x.runs);
-    let hashes: Vec<u64> = block.iter().map(stmt_hash).collect();
-    let movable: Vec<bool> = block.iter().map(|s| kinds.movable(p, s, false)).collect();
+    let (hashes, again) = (&all.stmts[id], &all.again[id]);
+    // May run in a subroutine, and occurs elsewhere.
+    let usable: Vec<bool> = (block.iter().zip(again))
+        .map(|(s, a)| a.elsewhere && kinds.movable(p, s, false))
+        .collect();
     let touches: Vec<touch::Touch> = block.iter().map(|s| kinds.touches.touch(p, s)).collect();
     let tops: Vec<Option<usize>> = block.iter().map(|s| kinds.touches.creates_top(s)).collect();
     let costs: Vec<u32> = block
@@ -381,7 +492,7 @@ fn collect(
         let (mut depth, mut waits, mut raw) = (0, 0, 0u32);
         let (mut created, mut touched, mut read_in) = (0u32, 0u32, [0u32; MAX_KINDS]);
         for j in i..block.len().min(i + MAX_LEN) {
-            if !movable[j] {
+            if !usable[j] || (j > i && !again[j].in_pair) {
                 break;
             }
             hashes[j].hash(&mut h);
@@ -402,7 +513,7 @@ fn collect(
             if waits > 0 && (!kinds.each_player(rule) || info.any != 0) {
                 break;
             }
-            // The third level only for what G9 read there.
+            // The third level only for what G9 and G11 read there.
             if info.depth_in + 1 + depth >= MAX_DEPTH && !kinds.deep_ok(rule, need, raw) {
                 break;
             }
@@ -440,6 +551,9 @@ fn collect(
                     }
                     g.count += 1;
                     g.runs += runs(i);
+                    if runs(i) == 0 {
+                        g.unseen.push(info.index);
+                    }
                     g.last = (id, j + 1);
                 }
                 None => {
@@ -452,6 +566,11 @@ fn collect(
                             cost,
                             count: 1,
                             runs: runs(i),
+                            unseen: if runs(i) == 0 {
+                                vec![info.index]
+                            } else {
+                                Vec::new()
+                            },
                             last: (id, j + 1),
                             need,
                             class,
@@ -769,6 +888,154 @@ mod tests {
             }
         }
         assert!(outlined_any, "the generator should produce repeats");
+    }
+
+    /// Leaving out what occurs once changes no choice: the same sequence is
+    /// found among all of them, at every rate, before the pass and after it.
+    #[test]
+    fn what_occurs_once_is_never_chosen() {
+        let k = Kinds::new();
+        let every = |b: &Blocks| {
+            let mut all = Hashes::of(b);
+            all.again.iter_mut().flatten().for_each(|x| {
+                *x = Again {
+                    elsewhere: true,
+                    in_pair: true,
+                }
+            });
+            all
+        };
+        let (mut found, mut none) = (0, 0);
+        for seed in 1..400u64 {
+            let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let mut p = Program::default();
+            let pool = Pool {
+                nums: [0.0, 1.0, 2.0].map(|n| p.add(Expr::Num(n))),
+                globals: [0, 1].map(|v| p.add(Expr::Global(VarIdx(v)))),
+            };
+            p.rules = (0..2 + r.below(5))
+                .map(|i| Rule {
+                    name: format!("r{i}"),
+                    event: EventHeader::Global(overrust_catalog::EventId(0)),
+                    conditions: Vec::new(),
+                    actions: block(&mut r, &pool, &k, 0, false),
+                    disabled: false,
+                    origin: None,
+                })
+                .collect();
+            for _ in 0..2 {
+                let kinds = Kinds::of(&p);
+                let mut weights: Vec<Vec<W>> =
+                    p.rules.iter().map(|x| weights::zero(&x.actions)).collect();
+                weights
+                    .iter_mut()
+                    .flatten()
+                    .for_each(|w| w.runs = u64::from(r.below(4) as u32));
+                for rate in [0.0, 0.25, 2.0] {
+                    let key = |b: Best| (b.seq, b.unseen, b.need, b.class, b.depth);
+                    let at = (1.0, rate);
+                    let few = best_of(&p, &weights, &kinds, at, Hashes::of).map(key);
+                    let all = best_of(&p, &weights, &kinds, at, every).map(key);
+                    assert_eq!(few, all, "seed {seed}, rate {rate}");
+                    if few.is_some() { found += 1 } else { none += 1 }
+                }
+                outline(&mut p, None, 0.0);
+            }
+        }
+        assert!(found > 300 && none > 300, "{found} found, {none} not");
+    }
+
+    /// Gives every statement an origin of its own, from `n` on.
+    fn number(p: &mut Program, block: &mut [Stmt], n: &mut u32) {
+        for s in block {
+            let span = overrust_syntax::Span { lo: *n, hi: *n };
+            let own = p.origin(span, Src::NONE);
+            match s {
+                Stmt::Action { src, .. }
+                | Stmt::If { src, .. }
+                | Stmt::While { src, .. }
+                | Stmt::For { src, .. } => *src = own,
+            }
+            *n += 1;
+            for b in blocks_of_mut(s) {
+                number(p, b, n);
+            }
+        }
+    }
+
+    /// The origins of `block` as it runs, its calls to shared bodies
+    /// followed and each read as the place that runs it.
+    fn as_run(
+        p: &Program,
+        k: &Kinds,
+        block: &[Stmt],
+        path: &mut Vec<(u32, u32)>,
+        at: (u32, &mut u32),
+        out: &mut Vec<u32>,
+    ) {
+        let shared = p.shared.as_ref().unwrap();
+        let copy = |path: &[(u32, u32)]| shared.copies.iter().find(|c| c.path == path);
+        let (rule, nth) = at;
+        for s in block {
+            if matches!(s, Stmt::Action { id, .. } if *id == k.call) {
+                path.push((rule, *nth));
+                *nth += 1;
+                let body = copy(path).expect("each place has its copy").body;
+                let actions = &p.rules[body as usize].actions;
+                as_run(p, k, actions, path, (body, &mut 0), out);
+                path.pop();
+                continue;
+            }
+            let src = s.src().index().unwrap();
+            let here = copy(path).map_or(src, |c| {
+                let found = c.stands.iter().find(|x| x.0.index() == Some(src));
+                found.and_then(|x| x.1.index()).unwrap()
+            });
+            out.push(here as u32);
+            for b in blocks_of(s) {
+                as_run(p, k, b, path, (rule, &mut *nth), out);
+            }
+        }
+    }
+
+    #[test]
+    fn each_place_keeps_the_origins_of_its_statements() {
+        let k = Kinds::new();
+        let mut nested = false;
+        for seed in 1..400u64 {
+            let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let mut p = Program::default();
+            let pool = Pool {
+                nums: [0.0, 1.0, 2.0].map(|n| p.add(Expr::Num(n))),
+                globals: [0, 1].map(|v| p.add(Expr::Global(VarIdx(v)))),
+            };
+            p.shared = Some(Default::default());
+            let mut n = 0;
+            for i in 0..1 + r.below(6) {
+                let mut actions = block(&mut r, &pool, &k, 0, false);
+                number(&mut p, &mut actions, &mut n);
+                p.rules.push(Rule {
+                    name: format!("r{i}"),
+                    event: EventHeader::Global(overrust_catalog::EventId(0)),
+                    conditions: Vec::new(),
+                    actions,
+                    disabled: false,
+                    origin: None,
+                });
+            }
+            let rules = p.rules.len();
+            outline(&mut p, None, 0.0);
+            let shared = p.shared.as_ref().unwrap();
+            assert_eq!(shared.bodies.len(), p.rules.len() - rules);
+            nested |= shared.copies.iter().any(|c| c.path.len() > 1);
+            let mut out = Vec::new();
+            for (i, r) in p.rules[..rules].iter().enumerate() {
+                let at = (i as u32, &mut 0);
+                as_run(&p, &k, &r.actions, &mut Vec::new(), at, &mut out);
+            }
+            assert_eq!(out, (0..n).collect::<Vec<_>>(), "seed {seed}");
+        }
+        assert!(nested, "the generator should nest shared bodies");
     }
 
     /// Compiles with outlining and returns the number of outlined subroutines.

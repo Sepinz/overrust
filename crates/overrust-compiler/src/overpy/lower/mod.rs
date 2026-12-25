@@ -549,6 +549,27 @@ impl Lower<'_> {
         };
         used[i] = true;
         map.insert(name.into(), VarIdx(i as u16));
+        let what = if player {
+            "player variable"
+        } else {
+            "global variable"
+        };
+        self.named(what, name, span);
+    }
+
+    /// Notes that the source gives `name` to a variable or subroutine at
+    /// `span`: whether the Workshop takes it is checked as for Workshop
+    /// text (E0302, `Reading::names`).
+    fn named(&mut self, what: &'static str, name: &str, span: Span) {
+        self.b
+            .prog
+            .reading
+            .names
+            .push(overrust_workshop::ir::NameRead {
+                what,
+                name: name.to_string(),
+                at: span,
+            });
     }
 
     fn declare_sub(&mut self, name: &str, index: Option<u32>, span: Span) {
@@ -571,6 +592,7 @@ impl Lower<'_> {
         };
         self.sused[i] = true;
         self.subs.insert(name.into(), SubIdx(i as u8));
+        self.named("subroutine", name, span);
     }
 
     fn sub(&mut self, name: &str, span: Span) -> SubIdx {

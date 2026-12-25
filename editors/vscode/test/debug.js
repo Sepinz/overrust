@@ -46,7 +46,7 @@ const dbg = pkg.contributes.debuggers.find((d) => d.type === 'overrust');
 check(dbg, 'package.json contributes the overrust debugger');
 const attrs = Object.keys(dbg.configurationAttributes.launch.properties).sort();
 check(
-  JSON.stringify(attrs) === JSON.stringify(['optimize', 'program', 'seconds', 'seed', 'stopOnEntry', 'test']),
+  JSON.stringify(attrs) === JSON.stringify(['goal', 'optimize', 'program', 'seconds', 'seed', 'stopOnEntry', 'test']),
   'launch attributes: ' + attrs.join(', ')
 );
 check(pkg.contributes.breakpoints.some((b) => b.language === 'overrust'), 'breakpoints are allowed in .ovr files');

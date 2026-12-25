@@ -111,6 +111,8 @@ pub struct Touches {
     free: u32,
     /// The bit of `Last Text ID` (0 if the catalog has none).
     text: u32,
+    /// The bit of `Last Created Entity` (0 if the catalog has none).
+    entity: u32,
 }
 
 impl Touches {
@@ -123,6 +125,7 @@ impl Touches {
             call: None,
             free: 0,
             text: 0,
+            entity: 0,
         }
     }
 
@@ -159,7 +162,7 @@ impl Touches {
         let c = catalog();
         let mut kind_of = Vec::new();
         let mut creation = Vec::new();
-        let (mut free, mut text) = (0, 0);
+        let (mut free, mut text, mut entity) = (0, 0, 0);
         for (k, (value, actions)) in overrust_workshop::sim::CREATIONS.iter().enumerate() {
             assert!(k < MAX_KINDS);
             if FREE_KINDS.contains(value) {
@@ -167,6 +170,9 @@ impl Touches {
             }
             if *value == "last_text_id" {
                 text = 1 << k;
+            }
+            if *value == "last_created_entity" {
+                entity = 1 << k;
             }
             kind_of.push((c.value_by_ident(value), 1u32 << k));
             creation.extend(
@@ -193,6 +199,7 @@ impl Touches {
             call: Some(c.must_action("call_subroutine")),
             free,
             text,
+            entity,
         };
         t.narrow_free(p);
         let mut memo: Vec<Option<u32>> = vec![None; p.exprs.len()];
@@ -259,6 +266,13 @@ impl Touches {
     /// The bit of `Last Text ID`.
     pub fn text_bit(&self) -> u32 {
         self.text
+    }
+
+    /// The bit of `Last Created Entity` if the program creates it with
+    /// `Create Effect` alone (G11d ran that action three levels down), else
+    /// 0.
+    pub fn free_entity_bit(&self) -> u32 {
+        self.entity & self.free
     }
 
     fn expr_bits(

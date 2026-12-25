@@ -8,6 +8,7 @@
 //! Workshop variables afterwards by [`crate::alloc`].
 
 pub mod aliases;
+mod auto;
 mod bare;
 pub(crate) mod call;
 pub(crate) mod callers;
@@ -17,11 +18,14 @@ mod effects;
 mod exhaust;
 mod expr;
 mod generics;
+mod leaf_names;
 mod live;
 mod option;
 mod order;
 mod payload;
+mod results;
 mod scan;
+mod shared;
 mod sign;
 pub(crate) mod spill;
 pub(crate) mod stmt;
@@ -35,11 +39,13 @@ pub use structs::{AggBind, Hazard, Leaf, StructDef, StructVar, Val};
 pub use subcall::{SUB_OWNER_BASE, SubSig};
 
 pub use testing::{
-    DEFAULT_TEST_PLAYERS, MAX_TEST_PLAYERS, TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo, tests,
+    DEFAULT_TEST_PLAYERS, MAX_TEST_PLAYERS, TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo,
+    test_writes_in, tests,
 };
 pub(crate) mod strings;
 
 use crate::types::{Base, Type, builtin_type};
+pub use auto::{AutoFn, AutoSubs};
 use overrust_catalog::{Catalog, EventId, catalog};
 use overrust_syntax::ast::*;
 use overrust_syntax::diag::suggest;
@@ -292,9 +298,11 @@ pub struct Lowerer<'a> {
     pub(crate) sub_reads: Vec<(u32, u32)>,
     /// `If` conditions whose reads were noted where they are evaluated.
     pub(crate) noted_conds: std::collections::HashSet<ExprId>,
-    /// Subroutines with parameters read after a wait in their body, and
-    /// those parameters (for W0109).
-    pub(crate) waiting_params: Vec<(usize, Vec<String>)>,
+    /// The name the source gives each local (for W0106, W0109 and W0112).
+    pub(crate) local_names: FxHashMap<u32, Ident>,
+    /// Subroutines whose shared locals W0106 or W0112 covers: W0109 does
+    /// not say it again.
+    pub(crate) shared_said: Vec<usize>,
     /// Whether calling each function (transitively) calls a subroutine.
     pub(crate) fn_calls_sub: Vec<bool>,
     /// The subroutine being lowered.
@@ -359,6 +367,10 @@ pub struct Lowerer<'a> {
     vis_top: Option<u32>,
     vis_saved: Vec<Option<u32>>,
     pub(crate) vis_at: Vec<(Src, Option<u32>, u32)>,
+    /// [`Visibility::at_owner`].
+    pub(crate) vis_owner: Vec<u32>,
+    /// [`Visibility::writes`] so far.
+    pub(crate) vis_writes: Vec<(Src, u32)>,
 
     // ---- per-body state
     pub locals: Vec<Local>,
@@ -420,19 +432,22 @@ pub struct Lowerer<'a> {
     /// What a player variable was written on that is not known to be one
     /// player ([`Self::note_target`]).
     maybe_groups: std::collections::HashSet<ExprId>,
+    /// The player variables the assignment being lowered writes on what may
+    /// be several players ([`Self::for_target`]); empty for any other.
+    group_target: Vec<VarIdx>,
     /// Calls of subroutines that never wait ([`Lowered::calls`]).
     pub(crate) nonwaiting_calls: Vec<(u32, u32, u32, u32)>,
     /// The positions each entry of `sub_calls` spans in its caller, from
     /// the first argument written to one past the last result copied.
     pub(crate) call_span: Vec<(u32, u32)>,
-    /// Subroutines whose wait checks (W0106, W0109) wait until it is known
+    /// Subroutines whose wait checks (W0106, W0112) wait until it is known
     /// which calls wait: (function, its first local, one past its last).
     pub(crate) sub_checks: Vec<(usize, usize, usize)>,
     /// Every wait, and call of a subroutine that may wait, as (owner,
     /// position), sorted ([`Self::settle_calls`]).
     pub(crate) wait_points: Vec<(u32, u32)>,
     /// Like `wait_points`, without the calls that only recurse: the waits
-    /// another rule can run in (for W0106, W0109 and W0110).
+    /// another rule can run in (for W0106, W0110 and W0112).
     pub(crate) real_wait_points: Vec<(u32, u32)>,
     /// By function: the subroutine waits, or calls one that does.
     pub(crate) really_waits: Vec<bool>,
@@ -485,9 +500,32 @@ pub struct Lowerer<'a> {
     /// With accounting: how often each function was called while lowering
     /// (`overrust stats --by-function`), by function index.
     fn_calls: Vec<u32>,
+    /// Functions to lower as subroutines of their own (F2).
+    pub(crate) auto_subs: AutoSubs,
+    /// The functions that may be (see [`AutoFn`]), and the subroutine each
+    /// was made.
+    pub(crate) auto_fns: Vec<(usize, Option<SubIdx>)>,
+    /// The subroutines named as the source writes them (a `#[subroutine]`
+    /// function of the program's own): they keep their names
+    /// ([`Self::unique_declared_subs`]).
+    pub(crate) written_subs: Vec<usize>,
+    /// By function index: whether its body, with what it inlines, runs a
+    /// control action of its own (`abort()`, `r#loop()`, `skip(..)`, a
+    /// `r#break()` outside its own loops, ...), which acts on the
+    /// subroutine instead of the caller once the function is one (F2):
+    /// `auto::RAW_LEAVES` and `auto::RAW_JUMPS`.
+    pub(crate) raw_control: Vec<u8>,
+    /// By function index: whether a call of it lies in a loop (of the
+    /// caller or of a body the call is inlined into).
+    pub(crate) hot_calls: Vec<bool>,
+    /// The loops around the body being inlined, in the bodies it is
+    /// inlined into (`loop_depth` counts its own).
+    pub(crate) outer_loops: u32,
     account: bool,
     /// With accounting: the items that declare globals and players.
     init_spans: Vec<Span>,
+    /// What the tests lowered for their diagnostics write.
+    pub(crate) test_writes: Vec<(VarScope, u16)>,
     /// [`Lowerer::fn_emits`] of each function asked about.
     emits_memo: std::cell::RefCell<FxHashMap<usize, bool>>,
     /// Set by `block` before a `let Some(..) = .. else`: whether the rest
@@ -549,7 +587,7 @@ pub struct Syms {
 }
 
 /// A name bound in a scope (see `Lowerer::vis`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct VisNode {
     pub name: Sym,
     pub binding: Binding,
@@ -557,6 +595,9 @@ pub struct VisNode {
     pub decl: Option<Span>,
     /// The binding made before it that is still in scope.
     pub parent: Option<u32>,
+    /// A subroutine's parameter: which of its leaves the body never names,
+    /// so that no call passes them (empty for any other binding).
+    pub unread: Vec<bool>,
 }
 
 /// What lowering leaves for the debugger: every binding, and the top
@@ -568,6 +609,10 @@ pub struct Visibility {
     /// (in its body's numbering of locals' live ranges) of its first
     /// statement.
     pub at: Vec<(Src, Option<u32>, u32)>,
+    /// Per entry of `at`: the body (an owner of locals) it is in.
+    pub at_owner: Vec<u32>,
+    /// The locals each statement writes: its origin, and the local.
+    pub writes: Vec<(Src, u32)>,
     pub agg_binds: Vec<AggBind>,
     /// Per node: its type's name, its enum, and for a struct its leaves'
     /// names (`centre`, `pos.x`) and types.
@@ -617,6 +662,8 @@ pub struct Lowered {
     /// The bodies that are copies of a subroutine made for `left` rules,
     /// with its name.
     pub left_copies: Vec<(u32, String)>,
+    /// The function each subroutine is from, for the checks that name one.
+    pub sub_fns: Vec<SubFn>,
     /// Re-entering calls that save values on a stack (A3).
     pub spills: Vec<spill::Spill>,
     /// Variables the struct variables take, and how many there are, by
@@ -629,6 +676,9 @@ pub struct Lowered {
     /// The items that declare a global or player variable, when asked for:
     /// the statements that set their initial values have their origin.
     pub init_spans: Vec<Span>,
+    /// The global and player variables the `#[test]` functions write
+    /// (in a build that is not for one test), for the analysis (W0609).
+    pub test_writes: Vec<(VarScope, u16)>,
     /// Packed struct variables, by scope (each is one Workshop variable).
     pub struct_packed: [u32; 2],
     /// Variables of each scope this build may use (see `Lowerer::room`).
@@ -636,6 +686,19 @@ pub struct Lowered {
     /// In a test's build, how many rules are the mode's: the test's
     /// copies and its rule come after them.
     pub mode_rules: Option<usize>,
+    /// The functions that may be made subroutines of their own (F2).
+    pub auto: Vec<AutoFn>,
+}
+
+/// A subroutine and the function it is from.
+pub struct SubFn {
+    pub sub: SubIdx,
+    /// The subroutine it is a copy of (`FnInfo::copy_of`), or itself.
+    pub of: SubIdx,
+    /// The function's name in the source.
+    pub name: String,
+    /// It is a `#[subroutine(player)]`.
+    pub on_player: bool,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -661,6 +724,7 @@ pub fn lower_with_test(
         translation: with.translation,
         per_player: with.per_player,
         account: with.account,
+        auto_subs: with.auto_subs,
         ..Mode::default()
     };
     lower_impl(ast, int, sm, diags, mode).0
@@ -684,6 +748,8 @@ pub struct With {
     /// A test's build whose own part is kept on the mode compiled apart:
     /// it may use [`TEST_ROOM`] variables and subroutines.
     pub roomy: bool,
+    /// Functions lowered as subroutines of their own (F2, `--goal size`).
+    pub auto_subs: AutoSubs,
 }
 
 /// Lowers and records every name resolution in an index.
@@ -713,6 +779,7 @@ struct Mode {
     translation: Option<&'static crate::po::Translation>,
     per_player: Option<&'static crate::viewer::PerPlayer>,
     account: bool,
+    auto_subs: AutoSubs,
 }
 
 fn lower_impl(
@@ -770,6 +837,7 @@ fn lower_by(
         translation,
         per_player,
         account,
+        auto_subs,
     } = mode;
     let sym = Syms {
         subroutine: int.intern("subroutine"),
@@ -815,6 +883,7 @@ fn lower_by(
         trust_counters,
         counter_waited: false,
         maybe_groups: Default::default(),
+        group_target: Vec::new(),
         nonwaiting_calls: Vec::new(),
         call_span: Vec::new(),
         sub_checks: Vec::new(),
@@ -825,7 +894,8 @@ fn lower_by(
         flow_frames: Vec::new(),
         sub_reads: Vec::new(),
         noted_conds: std::collections::HashSet::new(),
-        waiting_params: Vec::new(),
+        local_names: FxHashMap::default(),
+        shared_said: Vec::new(),
         fn_calls_sub: Vec::new(),
         cur_sub: None,
         cur_impl: None,
@@ -857,6 +927,8 @@ fn lower_by(
         vis_top: None,
         vis_saved: Vec::new(),
         vis_at: Vec::new(),
+        vis_owner: Vec::new(),
+        vis_writes: Vec::new(),
         index: None,
         blocks: Vec::new(),
         ctx: Context::Global,
@@ -899,7 +971,14 @@ fn lower_by(
         inline_stack: Vec::new(),
         inlined: 0,
         fn_calls: Vec::new(),
+        auto_subs,
+        auto_fns: Vec::new(),
+        written_subs: Vec::new(),
+        raw_control: Vec::new(),
+        hot_calls: Vec::new(),
+        outer_loops: 0,
         init_spans: Vec::new(),
+        test_writes: Vec::new(),
         account,
         emits_memo: Default::default(),
         let_rest: None,
@@ -958,6 +1037,7 @@ fn lower_by(
     let reach = l.settle_calls();
     let spills = l.check_recursion(&reach);
     l.place_spills(spills);
+    l.warn_shared_waits(&reach);
     if indexed {
         l.index_functions();
     }
@@ -979,7 +1059,9 @@ fn lower_by(
         struct_vars[i] += 1;
     }
     let fn_table = if account { l.fn_table() } else { Vec::new() };
+    let auto = l.auto_table();
     let init_spans = std::mem::take(&mut l.init_spans);
+    let sub_fns = l.sub_fns();
     let left_copies = (l.fns.iter().enumerate())
         .filter_map(|(fi, f)| {
             let of = l.fn_decl(f.copy_of?).name.sym;
@@ -1000,14 +1082,17 @@ fn lower_by(
             calls: l.nonwaiting_calls,
             owners: l.owners,
             left_copies,
+            sub_fns,
             spills: l.spills,
             struct_leaves,
             struct_vars,
             fn_table,
             init_spans,
+            test_writes: l.test_writes,
             struct_packed,
             mode_rules: l.mode_rules,
             room: l.room,
+            auto,
         },
         index,
     ))
@@ -1048,18 +1133,20 @@ impl<'a> Lowerer<'a> {
     /// about the copy of a subroutine made for `left` rules: the author
     /// wrote only one.
     fn left_copy_note(&mut self, before: usize) {
-        let of = self.cur_sub.and_then(|f| self.fns[f].copy_of);
-        if let Some(f) = of
+        if let Some(note) = self.cur_sub.and_then(|f| self.about_copy(f))
             && self.diags.list.len() > before
+            && let Some(d) = self.diags.list.last_mut()
         {
-            let n = self.name(self.fn_decl(f).name.sym);
-            let note = format!(
-                "in the copy of `{n}` that runs where there is no player to keep its locals on (a `left` rule, the initial value of a global, a test): they are global variables there; other rules run `{n}` itself"
-            );
-            if let Some(d) = self.diags.list.last_mut() {
-                d.notes.push(note);
-            }
+            d.notes.push(note);
         }
+    }
+
+    /// What to note of subroutine `fi` where it is such a copy.
+    pub(crate) fn about_copy(&self, fi: usize) -> Option<String> {
+        let n = self.sub_name(self.fns[fi].copy_of?);
+        Some(format!(
+            "in the copy of `{n}` that runs where there is no player to keep its locals on (a `left` rule, the initial value of a global, a test): they are global variables there; other rules run `{n}` itself"
+        ))
     }
 
     /// The diagnostic just pushed, noting the alternatives of the
@@ -1088,17 +1175,6 @@ impl<'a> Lowerer<'a> {
         d.notes.extend(note);
         d.notes.extend(inst);
         d
-    }
-
-    /// Counts a call of function `fi` (inlined or a subroutine's call
-    /// site), for the accounting.
-    pub(crate) fn note_call(&mut self, fi: usize) {
-        if self.account {
-            if self.fn_calls.len() <= fi {
-                self.fn_calls.resize(self.fns.len().max(fi + 1), 0);
-            }
-            self.fn_calls[fi] += 1;
-        }
     }
 
     /// Every function with its qualified name (`std::timer::Countdown::start`),
@@ -1297,7 +1373,12 @@ impl<'a> Lowerer<'a> {
                 continue;
             }
             match self.b.get(id) {
-                Expr::Global(v) | Expr::VarRef(_, v) => self.touch_virtual(*v),
+                Expr::Global(v) => self.touch_virtual(*v),
+                Expr::VarRef(_, v) => {
+                    let v = *v;
+                    self.note_write(s, v);
+                    self.touch_virtual(v);
+                }
                 Expr::Player(p, v) => {
                     let (p, v) = (*p, *v);
                     stack.push(p);
@@ -1306,6 +1387,17 @@ impl<'a> Lowerer<'a> {
                 Expr::Value(_, args) => stack.extend(args.iter().copied()),
                 _ => {}
             }
+        }
+        if let Stmt::For { var, .. } = s {
+            self.note_write(s, *var);
+        }
+    }
+
+    /// `s` writes `v`: noted for the debugger when it is a local.
+    fn note_write(&mut self, s: &Stmt, v: VarIdx) {
+        if self.debug_info && v.0 >= VIRTUAL_BASE {
+            self.vis_writes
+                .push((s.src(), u32::from(v.0 - VIRTUAL_BASE)));
         }
     }
 
@@ -1589,6 +1681,8 @@ impl<'a> Lowerer<'a> {
         Visibility {
             nodes: std::mem::take(&mut self.vis),
             at: std::mem::take(&mut self.vis_at),
+            at_owner: std::mem::take(&mut self.vis_owner),
+            writes: std::mem::take(&mut self.vis_writes),
             agg_binds: std::mem::take(&mut self.agg_binds),
             type_names,
             type_enums,
@@ -1638,6 +1732,7 @@ impl<'a> Lowerer<'a> {
         // The statement's first action is emitted at the next position.
         if self.debug_info {
             self.vis_at.push((at, self.vis_top, self.pos + 1));
+            self.vis_owner.push(self.owner);
         }
         at
     }
@@ -1651,6 +1746,7 @@ impl<'a> Lowerer<'a> {
             binding,
             decl,
             parent: self.vis_top,
+            unread: Vec::new(),
         });
         self.vis_top = Some(self.vis.len() as u32 - 1);
     }
@@ -1775,6 +1871,7 @@ impl<'a> Lowerer<'a> {
     /// Binds a name declared in the source (a `let`, a loop variable, a
     /// parameter) and records the declaration.
     pub fn bind_at(&mut self, name: Ident, b: Binding, param: bool) {
+        self.note_local_name(name, b);
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.sym, b, Some(name.span)));
             *self.scope_names.entry(name.sym).or_default() += 1;
@@ -2029,9 +2126,7 @@ impl<'a> Lowerer<'a> {
 
     fn check_ident_name(&mut self, id: Ident, what: &str) {
         let n = self.name(id.sym);
-        let bad =
-            n.len() > MAX_NAME_LEN || !n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-        if bad {
+        if !crate::names::is_workshop_name(n) {
             let n = n.to_string();
             self.err("E0302", format!("{what} name `{n}` is not a valid Workshop name"), id.span)
                 .with_note(format!("Workshop names must be ASCII letters, digits or `_`, at most {MAX_NAME_LEN} characters"));
@@ -2190,7 +2285,15 @@ impl<'a> Lowerer<'a> {
                     let n = self.name(id.sym).to_string();
                     overrust_workshop::analysis::CODES
                         .iter()
-                        .chain(&[overrust_workshop::rule_size::WARNING_CODE, live::FROZEN])
+                        .chain(&[
+                            overrust_workshop::rule_size::WARNING_CODE,
+                            shared::CODE,
+                            shared::STACK_CODE,
+                            live::FROZEN,
+                            crate::leftcheck::EVENT_READS,
+                            overrust_workshop::check::NAME_CLASH,
+                            overrust_workshop::check::DISABLED_REPEAT,
+                        ])
                         .find(|c| c.eq_ignore_ascii_case(&n))
                         .copied()
                 }
@@ -2200,14 +2303,19 @@ impl<'a> Lowerer<'a> {
                 Some(c) => self.allows.push((span, c)),
                 None => {
                     let list = format!(
-                        "{}, {}, {}",
+                        "{}, {}, {}, {}, {}, {}, {}, {}",
                         overrust_workshop::analysis::CODES.join(", "),
                         overrust_workshop::rule_size::WARNING_CODE,
-                        live::FROZEN
+                        shared::CODE,
+                        shared::STACK_CODE,
+                        live::FROZEN,
+                        crate::leftcheck::EVENT_READS,
+                        overrust_workshop::check::NAME_CLASH,
+                        overrust_workshop::check::DISABLED_REPEAT
                     );
                     self.err(
                         "E0117",
-                        "`#[allow]` takes the codes of the static analysis, W0503 or W0114",
+                        "`#[allow]` takes the codes of the static analysis, W0503, W0109, W0110, W0114, W0115, W0512 or W0513",
                         self.ast.expr(arg.value).span,
                     )
                     .with_help(format!("one of {list}"));
@@ -2378,11 +2486,16 @@ impl<'a> Lowerer<'a> {
                             None
                         } else {
                             let n = self.workshop_name(f.name);
+                            if n == f.name.sym {
+                                self.written_subs.push(self.subroutine_names.len());
+                            }
                             self.subroutine_names.push(Some(self.name(n).to_string()));
                             Some(SubIdx(self.subroutine_names.len() as u8 - 1))
                         }
                     } else {
-                        None
+                        let n = self.workshop_name(f.name);
+                        let n = self.name(n).to_string();
+                        self.auto_sub(item, f, None, n)
                     };
                     self.check_closure_decl(f, sub.is_some());
                     self.check_generic_decl(f, item.attr(self.sym.subroutine).is_some());
@@ -2413,6 +2526,8 @@ impl<'a> Lowerer<'a> {
         self.cur_item = None;
         self.layout_structs();
         self.collect_impls();
+        self.unique_declared_subs();
+        self.name_auto_subs();
         self.check_declared_bounds();
         self.finish_collecting_instances();
         self.collect_struct_vars(&struct_vars, &mut used_g, &mut used_p, next_g, next_p);

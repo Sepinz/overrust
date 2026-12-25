@@ -105,7 +105,7 @@ fn costs_follow_the_files_of_the_program_not_a_counter() {
 
 #[test]
 fn the_root_of_a_file_is_remembered_until_a_folder_may_differ() {
-    use overrust_lsp::json::parse;
+    use overrust_json::parse;
     let d = scratch("roots");
     let (main, util) = (d.join("main.ovr"), d.join("util.ovr"));
     std::fs::write(&main, "mod util;\n").unwrap();
@@ -126,7 +126,7 @@ fn the_root_of_a_file_is_remembered_until_a_folder_may_differ() {
 
 #[test]
 fn editing_a_mod_line_in_an_open_document_forgets_the_roots() {
-    use overrust_lsp::json::parse;
+    use overrust_json::parse;
     let d = scratch("modline");
     let (main, util) = (d.join("main.ovr"), d.join("util.ovr"));
     std::fs::write(&main, "fn g() {}\n").unwrap();
@@ -142,4 +142,37 @@ fn editing_a_mod_line_in_an_open_document_forgets_the_roots() {
     .unwrap();
     s.handle(&msg).unwrap();
     assert_eq!(s.root_of(&name(&util)), name(&main));
+}
+
+/// The unoptimised build the costs compare with is never given out: a
+/// setting it writes twice (the optimised build reads it once) does not
+/// stop the costs (review repro g2.ovr).
+#[test]
+fn costs_of_a_setting_inlined_twice_are_given() {
+    let d = scratch("costs-setting");
+    let f = d.join("g2.ovr");
+    std::fs::write(
+        &f,
+        "global a: Number = 0;\nglobal b: Number = 0;\n\
+         fn s1() -> Number { workshop_setting_integer(\"c\", \"S1 value\", 5, 0, 100, 0) }\n\
+         rule \"one\" { a = s1(); b = s1(); }\n",
+    )
+    .unwrap();
+    let s = Server::new(Vec::new());
+    let c = s.costs(&name(&f)).expect("both builds compile");
+    assert!(!c.plain.is_empty());
+    assert!(!c.optimised.is_empty());
+}
+
+/// An OverPy program is checked as `check` checks it: what the game
+/// refuses at import is reported in the editor too.
+#[test]
+fn an_overpy_root_is_checked_for_what_the_game_refuses() {
+    let d = scratch("opy-unique");
+    let f = d.join("main.opy");
+    let src = "globalvar a\nsubroutine f\n\ndef f():\n    a = 1\n\ndef f():\n    a = 2\n\nrule \"r\":\n    f()\n";
+    let mut s = Server::new(Vec::new());
+    put(&mut s, &f, src);
+    let c = s.compiled(&name(&f)).unwrap();
+    assert!(c.list.iter().any(|d| d.code == "E0506"), "{:?}", c.list);
 }

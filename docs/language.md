@@ -30,7 +30,9 @@ an error (E0114), so a misspelt one is not silently dropped.
 `#[allow(W0605, W0608)]` on a rule or function silences those
 static-analysis findings inside it, for code that does what the warning
 describes on purpose (a mode that creates 200 texts to test the limit).
-It takes analysis codes, `W06xx`, W0503 and W0114 (E0117 otherwise). See
+It takes analysis codes, `W06xx`, W0503, W0109, W0110, W0114, W0115, W0512
+and W0513 (E0117 otherwise). W0109, W0110 and W0115 are about a subroutine, so their
+`allow` belongs on the subroutine: on a rule that calls it, it does nothing. See
 [the diagnostics](diagnostics.md#static-analysis) for what each code
 means and how sure it is.
 
@@ -110,7 +112,8 @@ as `return` is. A `match` on an option takes the arms `Some(name)`,
 (E0489). `match` and `if let`, as statements or values, copy the option
 first where a statement can, so the name keeps what it held; in a
 condition, a closure or an argument the game keeps evaluating they read
-it where it is. Neither gives a struct value yet (E0335).
+it where it is. Either may give a
+struct or enum value (see Structs), but not in a condition or a closure (E0335).
 
 `if let` and `let .. else` copy the value first (one action), so the
 name keeps it whatever the body does to the option. `Some(x)` of a
@@ -174,10 +177,15 @@ gs.kills = v;                           // the same for all of them
 With the first player at 400 and the others at 100 and 200, the first form
 gives the first player 405 and the others 410 (read in game). That fits its
 value being worked out again for each player, after the write to the one
-before. The second gives all three 405 (seen in game too). The result of a
-function that is one expression counts as written directly: with
-`fn f(x: Number) -> Number { x + 5 }`, write `let v = f(..); gs.kills = v;`
-to give all of them one value.
+before. The second gives all three 405 (seen in game too). A function gives
+one value, so `gs.kills = f(..)` gives all of them the same, as the second
+form does, also when the result is random; `gs.kills = random_integer(1, 6)`
+written directly may differ from player to player, and so may a call inside
+the closure of an array method (`gs.kills = xs.map(|x| f(x))[0]`): keep that
+in a `let`. This goes by the types: a
+group is taken for one player wherever the source calls it `Player`, as in the
+cast `(group as Player).kills = f(..)`, in a variable, parameter, field or
+function result declared `Player`, or in an array whose first element is one.
 
 ## Expansion with `#[each]`
 
@@ -438,9 +446,23 @@ A global rule has no player to keep them on, so one that runs a
 `#[subroutine(player)]` with a value to keep, directly or through another
 subroutine, is an error (E0504). A local that compiles to no variable, such
 as one read once, is no value to keep; `compile --no-opt` makes one of it.
-What the subroutine itself reads from the event player is not checked: in a
-global rule `event_player()` in it, and a `player` variable by its bare name,
-read 0, and what it writes to one is lost.
+What the subroutine itself reads of the event is 0 when a global rule runs
+it: `event_player()`, `victim()`, a `player` variable by its bare name. What
+it writes to such a variable is lost. This is what the simulator does; it was
+not read in game. The compiler warns of it (W0115). A subroutine that serves
+both kinds of rule tests for a player first, and then gets no warning (nor
+does one with `#[allow(W0115)]`):
+
+```rust
+#[subroutine]
+fn cheer() {
+    if entity_exists(event_player()) {
+        heal(event_player(), null, 10);
+    }
+    rounds += 1;
+}
+```
+
 A `left` rule runs a copy that keeps them in globals, whatever is set: a
 player who has left has no player variables (W0112, W0113). So do the
 initial value of a global variable and a test, which have no player.
@@ -729,14 +751,83 @@ Use one for code that is long or called from many places.
   player variable. The stack holds 1,000 values: depth times values
   saved per call. The check follows control flow, so a read after a
   `return` that always follows the call does not count. A recursive
-  subroutine that waits and runs from two rules at once mixes their
-  saved values (W0110). The game nests at least 1,001 calls (check C6,
-  2026-12-01), and the patch notes of 2020-02-25 give a limit of 1,024.
+  subroutine that waits mixes the saved values of runs that overlap
+  (W0110): two rules, one each-player rule on the global stack, or a call
+  beside a `start_rule`. All recursion of one scope shares its stack. The
+  game nests at least 1,001 calls (check C6, 2026-12-01), and the patch
+  notes of 2020-02-25 give a limit of 1,024.
 * **Waits.** A subroutine that waits holds up its caller. Its parameters
-  are not per call: if another rule calls it during the wait, a
-  parameter read after the wait has the second caller's value (W0109).
-  A `#[subroutine(player)]` has one set per player, so only two rules of
-  the same player calling it at once clash.
+  and locals are variables of the subroutine, not of each call: if a
+  second run of it starts during the wait, what the first reads after the
+  wait is the second's (W0109). Whether two runs share them is two
+  separate questions.
+
+  *Different players.* A `#[subroutine(player)]` has one set of
+  parameters and locals for each player, and a `#[subroutine(global)]` one
+  set for the whole game. Without the word it is per player if only player
+  rules run it, and global otherwise. With one global set even a single
+  each-player rule clashes, as it runs for every player at once:
+
+  ```rust
+  #[subroutine(global)]           // W0109; (player) keeps the players apart
+  fn mark() {
+      let who = event_player();
+      wait(1);
+      small_message(who, "marked");   // the last player to call it
+  }
+  rule "Mark" on each_player(team: All, player: All) { mark(); }
+  ```
+
+  *The same player, or the game, twice at once.* A set for each player
+  does not keep two rules of one player apart, and two global rules have
+  one set between them:
+
+  ```rust
+  #[subroutine(player)]
+  fn pay(amount: Number) {        // W0109: a death during the wait of
+      wait(1);                    // "Kill" makes it pay 5, twice
+      event_player().coins += amount;
+  }
+  rule "Kill" on elimination(team: All, player: All) { pay(20); }
+  rule "Death" on died(team: All, player: All) { pay(5); }
+  ```
+
+  Finish with the value before the first wait, or make the callers take turns:
+  call it from one rule only, without `start_rule`.
+  One rule never overlaps itself for one player: while it waits it is not
+  started again. An inlined function (no `#[subroutine]`) has locals of
+  its own in each rule that calls it. `start_rule` runs a subroutine
+  beside the rule that starts it, so a call of it can overlap that run.
+
+  What the game goes on evaluating counts as read during the wait: a
+  `wait_until` condition, and the arguments that the re-evaluation option of
+  an action before the wait names. Many actions go on reading their
+  arguments: chases, texts, effects, facing, throttle, acceleration, forced
+  position, scaling, damage and healing modification, voice-line changes.
+  The option `None` (`false` where it is a `Bool`) reads nothing again.
+
+  W0109 has limits. If one of those goes on reading a local after the
+  subroutine has ended, a later run changes what it reads, and nothing
+  warns; nor if a helper subroutine starts a chase and ends while its caller
+  waits. Give it a variable of your own, or `None`. A chase stopped, or a
+  text destroyed, before the wait still warns, though nothing goes wrong.
+  That `start_rule` keeps
+  one run for each player, and that the run goes on when its player leaves
+  the starting rule's filter, is assumed, not measured. That a team move
+  ends a rule's run before it starts the rule again was seen once in game
+  (check E13: one host, one move). `when` conditions and flags are not
+  followed: put `#[allow(W0109)]` (W0110 for recursion) on a subroutine
+  whose callers take turns by them.
+
+* **Names.** A `#[subroutine] fn` of the program's own is named as
+  written, which must be a Workshop name (ASCII letters, digits or `_`,
+  E0302). A method's subroutine is named `Struct_method`, a package
+  function's `package_function`, and a function `--goal size` makes a
+  subroutine after the function, with only ASCII letters, digits and `_`
+  (`café` is `caf`; a name left empty or led by a digit or by an `_` it
+  did not have is led by `f`: `ß` is `f`, `é1x` is `f_1x`). Where such a
+  name is one another subroutine has, it is numbered, `S_m_2`, `S_m_3`,
+  ..., in declaration order; a name you wrote keeps it.
 
 How the calls are compiled, and what is verified in the game, is in
 [the v0.3 design note](design/v0.3-calling-convention-and-structs.md).
@@ -782,11 +873,32 @@ players, arrays, other structs, and any other type.
   costs what a plain variable costs; the price is variables: each field
   counts towards the 128 per scope. A `let` of a struct is a local per
   field, and a field that is a constant and never written needs none.
+* **Field variables' names.** A field's Workshop variable is named after
+  its path, with only ASCII letters, digits and `_` (`box.größe` is
+  `box_gre`). Where two fields' paths give one name (`v.a_b` and `v_a.b`;
+  `größe` and `grße`), the field declared first keeps it and the next
+  ones are numbered, `v_a_b_2`, `v_a_b_3`, ... in declaration order, so
+  declaring a struct variable earlier can renumber another's; only the
+  names the Inspector shows change. A number never takes a name you
+  wrote. A field whose name would be one you gave a variable or anything
+  else (`v.a_b` and `global v_a_b`) is refused (E0303): your names are
+  never renamed.
 * **Values.** `Zone { center: c, radius: 5, owner: t }` (every field,
   E0331), `Zone { radius: 9, ..other }` (the rest from `other`), field
   shorthand `Zone { center, radius, owner }`. Assignment copies, so
   changing a copy never changes the original. `==` and `!=` compare every
   field; `<` and the other orderings are errors (E0338).
+* **Chosen values.** An `if` / `else`, a `match` and an `if let` can give
+  a struct (or an enum, payloads included) to a variable, a field, an
+  element of an array of structs or a `let`:
+  `p = match k { 0 => P { a: 1, b: 2 }, _ => P { a: 3, b: 4 } };`.
+  Each arm's fields are stored in source order and only the arm taken
+  runs; an arm may read the variable it is stored in (`p = match k {
+  0 => P { a: p.b, b: p.a }, .. }` swaps the fields). The arms must be
+  the same struct. A `match` or an `if let` that gives a struct or an
+  enum is refused in a loop's condition and in a closure (E0335): store
+  it in a `let` first. A function returning a struct still cannot end
+  with a `match` (E0462).
 * **Methods** are inlined functions in an `impl` block. `&self` reads the
   value, `self` takes a copy, `&mut self` changes the variable it is
   called on (`zones[i].grow(1)` changes the array). `Self` names the
@@ -916,9 +1028,11 @@ let busy = state != State::Idle;                    // a variant that carries no
 * **Not yet.** A variant cannot hold the enum itself (E0497); a field
   of a variant cannot be an array of structs (E0335); the fields of a
   variant are not read as `state.target` (E0420), only through a pattern;
-  and, as for structs, a `match` or an `if let` cannot produce an enum
-  value (E0335), nor can a function ending with one (E0462): assign the
-  enum in each arm, or end the function with `if .. else`. A `let` does
+  and, as for structs, a function ending with a `match` or an `if let`
+  that produces an enum value is refused (E0462): end it with
+  `if .. else`. A `match` or an `if let` as a value may produce an enum
+  (`e = match k { 0 => State::Idle, _ => State::Cooldown(k) }`), but
+  not in a condition or a closure (E0335). A `let` does
   not take a pattern (`let State::X(a) = s;`): use `if let` or `match`.
   A variable with
   no initialiser holds the first variant's tag (0) and zeros.
@@ -1067,7 +1181,10 @@ rule "r" {
 ```
 
 `pub` marks what other packages may use; inside its own package an item
-is always visible. A local variable hides an item of the same name. See
+is always visible. A local variable hides an item of the same name, and
+an item hides a package of the same name in paths: with a `struct s`,
+`s::new()` is the struct's (E0510 if the struct has no `new`); give the
+package another name in `overrust.toml` to reach it. See
 [packages.md](packages.md) for dependencies, versions and the lockfile,
 and [std.md](std.md) for the standard library.
 

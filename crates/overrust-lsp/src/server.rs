@@ -1,11 +1,11 @@
 //! The protocol loop: messages in and out, open documents, projects.
 
 use crate::cache::{Cache, Deps, MISSING, hash_of, hash_text};
-use crate::json::{Json, obj};
 use crate::text::{Encoding, normal, offset, path_of_uri, position, uri_of_path};
 use overrust_compiler::{
     Analysis, FileLoader, Options, PackageInfo, PackageSource, analyze, compile, overpy,
 };
+use overrust_json::{Json, obj};
 use overrust_syntax::diag::Severity;
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, SourceMap, Span};
 use std::cell::RefCell;
@@ -937,7 +937,12 @@ impl<W: Write> Server<W> {
             // An OverPy project: its main file and everything it includes.
             let mut d = Diagnostics::new();
             let mut load = |p: &Path| seen.load(p).map_err(|e| e.to_string());
-            overpy::compile(&mut sm, root, Path::new(root_name), &mut load, &mut d);
+            let prog = overpy::compile(&mut sm, root, Path::new(root_name), &mut load, &mut d);
+            // What `check` reports of it as well: it compiles nothing
+            // after an error.
+            if !d.has_errors() {
+                overrust_compiler::check_import(&prog, &mut d);
+            }
             d
         } else {
             // Heuristic findings too: the editor shows them as hints.
@@ -1083,7 +1088,7 @@ impl<W: Write> Server<W> {
         }
         self.notify(
             "textDocument/publishDiagnostics",
-            crate::json::obj_of(fields),
+            overrust_json::obj_of(fields),
         )
     }
 
@@ -1233,7 +1238,7 @@ impl<W: Write> Server<W> {
             data.push(("fixes", Json::Arr(fixes)));
         }
         if !data.is_empty() {
-            fields.push(("data", crate::json::obj_of(data)));
+            fields.push(("data", overrust_json::obj_of(data)));
         }
         Some((
             file,

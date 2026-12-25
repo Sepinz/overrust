@@ -50,9 +50,9 @@ fn early(k: Number) -> Number {
     return 200;
 }
 
-/// A struct `if` / `else` and a `let` of it.
+/// A struct `match` (G1) and a `let` of it.
 fn pm(k: Number) -> P {
-    if k == 0 { P { a: 1, b: 2 } } else { P { a: k, b: 30 } }
+    return match k { 0 => P { a: 1, b: 2 }, _ => P { a: k, b: 30 } };
 }
 
 fn total(k: Number) -> Number {
@@ -86,7 +86,7 @@ rule "Live" {
     wait(0.5);
     check(a == 20, "a match on a parameter follows the global");
     check(b == 100, "an early return follows the global");
-    check(c == 31, "a struct if follows the global");
+    check(c == 31, "a struct match follows the global");
     check(e == 7, "an if let follows the global");
     check(done_at > 1.2 && done_at < 1.9, "a wait_until condition with a helper follows the global");
     stop_chasing_global_var(a);

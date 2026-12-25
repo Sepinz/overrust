@@ -18,6 +18,12 @@
 //! * an event-driven input changed and a condition reads one: who is
 //!   alive, heroes, teams, slots, bots, players joining and leaving.
 //!
+//! These counts are the registered measure (T1), so their definition is
+//! frozen, with one known undercount: a player given where a value takes a
+//! point (`Distance Between(Event Player, p)`) is read as a function of its
+//! arguments, though the player walks. Only the opt-in table
+//! `fitted-2026-12-13` corrects that ([`checked_every_tick`]).
+//!
 //! Nothing here writes to the simulation's state.
 
 use super::SimPlayer;
@@ -30,6 +36,9 @@ use overrust_catalog::{BaseTy, Tags, catalog};
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Deps {
     volatile: bool,
+    /// A player is given as a point ([`player_as_point`]). Not `volatile`,
+    /// which the registered counts follow.
+    point: bool,
     event: bool,
     globals: Vec<u16>,
     /// Player variables read of the event player.
@@ -76,6 +85,7 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
         | Op::NormalizedHealth
         | Op::Last(_)
         | Op::Count(_)
+        | Op::Shown(_)
         // Where players stand (`Sim::on_objective`).
         | Op::OnObjective
         | Op::Players(Life::OnObjective | Life::OffObjective)
@@ -88,6 +98,7 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
         | Op::CountPlayers(_)
         | Op::IsAlive
         | Op::IsDead
+        | Op::HasSpawned
         | Op::SlotOf
         | Op::TeamOf
         | Op::HeroOf
@@ -101,6 +112,18 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
             _ => Kind::Stable,
         },
     }
+}
+
+/// Is a player given where `v` takes a point? The value then reads where
+/// the player stands, as `Position Of` does. Only a value that is a player
+/// by its own type is seen, not a variable that holds one.
+fn player_as_point(prog: &Program, v: overrust_catalog::ValueId, args: &[ExprId]) -> bool {
+    let params = &catalog().value(v).params;
+    args.iter().zip(params.iter()).any(|(&a, p)| {
+        p.ty.base == BaseTy::Vector
+            && matches!(prog.expr(a), Expr::Value(w, _)
+                if catalog().value(*w).ret.base == BaseTy::Player)
+    })
 }
 
 impl Deps {
@@ -150,6 +173,7 @@ impl Deps {
                             Kind::Event => self.event = true,
                             Kind::Stable => {}
                         }
+                        self.point |= player_as_point(prog, *v, args);
                         for &a in args.iter() {
                             self.walk(prog, ops, a);
                         }
@@ -161,13 +185,31 @@ impl Deps {
     }
 }
 
+/// By rule: is it enabled, and do its conditions read where a player stands
+/// only by giving the
+/// player as a point? The on-change counts (the registered measure, kept as
+/// it is) charge such a rule no check while the player walks; the opt-in
+/// fitted table charges it every check, as for `Position Of`.
+pub fn checked_every_tick(prog: &Program) -> Vec<bool> {
+    let ops = super::eval::ops();
+    prog.rules
+        .iter()
+        .map(|r| {
+            let d = Deps::of(prog, ops, &r.conditions);
+            !r.disabled && d.point && !d.volatile
+        })
+        .collect()
+}
+
 /// Rules with a condition that holds a `Distance Between` the on-change
 /// model checks only when something they read changes: it counts the
 /// distance as a function of its arguments. In game such conditions cost
 /// load while nothing changed (checks S12 and L2:S12_distance), where
 /// unchanged variables, sums and vectors cost none (A18, L2:S12_sum,
 /// L2:S12_vector): the game does not treat a distance as this model does.
-/// Accounting only; what a rule does is the same either way.
+/// Accounting only; what a rule does is the same either way. The rules of
+/// [`checked_every_tick`] are left out: the table that reports this count
+/// charges their every check.
 pub fn unchanged_distances(prog: &Program) -> usize {
     fn holds(prog: &Program, ops: &[Op], e: ExprId) -> bool {
         match prog.expr(e) {
@@ -183,7 +225,10 @@ pub fn unchanged_distances(prog: &Program) -> usize {
     prog.rules
         .iter()
         .filter(|r| !r.disabled && r.conditions.iter().any(|&c| holds(prog, ops, c)))
-        .filter(|r| !Deps::of(prog, ops, &r.conditions).volatile)
+        .filter(|r| {
+            let d = Deps::of(prog, ops, &r.conditions);
+            !d.volatile && !d.point
+        })
         .count()
 }
 
@@ -196,11 +241,14 @@ pub(crate) enum Sampling {
     #[default]
     OnChange,
     /// A value that may change at any time and whose sampling is not
-    /// measured (time, random values, facing, health ...).
+    /// measured (time, facing, health ...).
     Unmeasured,
     /// `Position Of` or a ray cast outside `Update Every Frame`: the game
     /// saw only 0.24 and 0.20 of their rises (check A20).
     Sampled,
+    /// A random value: drawing it again is no change the game sees
+    /// (e06-assumptions.ow D2).
+    Random,
 }
 
 impl Sampling {
@@ -228,9 +276,17 @@ fn sampling(prog: &Program, ops: &[Op], e: ExprId) -> Sampling {
             Sampling::Sampled
         }
         _ if matches!(op, Op::PositionOf) => Sampling::Sampled,
+        _ if matches!(
+            op,
+            Op::RandInt | Op::RandReal | Op::RandValue | Op::Randomized
+        ) =>
+        {
+            Sampling::Random
+        }
         _ if !matches!(op, Op::GlobalVar | Op::PlayerVar) && kind(op, v) == Kind::Volatile => {
             Sampling::Unmeasured
         }
+        _ if player_as_point(prog, v, args) => Sampling::Unmeasured,
         _ => Sampling::OnChange,
     };
     args.iter()
@@ -434,19 +490,10 @@ impl Watch {
         (w(c[0], c[1]), w(c[2], c[3]))
     }
 
-    /// Counts a check that evaluated `values` values, under the model and
-    /// its strict variant, if they would have made it; records it as the
-    /// instance's previous check. `world` is the players, who has left and
-    /// who is a bot, and how many of the first players are not yet seated.
-    pub(crate) fn check(
-        &mut self,
-        rule: usize,
-        ev: Option<u8>,
-        world: (&[SimPlayer], &[bool], &[bool], std::ops::Range<usize>),
-        when: (u32, u64),
-        values: u64,
-    ) -> (bool, bool) {
-        let (due, strict) = self.due(rule, ev, world, when);
+    /// Counts a check of `rule` that evaluated `values` values, under the
+    /// model and its strict variant if they would make it (`made`, from
+    /// [`Self::due`]).
+    pub(crate) fn count(&mut self, rule: usize, (due, strict): (bool, bool), values: u64) {
         if let Some(c) = self.counts.get_mut(rule) {
             if due {
                 c[0] += 1;
@@ -457,10 +504,16 @@ impl Watch {
                 c[3] += values;
             }
         }
-        (due, strict)
     }
 
-    fn due(
+    /// Whether the model and its strict variant would make a check of the
+    /// instance now; records it as the instance's previous check, and
+    /// notes the world's event state if a condition reads it. `world` is
+    /// the players, who has left and who is a bot, and how many of the
+    /// first players are not yet seated. The check's own evaluation
+    /// changes nothing this reads, so it may come before or after; it is
+    /// counted with [`Self::count`].
+    pub(crate) fn due(
         &mut self,
         rule: usize,
         ev: Option<u8>,

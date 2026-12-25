@@ -132,6 +132,7 @@ where
         let chases = std::mem::take(&mut self.chases);
         let mut keep = Vec::with_capacity(chases.len());
         for c in chases {
+            self.rely(super::fidelity::CHASE_STEP.dep());
             let (dest, speed) = match &c.fixed {
                 Some((d, s)) => (d.clone(), *s),
                 None => {

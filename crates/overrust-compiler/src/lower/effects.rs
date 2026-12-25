@@ -134,6 +134,86 @@ impl Lowerer<'_> {
         self.expr_any(e, &mut |l, x| l.call_emits(x, &mut Vec::new()))
     }
 
+    /// Whether evaluating `e` has an effect (D1, for W0102): it calls a
+    /// subroutine or a function that runs an action, writes a variable
+    /// (through `&mut` too), loops, or calls a closure. Unlike
+    /// [`Self::expr_emits`], which lowering asks, the temporaries a `let`
+    /// lowers to and the `Set` of a `return` are not effects: a function
+    /// that only computes its result has none however many statements it
+    /// takes. Cautious: an assignment or a loop counts, even of a local.
+    pub(crate) fn expr_acts(&self, e: AstExpr) -> bool {
+        self.expr_acts_in(e, &mut Vec::new())
+    }
+
+    fn expr_acts_in(&self, e: AstExpr, seen: &mut Vec<usize>) -> bool {
+        self.expr_any(e, &mut |l, x| {
+            l.is_closure_call(x) || l.user_callees(x).into_iter().any(|fi| l.fn_acts(fi, seen))
+        })
+    }
+
+    /// [`Self::expr_acts`] of calling user function `fi`. A function met
+    /// again in one question answers no: the walk that met it first sees
+    /// all it does.
+    fn fn_acts(&self, fi: usize, seen: &mut Vec<usize>) -> bool {
+        if seen.contains(&fi) {
+            return false;
+        }
+        seen.push(fi);
+        let Some(f) = self.decl_of(fi) else {
+            return true;
+        };
+        self.fns[fi].sub.is_some()
+            || self.calls_own_closure(fi)
+            || self.stmts_act(&f.body.stmts, true, seen)
+    }
+
+    /// Whether running `stmts` has an effect; `tail`: their last gives the
+    /// function's value.
+    fn stmts_act(&self, stmts: &[Stmt], tail: bool, seen: &mut Vec<usize>) -> bool {
+        let last = stmts.len().saturating_sub(1);
+        stmts
+            .iter()
+            .enumerate()
+            .any(|(i, s)| self.stmt_acts(s, tail && i == last, seen))
+    }
+
+    fn stmt_acts(&self, s: &Stmt, tail: bool, seen: &mut Vec<usize>) -> bool {
+        match &s.kind {
+            StmtKind::Let { init, .. } => init.is_some_and(|e| self.expr_acts_in(e, seen)),
+            StmtKind::Return(e) => e.is_some_and(|e| self.expr_acts_in(e, seen)),
+            StmtKind::Expr(e) if tail => self.expr_acts_in(*e, seen),
+            StmtKind::LetElse { init, els, .. } => {
+                self.expr_acts_in(*init, seen) || self.stmts_act(&els.stmts, false, seen)
+            }
+            StmtKind::If {
+                cond, then, els, ..
+            } => {
+                self.expr_acts_in(*cond, seen)
+                    || self.stmts_act(&then.stmts, tail, seen)
+                    || match els {
+                        Some(Else::Block(b)) => self.stmts_act(&b.stmts, tail, seen),
+                        Some(Else::If(s)) => self.stmt_acts(s, tail, seen),
+                        None => false,
+                    }
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                self.expr_acts_in(*scrutinee, seen)
+                    || arms
+                        .iter()
+                        .any(|a| self.stmts_act(&a.body.stmts, tail, seen))
+            }
+            StmtKind::Block(b) => self.stmts_act(&b.stmts, tail, seen),
+            StmtKind::Break | StmtKind::Continue => false,
+            // An action or any other statement whose value is dropped, an
+            // assignment, a loop.
+            StmtKind::Expr(_)
+            | StmtKind::Assign { .. }
+            | StmtKind::While { .. }
+            | StmtKind::For { .. }
+            | StmtKind::Loop { .. } => true,
+        }
+    }
+
     /// Whether `e` calls a closure parameter in scope (`pred(x)`), which
     /// may run anything.
     pub(crate) fn is_closure_call(&self, e: AstExpr) -> bool {

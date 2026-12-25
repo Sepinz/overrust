@@ -13,7 +13,6 @@
 //! keeps the same build checkable in the game itself: paste it and read
 //! the Inspector.
 
-use crate::json;
 use overrust_compiler::lower::{TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo};
 use overrust_compiler::srcmap::{LineIndex, SourceLines};
 use overrust_compiler::{Compilation, Options};
@@ -602,7 +601,7 @@ pub fn json_lines(ran: &[Ran], total: usize) -> String {
     let mut s = String::new();
     for r in ran {
         s.push_str("{\"type\":\"test\",\"name\":");
-        json::string(&mut s, &r.test.name);
+        overrust_json::write_str(&mut s, &r.test.name);
         match &r.verdict {
             Verdict::Passed(t) => {
                 let _ = write!(s, ",\"result\":\"passed\",\"seconds\":{t:.3}");
@@ -610,19 +609,19 @@ pub fn json_lines(ran: &[Ran], total: usize) -> String {
             Verdict::Ignored => s.push_str(",\"result\":\"ignored\""),
             Verdict::Failed { why, at, trace } => {
                 s.push_str(",\"result\":\"failed\",\"message\":");
-                json::string(&mut s, why);
+                overrust_json::write_str(&mut s, why);
                 if let Some(p) = at {
                     s.push_str(",\"file\":");
-                    json::string(&mut s, &p.file);
+                    overrust_json::write_str(&mut s, &p.file);
                     let _ = write!(s, ",\"line\":{},\"location\":", p.line);
-                    json::string(&mut s, &p.describe);
+                    overrust_json::write_str(&mut s, &p.describe);
                 }
                 s.push_str(",\"trace\":[");
                 for (k, line) in trace.iter().enumerate() {
                     if k > 0 {
                         s.push(',');
                     }
-                    json::string(&mut s, line.trim());
+                    overrust_json::write_str(&mut s, line.trim());
                 }
                 s.push(']');
             }
@@ -651,7 +650,7 @@ pub fn assumptions_json(s: &mut String, r: &Reliance) {
             s.push(',');
         }
         s.push_str("{\"id\":");
-        json::string(s, &item.id());
+        overrust_json::write_str(s, &item.id());
         let _ = write!(
             s,
             ",\"evidence\":\"{}\",\"count\":{},\"first_tick\":{},\"summary\":",
@@ -659,7 +658,7 @@ pub fn assumptions_json(s: &mut String, r: &Reliance) {
             item.count,
             item.first_tick
         );
-        json::string(s, &item.summary());
+        overrust_json::write_str(s, &item.summary());
         s.push('}');
     }
     s.push(']');

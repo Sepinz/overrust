@@ -406,15 +406,15 @@ fn the_qualification_repros() {
     assert!(sub.frozen[0].contains("the `header` argument of `create_hud_text`"));
 }
 
-/// Struct values in a live argument: a struct `if` / `else` whose
-/// branches are values stays an `If-Then-Else` per field, and an option or
+/// G1's struct values in a live argument: a struct `match` whose arms are
+/// values stays a chain of `If-Then-Else` per field, and an option or
 /// enum scrutinee is read where it is.
 #[test]
 fn struct_and_option_matches_stay_live() {
     let o = compile(
         "struct P { a: Number, b: Number }\nenum K { A, B(Number) }\n\
          global k: Number;\nglobal e: K;\nglobal who: Option<Player>;\n\
-         fn pm(k: Number) -> P {\n    if k == 0 { P { a: 1, b: 2 } } else { P { a: k, b: 3 } }\n}\n\
+         fn pm(k: Number) -> P {\n    return match k { 0 => P { a: 1, b: 2 }, _ => P { a: k, b: 3 } };\n}\n\
          fn kv(e: K) -> Number {\n    match e { K::A => 0, K::B(n) => n }\n}\n\
          fn named(o: Option<Player>) -> Number {\n    if let Some(p) = o { health(p) } else { 0 }\n}\n\
          fn total(k: Number) -> Number {\n    let q = pm(k);\n    q.a * q.b\n}\n\
@@ -443,53 +443,6 @@ fn struct_and_option_matches_stay_live() {
         actions[0].contains("(Global.who != Null) ? Health(Global.who) : 0"),
         "{text}"
     );
-}
-
-/// A `match` or an `if let` does not produce a struct value in this
-/// release: a helper ending with one is refused in a live argument too
-/// (E0335), not lowered to a value.
-#[test]
-fn a_struct_match_tail_is_refused_in_a_live_argument() {
-    for tail in [
-        "return match k { 0 => P { a: 1, b: 2 }, _ => P { a: k, b: 3 } };",
-        "if let Some(_x) = who { P { a: 1, b: 2 } } else { P { a: k, b: 3 } }",
-    ] {
-        let o = compile(&format!(
-            "struct P {{ a: Number, b: Number }}\nglobal k: Number;\nglobal who: Option<Player>;\n\
-             fn pm(k: Number) -> P {{\n    {tail}\n}}\n\
-             rule \"r\" {{\n    create_effect(all_players(), Effect::Ring, Color::White, vector(pm(k).a, 0, 0), 6, EffectReevaluation::VisibleToPositionAndRadius);\n}}\n"
-        ));
-        assert!(
-            o.errors.len() == 1 && o.errors[0].contains("E0335"),
-            "{tail}: {:?}",
-            o.errors
-        );
-    }
-}
-
-/// A helper ending with an `if let` is accepted in an argument the game
-/// keeps evaluating (inlined as one expression), but elsewhere it is still
-/// refused as in 1.0.0-rc.5: its body does not end with a value (E0462).
-#[test]
-fn an_if_let_tail_is_still_refused_outside_a_live_argument() {
-    let src = |use_it: &str| {
-        format!(
-            "global who: Option<Player> = None;\nglobal a1: Number = 0;\n\
-             fn present(o: Option<Player>) -> Number {{\n    if let Some(_p) = o {{ 7 }} else {{ 3 }}\n}}\n\
-             rule \"r\" {{\n    {use_it}\n}}\n"
-        )
-    };
-    let plain = compile(&src("a1 = present(who);"));
-    assert!(
-        plain.errors.iter().any(|e| e.starts_with("E0462")),
-        "{:?}",
-        plain.errors
-    );
-    let live = compile(&src(
-        "chase_global_var_at_rate(a1, present(who), 100000, ChaseRateReevaluation::DestinationAndRate);",
-    ));
-    assert!(live.errors.is_empty(), "{:?}", live.errors);
-    assert!(live.text.unwrap().contains("(Global.who != Null) ? 7 : 3"));
 }
 
 /// A `match` tail after an early return stays live: the return becomes
@@ -680,6 +633,31 @@ fn no_warning_for_an_action_without_an_option() {
     );
     assert!(o.errors.is_empty(), "{:?}", o.errors);
     assert!(o.frozen.is_empty(), "{:?}", o.frozen);
+}
+
+/// A helper ending with an `if let` is accepted in an argument the game
+/// keeps evaluating (inlined as one expression), but elsewhere it is still
+/// refused as in 1.0.0-rc.5: its body does not end with a value (E0462).
+#[test]
+fn an_if_let_tail_is_still_refused_outside_a_live_argument() {
+    let src = |use_it: &str| {
+        format!(
+            "global who: Option<Player> = None;\nglobal a1: Number = 0;\n\
+             fn present(o: Option<Player>) -> Number {{\n    if let Some(_p) = o {{ 7 }} else {{ 3 }}\n}}\n\
+             rule \"r\" {{\n    {use_it}\n}}\n"
+        )
+    };
+    let plain = compile(&src("a1 = present(who);"));
+    assert!(
+        plain.errors.iter().any(|e| e.starts_with("E0462")),
+        "{:?}",
+        plain.errors
+    );
+    let live = compile(&src(
+        "chase_global_var_at_rate(a1, present(who), 100000, ChaseRateReevaluation::DestinationAndRate);",
+    ));
+    assert!(live.errors.is_empty(), "{:?}", live.errors);
+    assert!(live.text.unwrap().contains("(Global.who != Null) ? 7 : 3"));
 }
 
 /// A random field of a struct parameter read twice is drawn once in every

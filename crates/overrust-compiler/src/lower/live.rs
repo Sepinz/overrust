@@ -440,18 +440,6 @@ impl Lowerer<'_> {
                 let else_stmts = self.take_since(&m);
                 self.live_choice(m, c, (then_stmts, a), (else_stmts, b), ret, s.span)
             }
-            // A `match` or an `if let` does not produce a struct value in
-            // this release (E0335, as in an expression).
-            StmtKind::Match { .. } if agg => self.refuse_struct_tail(
-                s,
-                "a `match` cannot produce a struct value yet",
-                "use `if` / `else`, or a `match` statement that assigns a variable",
-            ),
-            StmtKind::If { .. } if agg => self.refuse_struct_tail(
-                s,
-                "an `if let` cannot produce a struct value yet",
-                "use an `if let` statement that assigns a variable",
-            ),
             StmtKind::If {
                 cond,
                 then,
@@ -462,12 +450,11 @@ impl Lowerer<'_> {
                 let (Some(t), Some(e)) = (one_value(then), one_value(b)) else {
                     unreachable!("checked by expressible")
                 };
-                let (v, ty) = match (bind, pat) {
-                    (Some(name), _) => self.if_let_value(*name, *cond, t, e, ret, s.span),
-                    (None, Some(p)) => self.enum_if_let_value(*p, *cond, t, e, ret, s.span),
+                match (bind, pat) {
+                    (Some(name), _) => self.if_let_val(*name, *cond, t, e, ret, s.span, agg),
+                    (None, Some(p)) => self.enum_if_let_val(*p, *cond, t, e, ret, s.span, agg),
                     (None, None) => unreachable!("an if without a pattern is matched above"),
-                };
-                Val::S(v, ty)
+                }
             }
             StmtKind::Match { scrutinee, arms } => {
                 let arms: Vec<MatchExprArm> = arms
@@ -479,35 +466,12 @@ impl Lowerer<'_> {
                         span: a.span,
                     })
                     .collect();
-                let (v, ty) = self.match_value(*scrutinee, &arms, ret, s.span);
-                Val::S(v, ty)
+                self.match_val(*scrutinee, &arms, ret, s.span, agg)
             }
             _ => unreachable!("checked by expressible"),
         };
         self.cur_src = outer;
         v
-    }
-
-    /// E0335 for a tail `s` that would give a struct through a `match` or
-    /// an `if let`. It is not lowered, so the names it reads are counted
-    /// as read: an unused-variable warning (W0108) would be false.
-    fn refuse_struct_tail(&mut self, s: &Stmt, msg: &str, help: &str) -> Val {
-        self.err("E0335", msg, s.span).with_help(help);
-        let mut names = Vec::new();
-        self.stmts_any(std::slice::from_ref(s), &mut |l, e| {
-            match &l.ast.expr(e).kind {
-                ExprKind::Name(i) => names.push(i.sym),
-                ExprKind::Path(segs) if segs.len() == 1 => names.push(segs[0].sym),
-                _ => {}
-            }
-            false
-        });
-        for n in names {
-            if let Some((_, decl)) = self.lookup_decl(n) {
-                self.read_decls.extend(decl);
-            }
-        }
-        Val::S(self.b.null(), Type::ERROR)
     }
 
     /// `c ? a : b` for values of an [`expressible`] body (field by field
@@ -528,16 +492,7 @@ impl Lowerer<'_> {
                 self.unify(at, bt, span)
             }
         };
-        match (a.1, b.1) {
-            (Val::S(x, _), Val::S(y, _)) => {
-                Val::S(self.branch_value(m, vec![(c, a.0, x)], (b.0, y), ty), ty)
-            }
-            (Val::A(_, xl), Val::A(_, yl)) if xl.len() == yl.len() => {
-                Val::A(ty, self.branch_leaves(m, c, (a.0, xl), (b.0, yl)))
-            }
-            // The branches disagree: an error was reported for one.
-            _ => Val::S(self.b.null(), Type::ERROR),
-        }
+        self.branch_val(m, vec![(c, a.0, a.1)], b, ty)
     }
 
     /// Binds `let name = v` in an [`expressible`] body: in place, as a
@@ -794,7 +749,7 @@ impl Lowerer<'_> {
     }
 
     /// Whether `#[allow(code)]` on an item holding `span` silences it.
-    fn allowed(&self, code: &str, span: Span) -> bool {
+    pub(crate) fn allowed(&self, code: &str, span: Span) -> bool {
         self.allows
             .iter()
             .any(|&(sp, c)| c == code && sp.lo <= span.lo && span.lo < sp.hi)

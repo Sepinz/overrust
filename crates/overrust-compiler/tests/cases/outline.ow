@@ -75,7 +75,7 @@ rule("three")
 		If(Global.a == Global.b);
 			Call Subroutine(_outline0);
 		End;
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 	}
 }
 
@@ -88,11 +88,11 @@ rule("waits stay")
 
 	actions
 	{
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Global.a = 1;
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Global.a = 1;
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Global.a = 1;
 	}
 }

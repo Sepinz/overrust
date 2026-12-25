@@ -443,14 +443,36 @@ fn mode_differs_catches_every_planted_difference() {
 #[test]
 fn a_let_written_in_a_nested_block_stays_a_variable() {
     let head = "global o: Any;\nglobal arr: [Number] = [1, 2];\n";
-    for body in [
-        "rule \"r\" { let v = 3; for x in arr { v += x; } o = v; }",
-        "rule \"r\" { let v = 3; if arr.len() > 1 { v = 7; } o = v; }",
-        "rule \"r\" { let v = 3; while arr.len() > 5 { if true { v = 9; } } o = v; }",
-        "rule \"r\" { let v = 3; o = arr.map(|x| x + v); v = 4; o = v; }",
-        "fn f() -> Number { let v = 3; for x in arr { if x > 1 { v = x; } } v }\nrule \"r\" { o = f(); }",
+    // In the cases marked `true`, `copy-coalesce` writes `o` in the
+    // variable's place, or `tmp-forward` the value: seen without the two.
+    for (body, alone) in [
+        (
+            "rule \"r\" { let v = 3; for x in arr { v += x; } o = v; }",
+            false,
+        ),
+        (
+            "rule \"r\" { let v = 3; if arr.len() > 1 { v = 7; } o = v; }",
+            true,
+        ),
+        (
+            "rule \"r\" { let v = 3; while arr.len() > 5 { if true { v = 9; } } o = v; }",
+            false,
+        ),
+        (
+            "rule \"r\" { let v = 3; o = arr.map(|x| x + v); v = 4; o = v; }",
+            true,
+        ),
+        (
+            "fn f() -> Number { let v = 3; for x in arr { if x > 1 { v = x; } } v }\nrule \"r\" { o = f(); }",
+            false,
+        ),
     ] {
-        let c = compile_str("t.ovr", &format!("{head}{body}"), Options::default()).0;
+        let mut opts = Options::default();
+        if alone {
+            let passes = opts.passes.without("copy-coalesce");
+            opts.passes = passes.without("tmp-forward");
+        }
+        let c = compile_str("t.ovr", &format!("{head}{body}"), opts).0;
         let out = text(&c);
         assert!(
             !out.contains("Global.o = 3;") && !out.contains("+ 3)"),

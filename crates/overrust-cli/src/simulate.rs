@@ -8,7 +8,7 @@ use overrust_workshop::Program;
 use overrust_workshop::ir::Src;
 use overrust_workshop::sim::fidelity::Reliance;
 use overrust_workshop::sim::scenario::Scenario;
-use overrust_workshop::sim::{Config, Outcome, Stop, TICK, simulate};
+use overrust_workshop::sim::{Config, Outcome, Stop, TICK, never_ran, simulate};
 use std::fmt::Write;
 
 /// What a `simulate` run is asked for.
@@ -42,7 +42,24 @@ pub fn report(text: &str, lines: &SourceLines, seconds: f64) -> Result<String, S
 }
 
 /// [`report`] with options: a named world, JSON output.
+#[cfg(test)]
 pub fn report_with(text: &str, lines: &SourceLines, opts: &Opts) -> Result<String, String> {
+    run(text, lines, opts).map(|r| r.text)
+}
+
+/// A run's report, and what to say beside it.
+pub struct Report {
+    pub text: String,
+    /// The rules whose event never happened, if any (`sim/never_ran.rs`):
+    /// for standard error, so that the report is the same with or without.
+    pub note: Option<String>,
+}
+
+/// At most this many rules are named in a note.
+pub const NOTE_RULES: usize = 5;
+
+/// Simulates Workshop text as `opts` asks.
+pub fn run(text: &str, lines: &SourceLines, opts: &Opts) -> Result<Report, String> {
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
     if d.has_errors() {
@@ -62,11 +79,13 @@ pub fn report_with(text: &str, lines: &SourceLines, opts: &Opts) -> Result<Strin
         index: LineIndex::new(text),
     };
     let o = simulate(&p, &cfg);
-    Ok(if opts.json {
+    let text = if opts.json {
         crate::simulate_json::render(&o, &cfg, opts.scenario, opts.limit, &at)
     } else {
         render(&o, &cfg, opts.scenario, &at)
-    })
+    };
+    let note = never_ran::note(&never_ran::never_ran(&p, &[&o]), NOTE_RULES);
+    Ok(Report { text, note })
 }
 
 /// Source lines of the program's actions.
@@ -202,7 +221,7 @@ pub(crate) fn reliance_section(s: &mut String, r: &Reliance, at: &dyn Fn(Src) ->
     }
     let _ = writeln!(
         s,
-        "\nnot measured in game (the run rests on these; see docs/fidelity.md):"
+        "\nnot measured in game, or known to differ (the run rests on these; see docs/fidelity.md):"
     );
     for item in r.items.iter().take(SHOWN) {
         let place = match at(item.first_at) {

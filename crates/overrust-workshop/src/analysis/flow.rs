@@ -6,8 +6,9 @@
 //! where the interpreter sends them. Node `n` (the list's length) is the
 //! end of the list.
 
-use super::facts::Acts;
+use super::facts::{Acts, number};
 use crate::ir::{Expr, ExprId, Program};
+use crate::sim::Value;
 use crate::sim::exec::Ins;
 
 /// What a node does to time.
@@ -37,9 +38,15 @@ impl Graph {
         self.succ.len() - 1
     }
 
-    /// `truth` gives the value of a condition that is the same every time
-    /// (a constant); the branch it rules out gets no edge.
-    pub fn build(ins: &[Ins<'_>], p: &Program, truth: &dyn Fn(ExprId) -> Option<bool>) -> Graph {
+    /// `constant` gives the value of an expression that is the same every
+    /// time: the branch such a condition rules out gets no edge, and a skip
+    /// of such a count (`2`, `True`) one landing.
+    pub fn build(
+        ins: &[Ins<'_>],
+        p: &Program,
+        constant: &dyn Fn(ExprId) -> Option<Value>,
+    ) -> Graph {
+        let truth = |e: ExprId| constant(e).map(|v| v.truthy());
         let a = Acts::get();
         let n = ins.len();
         let mut succ: Vec<Vec<u32>> = vec![Vec::new(); n + 1];
@@ -88,14 +95,24 @@ impl Graph {
                     step,
                     ..
                 } => {
-                    s.push(next);
                     // The head runs once, on entry (the `End` goes back past
                     // it): a constant range that is not empty always enters.
-                    let enters = match (num(Some(&start)), num(Some(&stop)), num(Some(&step))) {
+                    // A step of True is 1 (E01 L1; `short-numbers` writes it).
+                    // No other Bool, and no Null, was read in a `For`.
+                    let by = num(Some(&step)).or_else(|| number(p, step).filter(|&k| k == 1.0));
+                    let (enters, no_turn) = match (num(Some(&start)), num(Some(&stop)), by) {
                         // A step of 0 counts up (check F1, 2026-12-01).
-                        (Some(a), Some(b), Some(k)) => (k >= 0.0 && a < b) || (k < 0.0 && a > b),
-                        _ => false,
+                        // With nothing to count it has no turn: an edge
+                        // in would let its `End` make an endless cycle.
+                        (Some(a), Some(b), Some(k)) => (
+                            (k >= 0.0 && a < b) || (k < 0.0 && a > b),
+                            k == 0.0 && a >= b,
+                        ),
+                        _ => (false, false),
                     };
+                    if !no_turn {
+                        s.push(next);
+                    }
                     if !enters {
                         s.push(clamp(end + 1));
                     }
@@ -158,7 +175,7 @@ impl Graph {
                         if t == Some(false) {
                             // Never skips.
                         } else {
-                            match num(count) {
+                            match count.and_then(|&e| constant(e)).map(|v| v.to_num()) {
                                 Some(k) => {
                                     s.push(clamp((pc + 1).saturating_add(k.max(0.0) as usize)))
                                 }
@@ -188,18 +205,50 @@ impl Graph {
     /// Nodes reachable from `from`, not leaving nodes `stop` says are
     /// barriers (a barrier is reached but not left).
     pub fn reach(&self, from: usize, stop: &dyn Fn(usize) -> bool) -> Vec<bool> {
-        let mut seen = vec![false; self.succ.len()];
-        let mut work = vec![from];
-        seen[from] = true;
+        self.reach_from(&[from], stop)
+    }
+
+    /// [`Graph::reach`] from any of `from`. A run of successors in a row (a
+    /// skip of unknown count: every later action) costs only the nodes not
+    /// seen yet.
+    pub fn reach_from(&self, from: &[usize], stop: &dyn Fn(usize) -> bool) -> Vec<bool> {
+        let len = self.succ.len();
+        // The first node not seen at or after each one, by path halving.
+        let mut unseen: Vec<usize> = (0..=len).collect();
+        let first_unseen = |unseen: &mut [usize], mut x: usize| {
+            while unseen[x] != x {
+                unseen[x] = unseen[unseen[x]];
+                x = unseen[x];
+            }
+            x
+        };
+        let mut seen = vec![false; len];
+        let mut work = Vec::new();
+        let mut see = |x: usize, unseen: &mut [usize], work: &mut Vec<usize>| {
+            if !std::mem::replace(&mut seen[x], true) {
+                unseen[x] = x + 1;
+                work.push(x);
+            }
+        };
+        for &x in from {
+            see(x, &mut unseen, &mut work);
+        }
         while let Some(x) = work.pop() {
             if stop(x) {
                 continue;
             }
-            for &t in &self.succ[x] {
-                let t = t as usize;
-                if !seen[t] {
-                    seen[t] = true;
-                    work.push(t);
+            match *self.succ[x].as_slice() {
+                [lo, .., hi] if (hi - lo) as usize + 1 == self.succ[x].len() => {
+                    let mut t = first_unseen(&mut unseen, lo as usize);
+                    while t <= hi as usize {
+                        see(t, &mut unseen, &mut work);
+                        t = first_unseen(&mut unseen, t + 1);
+                    }
+                }
+                ref to => {
+                    for &t in to {
+                        see(t as usize, &mut unseen, &mut work);
+                    }
                 }
             }
         }

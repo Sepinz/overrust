@@ -52,8 +52,8 @@ fn sign(x: Number) -> Number {
 rule "Arms" {
     wait(0.016);
     k = 0;
-    p = if k == 0 { P { a: 0, b: 0 } } else { P { a: halvings(k), b: 1 } };
-    check(p.a == 0 && p.b == 0, "a struct branch not taken");
+    p = match k { 0 => P { a: 0, b: 0 }, _ => P { a: halvings(k), b: 1 } };
+    check(p.a == 0 && p.b == 0, "a struct arm not taken");
     r = match k { 0 => 0, _ => halvings(k) };
     check(r == 0, "a scalar arm not taken");
     r = if k == 0 { 1 } else { halvings(k) };
@@ -65,8 +65,8 @@ rule "Arms" {
     k = 8;
     r = match k { 0 => 0, _ => halvings(k) };
     check(r == 3, "the arm taken runs its loop");
-    p = if k == 0 { P { a: 0, b: 0 } } else { P { a: halvings(k), b: sign(k) } };
-    check(p.a == 3 && p.b == 1, "a struct branch taken runs its loop and its If");
+    p = match k { 0 => P { a: 0, b: 0 }, _ => P { a: halvings(k), b: sign(k) } };
+    check(p.a == 3 && p.b == 1, "a struct arm taken runs its loop and its If");
 }
 
 rule "Report" {

@@ -61,8 +61,8 @@ pub fn idempotent(id: ActionId) -> bool {
 }
 
 /// Whether `e` repeats the last effect recorded: then it changes nothing.
-pub(crate) fn repeats(effects: &[Effect], e: &Effect) -> bool {
-    idempotent(e.action) && effects.last().is_some_and(|last| last.same(e))
+pub(crate) fn repeats(last: Option<&Effect>, e: &Effect) -> bool {
+    idempotent(e.action) && last.is_some_and(|last| last.same(e))
 }
 
 #[cfg(test)]

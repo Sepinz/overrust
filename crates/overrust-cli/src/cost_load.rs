@@ -6,7 +6,7 @@
 //! `verify/load/decode.py`); without one, no load is estimated.
 
 use crate::cost::Run;
-use crate::json::string;
+use overrust_json::write_str as string;
 use overrust_workshop::ir::Program;
 use overrust_workshop::sim::prices::table::Table;
 use overrust_workshop::sim::prices::{Estimate, Prices};
@@ -284,8 +284,9 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
         }
         None => s.push_str("null"),
     }
-    if let Some(t) = j.fitted {
-        crate::cost_fitted::table_json(&mut s, t, overrust_workshop::sim::unchanged_distances(p));
+    let fitted = j.fitted.map(|t| crate::cost_fitted::Fitted::new(t, p));
+    if let Some(f) = &fitted {
+        crate::cost_fitted::table_json(&mut s, f);
     }
     s.push_str(",\"scenarios\":[");
     for (k, r) in runs.iter().enumerate() {
@@ -333,9 +334,19 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
             }),
             _ => s.push_str("null"),
         }
-        if let Some(t) = j.fitted {
-            crate::cost_fitted::scenario_json(&mut s, t, r);
+        if let Some(f) = &fitted {
+            crate::cost_fitted::scenario_json(&mut s, f, r);
         }
+        s.push_str(",\"waiting\":[");
+        for (k, &(rule, until)) in r.outcome.waiting.iter().enumerate() {
+            if k > 0 {
+                s.push(',');
+            }
+            s.push_str("{\"rule\":");
+            string(&mut s, p.rules.get(rule).map_or("", |x| x.name.as_str()));
+            let _ = write!(s, ",\"until\":{}}}", num(until));
+        }
+        s.push(']');
         crate::testing::assumptions_json(&mut s, &r.outcome.reliance);
         s.push('}');
     }
@@ -365,11 +376,12 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
                 (Some(pr), Some(sec)) => estimate_object(&mut s, &pr.estimate(&w, sec)),
                 _ => s.push_str("null"),
             }
-            if let (Some(t), Some(sec)) = (j.fitted, r.rate_seconds()) {
+            if let (Some(f), Some(sec)) = (&fitted, r.rate_seconds()) {
                 s.push_str(",\"load_estimate\":");
                 crate::cost_fitted::estimate_json(
                     &mut s,
-                    &t.estimate(&w, &rule.entities, sec),
+                    &f.table
+                        .estimate(&f.rule(i, &rule, j.conditions), &rule.entities, sec),
                     sec,
                     false,
                 );

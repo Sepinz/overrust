@@ -27,7 +27,7 @@ rule("Count kills")
 		Event Player.kills += 1;
 		Global.score += 6;
 		Big Message(All Players(All Teams), Custom String("Kills: {0}", Event Player.kills));
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 	}
 }
 
@@ -41,7 +41,7 @@ rule("Setup")
 	actions
 	{
 		Global.score = 5;
-		For Global Variable(_tmp0, 0, 3, 1);
+		For Global Variable(_tmp0, 0, 3, True);
 			Global.score += Global._tmp0;
 		End;
 	}

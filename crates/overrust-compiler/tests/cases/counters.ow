@@ -70,7 +70,7 @@ rule("Restart")
 	actions
 	{
 		Global.i = 0;
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Loop;
 	}
 }

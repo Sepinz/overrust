@@ -74,11 +74,12 @@ error[E0491]: `if let Some(..)` needs an `Option`, found `Number`
    |
    = help: declare it as `Option<T>`, and write `Some(x)` or `None` for its values
 
-error[E0335]: an `if let` cannot produce a struct value yet
-  --> option_match.err.ovr:77:19
+error[E0335]: an `if let` that produces a struct or enum value cannot be used in a condition or a closure
+  --> option_match.err.ovr:77:12
    |
-77 |     let z: Zone = if let Some(_x) = p { Zone { r: 1 } } else { Zone { r: 2 } };
-   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+77 |     while (if let Some(_x) = p { Zone { r: 1 } } else { Zone { r: 2 } }).r > 5 {
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = help: use an `if let` statement that assigns a variable
+   = note: its fields are chosen by statements before this one, and a condition or a closure has none
+   = help: store the value in a `let` first, outside the condition or closure
 

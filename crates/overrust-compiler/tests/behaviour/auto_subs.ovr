@@ -1,0 +1,153 @@
+//! Functions called from several places with different arguments, which
+//! `--goal size` may make subroutines (F2, M3-a), and which every other
+//! mode inlines: run in the simulator in every optimisation mode
+//! (tests/simulate.rs). Each case judges what a subroutine must keep of
+//! the inlined copies: each call's own arguments, evaluated left to right
+//! in the caller before the call; early returns and results; a method's
+//! `self`; the caller's event player; calls in calls. `check` itself is
+//! called from everywhere. The inputs are globals set at run time, so
+//! nothing folds away. The last message is `DONE ok`.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global one: Number = 0;
+global two: Number = 0;
+global five: Number = 0;
+global seven: Number = 0;
+global vals: Array<Number> = [];
+
+global total: Number = 0;
+global big: Number = 0;
+global counter: Number = 0;
+global order: Array<Number> = [];
+global area: Number = 0;
+global acc: Number = 0;
+global tagged: Number = 0;
+global expect: Number = 0;
+player mine: Number = 0;
+
+const EXPECTED: Number = 14;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+/// Statements and a branch on the argument.
+fn bump(k: Number) {
+    total += k;
+    if k > five {
+        big += 1;
+    }
+    small_message(all_players(), format!("bump {}", total));
+}
+
+/// A loop, an early return and a result.
+fn first_over(limit: Number) -> Number {
+    if limit < 0 {
+        return -2;
+    }
+    let mut at = -1;
+    for i in 0..vals.len() {
+        if at < 0 && vals[i] > limit {
+            at = i;
+        }
+    }
+    small_message(all_players(), format!("over {}", at));
+    at
+}
+
+/// A side effect and a result: the order of the arguments shows.
+fn next_n() -> Number {
+    counter += 1;
+    small_message(all_players(), format!("next {}", counter));
+    counter
+}
+
+fn pair(a: Number, b: Number) {
+    order = order.append_to_array(a);
+    order = order.append_to_array(b);
+    small_message(all_players(), format!("pair {} {}", a, b));
+}
+
+struct Rect {
+    w: Number,
+    h: Number,
+}
+
+impl Rect {
+    fn add_area(self) {
+        area += self.w * self.h;
+        small_message(all_players(), format!("area {}", area));
+    }
+}
+
+fn inner(x: Number) {
+    acc += x;
+    small_message(all_players(), format!("acc {}", acc));
+}
+
+fn outer(x: Number) {
+    inner(x);
+    inner(x * two);
+}
+
+fn tag(n: Number) {
+    mine += n;
+    tagged += n + slot_of(event_player());
+    small_message(event_player(), format!("tag {}", mine));
+}
+
+rule "Setup" {
+    one = 1;
+    two = 2;
+    five = 5;
+    seven = 7;
+    vals = [1, 4, 9, 16];
+}
+
+rule "Arguments" {
+    wait(0.1);
+    bump(one);
+    bump(seven);
+    check(total == 8 && big == 1, "each call's own argument");
+    check(first_over(five) == 2, "a loop's early return");
+    check(first_over(seven * two) == 3, "another argument");
+    check(first_over(seven * seven) == -1, "the result after the loop");
+    check(first_over(-one) == -2, "the early return");
+    pair(next_n(), next_n());
+    check(order.len() == 2 && order[0] == 1 && order[1] == 2, "arguments left to right");
+    pair(next_n(), one);
+    check(order.len() == 4 && order[2] == 3 && order[3] == 1, "again");
+    let r = Rect { w: two, h: seven };
+    r.add_area();
+    let s = Rect { w: five, h: one };
+    s.add_area();
+    check(area == 19, "a method's self");
+    outer(one);
+    outer(five);
+    check(acc == 18, "calls in calls");
+}
+
+rule "Players" on each_player(team: All, player: All) {
+    wait(0.2);
+    mine = 0;
+    tag(one);
+    tag(two);
+    check(mine == 3, "the event player's variable");
+    expect += 3 + 2 * slot_of(event_player());
+}
+
+rule "Report" {
+    wait(3);
+    check(tagged == expect && expect > 0, "every player's calls");
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

@@ -193,14 +193,11 @@ impl<'a> Printer<'a> {
     }
 
     fn same_line(&self, a: u32, b: u32) -> bool {
-        self.trivia() && self.between(a, b).is_some_and(|t| !t.contains('\n'))
+        self.trivia() && self.between(a, b).is_some_and(|t| line_breaks(t) == 0)
     }
 
     fn blank_between(&self, a: u32, b: u32) -> bool {
-        self.trivia()
-            && self
-                .between(a, b)
-                .is_some_and(|t| t.matches('\n').count() >= 2)
+        self.trivia() && self.between(a, b).is_some_and(|t| line_breaks(t) >= 2)
     }
 
     /// Joins pieces one per line. At the top level (`top`) a blank line
@@ -258,7 +255,7 @@ impl<'a> Printer<'a> {
             return text(t.trim_end());
         }
         let start = (sp.lo.saturating_sub(src.base) as usize).min(src.text.len());
-        let line_start = src.text[..start].rfind('\n').map_or(0, |i| i + 1);
+        let line_start = src.text[..start].rfind(['\n', '\r']).map_or(0, |i| i + 1);
         let base = indent_width(&src.text[line_start..start]);
         let strings = string_spans(t);
         let mut parts = Vec::new();
@@ -1491,6 +1488,16 @@ fn inline_attrs(it: &Item) -> bool {
             .attrs
             .iter()
             .all(|a| a.args.len() <= 1 && a.each.is_empty())
+}
+
+/// The line breaks in `t`, counted as the lexer counts them: `\n`,
+/// `\r\n`, or a lone `\r` (classic Mac line ends) ends a line.
+fn line_breaks(t: &str) -> usize {
+    let b = t.as_bytes();
+    b.iter()
+        .enumerate()
+        .filter(|&(i, &c)| c == b'\n' || (c == b'\r' && b.get(i + 1) != Some(&b'\n')))
+        .count()
 }
 
 #[cfg(test)]

@@ -245,6 +245,69 @@ Values the world does not model (line of sight, facing, ultimate charge,
 ...) answer the simulator's usual stand-in values; a test should not
 rely on them.
 
+### What a text or effect shows
+
+A test can read what a living text, effect, beam or icon shows now. These
+values exist only in tests: the game has no such value, so a mode's rule
+or function that uses one is an error (E0474), and a test build that
+holds one (`overrust compile --test NAME`) cannot be pasted into the game,
+and OverRust refuses it as Workshop text input too (E0474).
+
+| Value | Gives |
+|---|---|
+| `shown_string(id, viewer)` | the text's strings as `viewer` sees them, joined by new lines (a HUD text's header, subheader and text; an in-world text's; a progress bar's label), leaving out null and empty ones |
+| `shown_to(id, player)` | whether `player` sees it (its `visible_to` holds them) |
+| `shown_color(id, viewer)` | its colour as `viewer` sees it: an effect's, icon's or beam's, a progress bar's bar, a HUD or in-world text's first shown line |
+| `shown_sort_order(id)` | a HUD text's or HUD progress bar's sort order |
+| `shown_value(id)` | a progress bar's value |
+| `shown_position(id)` | where an in-world text, in-world bar, effect or icon stands; a beam's start |
+| `shown_radius(id)` | an effect's radius |
+
+`id` is what `last_text_id()` or `last_created_entity()` gave, or a
+`std::entity` handle's `raw()` (a pool's `raw_at(i)` and `raw_of(player)`
+for the handles it keeps). An id that names nothing alive gives null, and
+`shown_to` false; so do `shown_string` and `shown_color` for a viewer who
+does not see it. A query asks for something the entity does not have (a
+HUD text's radius) gives null.
+
+Each part is read the way the game keeps it. A part the creation's
+re-evaluation option names (`Visible To and String`: the viewers and the
+strings) is evaluated again when the test asks, in the context the rule
+that made it had (its event player, its event's values), with each
+`Evaluate Once` inside it kept from the creation and `Local Player` the
+viewer asked about. Any other part is what the creation evaluated. So a
+test sees a text follow a variable, or not:
+
+```rust
+global score: Number;
+global line: Any;
+
+rule "HUD" {
+    create_hud_text(all_players(), format!("Score {}", score), sort_order: 3,
+        reevaluation: HudReevaluation::VisibleToAndString);
+    line = last_text_id();
+}
+
+#[test(players: 2)]
+fn the_line_follows_the_score() {
+    let p = players_in_slot(0, Team::Team1);
+    assert_eq(shown_string(line, p), "Score 0");
+    score = 7;
+    assert_eq(shown_string(line, p), "Score 7");
+    assert_eq(shown_sort_order(line), 3);
+}
+```
+
+With `HudReevaluation::VisibleTo` the second check fails (`Score 0 !=
+Score 7`): the string is the creation's. The answer is what the entity
+shows from this tick's re-evaluation on: a test that sets a variable and
+asks at once sees the new value. A test that reads these values rests on
+`entity.shown` (assumed): when the game re-evaluates, how it treats a
+viewer's `Local Player` and what it shows to whom are the simulator's
+reading of the Workshop's names, not measured (`docs/fidelity.md`). The
+simulator keeps what entities show only for a test that asks, so no other
+run pays for it.
+
 ### What a test rests on
 
 A run records each behaviour it relied on that is not measured in game:
@@ -266,7 +329,7 @@ that there is no basis for the simulator's choice, *assumed* a
 reasonable choice not checked in game. `docs/fidelity.md` lists every
 one. `--fidelity strict` fails a test that passes only by relying on
 something contradicted or unknown, so such a test cannot pass by
-accident in CI. Where the unknown is the schedule, strict mode runs the
+accident in CI. Where the doubt is the schedule, strict mode runs the
 test again under the alternatives: all rules in list order, and player
 rules before global rules, when it relied on their order
 (`sched.order-mixed`; the default, derived from Q2, resumes the waits
@@ -283,6 +346,11 @@ player's timers against a global rule's). A verdict that changes fails
 the test with the alternative named (which delay); a verdict that holds
 settles that reliance. So strict takes about three times as long for a
 test with players, even when nothing in it depends on the join tick.
+
+A rule started because a random value in its conditions was drawn again
+(`cond.random`) is never settled, so strict fails such a test: beside a
+global nothing writes the game started such a rule 0 times, and no
+alternative does that.
 
 ### What the game has confirmed
 

@@ -44,6 +44,8 @@ struct Pass<'a> {
     vis: &'a Visible,
     /// Declared top-level names: (package, name) -> public.
     declared: FxHashMap<(u16, Sym), bool>,
+    /// What each declared name is (`struct`), for messages.
+    kinds: FxHashMap<(u16, Sym), &'static str>,
     pk: Packages,
     /// Which packages each package mentions (by `use` or a path).
     mentions: Vec<Vec<u16>>,
@@ -85,7 +87,10 @@ impl Pass<'_> {
             return false;
         };
         let f = usize::from(from);
-        let seen = self.pk.imports[f].contains_key(&head.sym)
+        // An item of `from`'s own of that name wins (`lead`), whether or
+        // not `from` depends on a package of the name.
+        let seen = self.declared.contains_key(&(from, head.sym))
+            || self.pk.imports[f].contains_key(&head.sym)
             || self.pk.globs[f]
                 .iter()
                 .any(|g| self.declared.contains_key(&(*g, head.sym)));
@@ -215,6 +220,24 @@ impl Pass<'_> {
             Lead::NoStd(m) => return self.no_std(m),
             Lead::None => {
                 let n = self.name(u.path[0].sym).to_string();
+                if let Some(what) = self.kinds.get(&(from, u.path[0].sym)).copied()
+                    && self.vis.deps[usize::from(from)].contains_key(n.as_str())
+                {
+                    self.diags.push(
+                        Diagnostic::error(
+                            "E0510",
+                            format!("`{n}` here is the {what} `{n}`, not the package `{n}`"),
+                            u.path[0].span,
+                        )
+                        .with_note(format!(
+                            "an item named as a package hides that package in paths (`{n}::...`) where the item is declared"
+                        ))
+                        .with_help(format!(
+                            "rename the {what}, or give the package another name in `overrust.toml`"
+                        )),
+                    );
+                    return;
+                }
                 let mut d =
                     Diagnostic::error("E0510", format!("no package named `{n}`"), u.path[0].span);
                 d.help.push(format!(
@@ -307,6 +330,19 @@ fn costly(it: &Item, subroutine: Sym) -> bool {
     }
 }
 
+/// What an item [`declared_name`] names is, in a message's words.
+fn item_kind(it: &Item) -> &'static str {
+    match &it.kind {
+        ItemKind::Global(_) => "global variable",
+        ItemKind::Player(_) => "player variable",
+        ItemKind::Const { .. } => "constant",
+        ItemKind::Enum { .. } => "enum",
+        ItemKind::Struct { .. } => "struct",
+        ItemKind::Trait { .. } => "trait",
+        _ => "function",
+    }
+}
+
 fn declared_name(it: &Item) -> Option<Ident> {
     match &it.kind {
         ItemKind::Global(d) | ItemKind::Player(d) => Some(d.name),
@@ -376,11 +412,15 @@ pub fn isolate(
     let n = names.len();
     let pk = std::mem::take(&mut ast.packages);
     let mut declared = FxHashMap::default();
+    let mut kinds = FxHashMap::default();
     for it in &ast.items {
         if let Some(id) = declared_name(it) {
             declared
                 .entry((pk.of(it.span), id.sym))
                 .or_insert(it.is_pub);
+            kinds
+                .entry((pk.of(it.span), id.sym))
+                .or_insert(item_kind(it));
         }
     }
     let mut pass = Pass {
@@ -388,8 +428,14 @@ pub fn isolate(
         names,
         vis,
         declared,
+        kinds,
         pk: Packages {
             names: names.to_vec(),
+            deps: vis
+                .deps
+                .iter()
+                .map(|d| d.keys().cloned().collect())
+                .collect(),
             imports: vec![FxHashMap::default(); n],
             globs: vec![Vec::new(); n],
             ..pk
@@ -608,16 +654,17 @@ fn name_for_workshop(ast: &mut Ast, int: &mut Interner, names: &[String]) {
         let pkg = names[usize::from(p)]
             .strip_prefix("std::")
             .unwrap_or(&names[usize::from(p)]);
+        // Cut at a character: a name that is not ASCII is refused (E0302)
+        // only after this.
         let mut base = format!("{pkg}_{}", int.resolve(sym));
-        base.truncate(crate::lower::MAX_NAME_LEN);
+        crate::names::cut(&mut base, crate::lower::MAX_NAME_LEN);
         let mut name = base.clone();
         let mut k = 2;
         while taken.contains(&name) {
             let suffix = format!("_{k}");
-            name = format!(
-                "{}{suffix}",
-                &base[..base.len().min(crate::lower::MAX_NAME_LEN - suffix.len())]
-            );
+            let mut kept = base.clone();
+            crate::names::cut(&mut kept, crate::lower::MAX_NAME_LEN - suffix.len());
+            name = format!("{kept}{suffix}");
             k += 1;
         }
         taken.insert(name.clone());

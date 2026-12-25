@@ -12,7 +12,10 @@ mod events;
 pub(crate) mod facts;
 pub(crate) mod flow;
 mod loops;
+mod mixed;
 mod resources;
+mod seg;
+mod shared;
 mod simulated;
 mod stability;
 mod vars;
@@ -23,6 +26,8 @@ use crate::sim::exec::{Ins, flatten};
 use facts::{Acts, ExprFacts, Var};
 use flow::{Graph, Time};
 
+pub use mixed::{Mixed, Recursion, Split};
+pub use shared::{Overlaps, Reevaluated, Run, Shared, overlaps};
 pub use simulated::Simulate;
 pub use work::Stretch;
 
@@ -138,6 +143,10 @@ pub struct Options {
     pub heuristics: bool,
     /// Measure the heaviest stretch of each rule (W0602 needs them).
     pub stretches: bool,
+    /// Variables the program's `#[test]` functions write, which are not
+    /// part of the program: W0609 does not take the values the program
+    /// gives them for all they can be (D3).
+    pub written_by_tests: Vec<(crate::ir::VarScope, u16)>,
 }
 
 impl Default for Options {
@@ -150,6 +159,7 @@ impl Default for Options {
             heuristics: true,
             stretches: true,
             simulate: None,
+            written_by_tests: Vec::new(),
         }
     }
 }
@@ -260,15 +270,14 @@ impl<'p> Ctx<'p> {
     fn new(p: &'p Program, o: &'p Options) -> Ctx<'p> {
         let sp = crate::Special::get();
         let f = ExprFacts::new(p);
-        // Built on the first constant condition: most programs have none.
+        // Built on the first constant condition or skip: most programs have none.
         let ev: std::cell::RefCell<Option<crate::sim::Evaluator<'_>>> = Default::default();
-        let truth = |e: crate::ir::ExprId| {
+        let constant = |e: crate::ir::ExprId| {
             let fixed = facts::RANDOM | facts::WORLD | facts::VARS | facts::EVENT | facts::UNKNOWN;
             (f.flags(e) & fixed == 0).then(|| {
                 ev.borrow_mut()
                     .get_or_insert_with(|| crate::sim::Evaluator::new(p))
                     .expr(e)
-                    .truthy()
             })
         };
         let mut sub_rule = vec![None; 256];
@@ -284,7 +293,7 @@ impl<'p> Ctx<'p> {
                     sub_rule[usize::from(s.0)] = Some(i);
                 }
                 let (ins, srcs) = flatten(&r.actions, sp.r#break, sp.r#continue);
-                let g = Graph::build(&ins, p, &truth);
+                let g = Graph::build(&ins, p, &constant);
                 let time = vec![Time::Plain; ins.len() + 1];
                 Some(Body { ins, srcs, g, time })
             })

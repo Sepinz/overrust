@@ -4,7 +4,11 @@
 //! `verify/heroes.ow` is the compiled source and that what has been
 //! recorded in `verify/heroes-observed.txt` is well formed.
 
-use overrust_compiler::{Options, compile_str};
+#[path = "common/numbers.rs"]
+mod numbers;
+
+use numbers::keeping_numbers;
+use overrust_compiler::compile_str;
 use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
@@ -14,7 +18,7 @@ fn root() -> PathBuf {
 #[test]
 fn the_paste_is_the_compiled_source() {
     let src = std::fs::read_to_string(root().join("heroes.ovr")).unwrap();
-    let (c, _) = compile_str("heroes.ovr", &src, Options::default());
+    let (c, _) = compile_str("heroes.ovr", &src, keeping_numbers());
     // Only W0605 (HUD texts created in the loop, one per hero) is expected.
     let unexpected: Vec<_> = c.diags.list.iter().filter(|d| d.code != "W0605").collect();
     assert!(unexpected.is_empty(), "{unexpected:?}");
@@ -22,7 +26,7 @@ fn the_paste_is_the_compiled_source() {
     assert_eq!(
         on_disk.replace("\r\n", "\n"),
         c.output.expect("heroes.ovr compiles").replace("\r\n", "\n"),
-        "regenerate with `overrust compile verify/heroes.ovr -o verify/heroes.ow`"
+        "regenerate with `overrust compile --no-opt=short-numbers verify/heroes.ovr -o verify/heroes.ow`"
     );
 }
 

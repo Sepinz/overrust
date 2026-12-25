@@ -6,19 +6,28 @@
 pub mod account;
 pub mod alloc;
 pub mod analysis;
+mod autosub;
+mod boolheld;
+mod boolvars;
 pub mod condorder;
 mod constforms;
+mod control;
 pub mod debuginfo;
+mod debugwrites;
 pub mod decompile;
 pub mod defaults;
+mod demorgan;
 pub mod experimental;
 pub mod goal;
 mod groups;
 mod hoist;
 pub mod index;
+mod late;
 mod leftcheck;
 pub mod lower;
+mod names;
 mod nulldestroy;
+mod numvars;
 pub mod opt;
 mod outline;
 pub mod overpy;
@@ -27,8 +36,14 @@ mod packstrings;
 pub mod passes;
 pub mod po;
 pub mod refused;
+/// Research aid (the `size_work` example): not the compiler's path, and
+/// built only with the `research` feature.
+#[cfg(feature = "research")]
+pub mod research;
+mod scoped;
 pub mod serverload;
 pub mod settings;
+use scoped::joined;
 mod skipif;
 pub mod srcmap;
 pub mod stdcosts;
@@ -37,7 +52,9 @@ mod stitch;
 pub mod strmerge;
 mod substitute;
 mod tables;
+mod temps;
 pub mod types;
+mod unique;
 mod unnest;
 mod untested;
 pub use untested::mode_differs;
@@ -116,10 +133,9 @@ pub struct Options {
     /// nothing it records changes the output.
     pub account: bool,
     /// A build only looked at, never given out (`explain`'s baselines, the
-    /// editor's unoptimised costs, `simulate` and `explain` with `--no-opt`): a value kept on
-    /// an event player there is none of is a warning in it
-    /// ([`leftcheck::global_rules`]), since the build given out may have no
-    /// variable for it. `compile --no-opt` is given out.
+    /// editor's unoptimised costs, `simulate --no-opt`): what the game
+    /// refuses at import (E0506, E0507) is not checked, as in a test's
+    /// build. `compile --no-opt` is checked: its output can be pasted.
     pub unshipped: bool,
 }
 
@@ -267,6 +283,9 @@ pub struct Compilation {
     pub timings: Timings,
     /// The most expensive rules by element count, heaviest first (at most 10).
     pub heaviest: Vec<(String, u32)>,
+    /// Every rule's estimated size in the game's KB, largest first
+    /// (`overrust_workshop::rule_size::by_rule`; provisional).
+    pub rule_sizes: Vec<(String, f64)>,
     /// Names of the experimental optimisations that were enabled.
     pub experimental: Vec<&'static str>,
     /// For each emitted rule, in order: its name and the source item it
@@ -348,7 +367,7 @@ fn package_costs(
 
 const HEAVIEST: usize = 10;
 
-/// Simulated ticks (5 seconds) profiled to price outlining.
+/// Simulated ticks (5 seconds) profiled to price hoisting and outlining.
 const PROFILE_TICKS: u32 = 313;
 
 /// Variable index used by `element_count!()` until the count is known. It
@@ -462,6 +481,15 @@ pub fn compile(
 /// source declares.
 type Kept = (overrust_workshop::Program, Vec<u16>, [Vec<bool>; 2]);
 
+/// Folds the lowered program, and takes locals away, as `opts` say.
+fn folded(l: &mut lower::Lowered, opts: &Options) {
+    if opts.optimize && opts.passes.fold() {
+        let experimental = opts.experimental.with_passes(opts.passes);
+        opt::optimize(&mut l.b, &mut l.rules, experimental);
+    }
+    temps::locals(l, opts);
+}
+
 /// [`compile`], and with `keep` the final IR it emitted, when it
 /// succeeded.
 fn compile_full(
@@ -489,6 +517,7 @@ fn compile_full(
             alloc: Default::default(),
             timings,
             heaviest: Vec::new(),
+            rule_sizes: Vec::new(),
             experimental: opts.experimental.enabled(),
             rules: Vec::new(),
             lines: Vec::new(),
@@ -514,6 +543,7 @@ fn compile_full(
         per_player: opts.per_player,
         account: opts.account,
         roomy: opts.test.is_some() && !opts.debug_info,
+        auto_subs: lower::AutoSubs::default(),
     };
     // The mode never sees its tests; they are checked on their own.
     let mut tests_said = None;
@@ -531,15 +561,23 @@ fn compile_full(
             roomy: true,
             ..with
         };
-        lower::lower_with_test(&tested, &mut int, sm, &mut said, checked);
+        let t = lower::lower_with_test(&tested, &mut int, sm, &mut said, checked);
         // Errors are told once, as of the whole program.
         if said.has_errors() {
             return (fail(said, timings), None);
         }
-        tests_said = Some(said);
+        tests_said = Some((said, t));
     }
+    let as_written = with;
+    // F2: which functions to make subroutines, by compiling with each.
+    let with = if opts.optimize && opts.goal == goal::Goal::Size && plain {
+        autosub::auto_subs(&ast, &mut int, sm, &opts, with, &diags)
+    } else {
+        with
+    };
     let mut lowered = lower::lower_with_test(&ast, &mut int, sm, &mut diags, with);
-    if let Some(said) = tests_said {
+    if let Some((said, t)) = tests_said {
+        lowered.test_writes = lower::test_writes_in(&t, &lowered);
         diags.extend(said);
         diags.dedup();
     }
@@ -549,19 +587,17 @@ fn compile_full(
     }
 
     let t = Instant::now();
-    if opts.optimize && opts.passes.fold() {
-        opt::optimize(
-            &mut lowered.b,
-            &mut lowered.rules,
-            opts.experimental.with_passes(opts.passes),
-        );
-    }
-    if opts.optimize && opts.passes.inline_locals() {
-        substitute::substitute_single_use(&mut lowered);
-    }
+    folded(&mut lowered, &opts);
     timings.optimize = t.elapsed();
 
-    leftcheck::global_rules(&lowered, &opts, &mut diags);
+    let global = leftcheck::global_rules(&lowered, &opts, &mut diags);
+    let source = leftcheck::Source {
+        ast: &ast,
+        sm,
+        opts: &opts,
+        with: as_written,
+    };
+    leftcheck::event_reads(&lowered, &mut int, &source, &global, &mut diags);
     check_event_values(&lowered, &mut diags);
     leftcheck::run(&lowered, &int, &mut diags);
     if diags.has_errors() {
@@ -584,20 +620,8 @@ fn compile_full(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     let names_before = prog.global_names.clone();
-    let (nested, whole) = if opts.optimize {
-        optimize_within_limit(&mut prog, &opts, &mut diags, true)
-    } else {
-        (None, None)
-    };
-    // Last, whatever put an array function inside another's closure there.
-    nest_out(&mut prog, nested, &mut diags, true);
-    unnest::verify(&prog, &mut diags);
-    nulldestroy::run(&mut prog);
-    // Verified in game (check A7): blocks that close a rule need no `End`.
-    prog.omit_trailing_end = !opts.portable;
-    if opts.optimize && opts.experimental.skip_if {
-        skipif::run(&mut prog);
-    }
+    let pooled = temps::pooled(&lowered, &opts);
+    let whole = finish_passes(&mut prog, &opts, &mut diags, Some(&pooled), true);
     let declared = |list: &[lower::VarInfo]| {
         let mut v = vec![false; lower::TEST_ROOM];
         for g in list {
@@ -618,6 +642,7 @@ fn compile_full(
             user_players: Some(declared(&lowered.players)),
             allows: &lowered.allows,
             stretches: opts.stretches,
+            written_by_tests: lowered.test_writes.clone(),
         },
         &mut diags,
     );
@@ -653,7 +678,7 @@ fn compile_full(
     // The mode's limits were judged when it was compiled on its own; the
     // test's rules run only in the simulator.
     if stitched {
-    } else if counts.elements > ELEMENT_LIMIT {
+    } else if over_element_limit(counts.elements) {
         diags.push(
             Diagnostic::error(
                 "E0501",
@@ -669,14 +694,27 @@ fn compile_full(
     if !stitched {
         check_rule_sizes(&prog, &lowered.allows, &mut diags);
     }
+    // A test's build is run, not pasted: what it shares with the mode
+    // (a setting both read) is not a repeat.
+    if opts.test.is_none() && !opts.unshipped {
+        unique::check(
+            &prog,
+            &prog.rules,
+            None,
+            unique::Stage::Source,
+            &lowered.allows,
+            &mut diags,
+        );
+    }
     let debug = opts
         .debug_info
-        .then(|| debuginfo::build(&lowered, &ast, &int, prog.origins.len()));
+        .then(|| debuginfo::build(&lowered, &ast, &int, &prog, &pooled.moved()));
     let (output, lines) = emit_in_language(&prog, opts.emit, &mut diags);
     timings.emit = t.elapsed();
     let kept_text = opts.account.then(|| output.clone());
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
+    let rule_sizes = overrust_workshop::rule_size::by_rule(&prog);
     let packages = package_costs(&prog, &lowered, &ast);
     let account = opts.account.then(|| account::Data {
         fns: std::mem::take(&mut lowered.fn_table),
@@ -703,6 +741,7 @@ fn compile_full(
         alloc,
         timings,
         heaviest,
+        rule_sizes,
         experimental: opts.experimental.enabled(),
         rules,
         lines,
@@ -1057,15 +1096,102 @@ fn resolve_packages(
     packages::isolate(ast, int, names, &packages::Visible { deps }, diags);
 }
 
+/// E0474 for each value only tests have (`shown_string` and its kin, tagged
+/// `test`) that Workshop IR names: only `overrust test` runs them, and the
+/// game refuses text that has one (a `compile --test` build, say).
+fn refuse_test_values(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    let c = overrust_catalog::catalog();
+    let mut named: Vec<overrust_catalog::ValueId> = Vec::new();
+    for e in &prog.exprs {
+        if let overrust_workshop::ir::Expr::Value(v, _) = e
+            && c.value(*v).tags.has(overrust_catalog::Tags::TEST)
+            && !named.contains(v)
+        {
+            named.push(*v);
+        }
+    }
+    for v in named {
+        let f = c.value(v);
+        diags.push(
+            Diagnostic::error(
+                "E0474",
+                format!(
+                    "`{}` (`{}`) can only be used in a `#[test]` function",
+                    f.wname, f.ident
+                ),
+                Span::DUMMY,
+            )
+            .with_help("it reads the simulator, which only `overrust test` runs; the game has no such value. This text is a test build (`compile --test`), not a mode"),
+        );
+    }
+}
+
+/// E0302 for each name Workshop text or OverPy gives a variable or
+/// subroutine that is not a Workshop name ([`names::is_workshop_name`]):
+/// a name is kept as written, never changed, as for OverRust source.
+fn refuse_bad_names(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    for n in &prog.reading.names {
+        if !names::is_workshop_name(&n.name) {
+            diags.push(
+                Diagnostic::error(
+                    "E0302",
+                    format!("{} name `{}` is not a valid Workshop name", n.what, n.name),
+                    n.at,
+                )
+                .with_note(format!(
+                    "Workshop names must be ASCII letters, digits or `_`, at most {} characters",
+                    lower::MAX_NAME_LEN
+                )),
+            );
+        }
+    }
+}
+
+/// E0302 for each name `prog`, as read, gives a variable or subroutine
+/// that the Workshop does not take: what compiling it reports of names,
+/// for a command that measures the text as written (`stats`).
+pub fn check_names(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    refuse_bad_names(prog, diags);
+}
+
+/// What [`compile_program`] reports of `prog` as read that the game
+/// refuses at import (E0506, E0507) or may refuse (W0512, W0513), without
+/// compiling it: for an editor, which shows a program's diagnostics as it
+/// is written.
+pub fn check_import(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    refuse_bad_names(prog, diags);
+    unique::check(
+        prog,
+        &prog.rules,
+        Some(&prog.reading),
+        unique::Stage::Read,
+        &[],
+        diags,
+    );
+}
+
 /// Compiles a program that is already Workshop IR (read from Workshop text
 /// or from another language): its variables and subroutines keep their
 /// names and slots, and it goes through the same optimisations, counting
 /// and emission as OverRust source.
 pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compilation {
     let mut diags = Diagnostics::new();
+    refuse_test_values(&prog, &mut diags);
+    refuse_bad_names(&prog, &mut diags);
     let mut timings = Timings::default();
     let t = Instant::now();
     let mut prog = prog;
+    // As read: the text itself is what the game would refuse, whatever
+    // the passes below make of it. A build never given out is not.
+    let refused = opts.unshipped
+        || unique::check(
+            &prog,
+            &prog.rules,
+            Some(&prog.reading),
+            unique::Stage::Read,
+            &[],
+            &mut diags,
+        );
     // What the reader noted describes the program as read: the passes below
     // change it, and the note must not be taken for theirs.
     prog.reading = Default::default();
@@ -1083,18 +1209,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     timings.optimize = t.elapsed();
     let t = Instant::now();
     let names_before = prog.global_names.clone();
-    let (nested, whole) = if opts.optimize {
-        optimize_within_limit(&mut prog, &opts, &mut diags, false)
-    } else {
-        (None, None)
-    };
-    nest_out(&mut prog, nested, &mut diags, false);
-    unnest::verify(&prog, &mut diags);
-    nulldestroy::run(&mut prog);
-    prog.omit_trailing_end = !opts.portable;
-    if opts.optimize && opts.experimental.skip_if {
-        skipif::run(&mut prog);
-    }
+    let whole = finish_passes(&mut prog, &opts, &mut diags, None, true);
     let whole = whole.map(|p| finish_whole(p, &opts, false));
     let summary = analysis::run(
         whole.as_ref().unwrap_or(&prog),
@@ -1106,12 +1221,13 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
             user_players: None,
             allows: &[],
             stretches: opts.stretches,
+            written_by_tests: Vec::new(),
         },
         &mut diags,
     );
     overrust_workshop::numbers::split_long_numbers(&mut prog);
     let counts = count(&prog);
-    if counts.elements > ELEMENT_LIMIT {
+    if over_element_limit(counts.elements) {
         diags.push(Diagnostic::error(
             "E0501",
             format!(
@@ -1122,10 +1238,21 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         ));
     }
     check_rule_sizes(&prog, &[], &mut diags);
+    if !refused {
+        unique::check(
+            &prog,
+            &prog.rules,
+            None,
+            unique::Stage::Compiled,
+            &[],
+            &mut diags,
+        );
+    }
     let (output, lines) = emit_in_language(&prog, opts.emit, &mut diags);
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
+    let rule_sizes = overrust_workshop::rule_size::by_rule(&prog);
     let rules = prog
         .rules
         .iter()
@@ -1138,6 +1265,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         alloc: alloc::AllocStats::default().with_global_use(&prog, &names_before),
         timings,
         heaviest,
+        rule_sizes,
         experimental: opts.experimental.enabled(),
         rules,
         lines,
@@ -1158,6 +1286,12 @@ pub fn compile_str(name: &str, src: &str, opts: Options) -> (Compilation, Source
     (c, sm)
 }
 
+/// Whether a program of `elements` elements is over the Workshop's limit
+/// (E0501): the one test of it, wherever a build is judged or weighed.
+pub(crate) fn over_element_limit(elements: u32) -> bool {
+    elements > ELEMENT_LIMIT
+}
+
 /// The last nesting pass: [`unnest::unnest`], unless
 /// [`optimize_within_limit`] has done it already (`nested`, what the pass
 /// reported then, reported now in the same order).
@@ -1175,6 +1309,63 @@ fn nest_out(
     }
 }
 
+/// The passes from the allocated program to the final IR: optimised for
+/// the goal, array functions nested out, the `Skip If` forms. The result is
+/// the program before outlining, if it was outlined. `pooled`: a program
+/// from source (its types known), and its pooled temporaries.
+///
+/// `weigh`: under `--goal size`, finish the program without hoisting too,
+/// and with hoisting after outlining, and keep the smallest
+/// ([`fewest_hoisted`]). A build that is given out weighs; F2's trials
+/// (`autosub::trial`) do not, and compare its sets of subroutines as
+/// hoisted first.
+fn finish_passes(
+    prog: &mut overrust_workshop::Program,
+    opts: &Options,
+    diags: &mut Diagnostics,
+    pooled: Option<&temps::Pooled>,
+    weigh: bool,
+) -> Option<overrust_workshop::Program> {
+    let (nested, whole) = if opts.optimize {
+        optimize_within_limit(prog, opts, diags, pooled, weigh)
+    } else {
+        (None, None)
+    };
+    finish_tail(prog, opts, nested, diags, pooled);
+    whole
+}
+
+/// The passes of [`finish_passes`] after the optimisations, which
+/// [`finished`] runs on each program it weighs too: the temporaries
+/// forwarded, array functions nested out (`nested`: done already, and what
+/// it said), checked, `Destroy` of nothing dropped, the `Skip If` forms and
+/// the short steps of `For`.
+fn finish_tail(
+    prog: &mut overrust_workshop::Program,
+    opts: &Options,
+    nested: Option<Diagnostics>,
+    diags: &mut Diagnostics,
+    pooled: Option<&temps::Pooled>,
+) {
+    if let Some(t) = pooled {
+        temps::forward_in(prog, opts, t);
+    }
+    // Last, whatever put an array function inside another's closure there.
+    nest_out(prog, nested, diags, pooled.is_some());
+    unnest::verify(prog, diags);
+    nulldestroy::run(prog);
+    // Verified in game (check A7): blocks that close a rule need no `End`.
+    prog.omit_trailing_end = !opts.portable;
+    if opts.optimize && skipif::wanted(opts) {
+        skipif::run(prog);
+    }
+    // After the last pass that writes a variable (`nest_out` stores the parts
+    // it moves in new ones): the proof is of what the output writes.
+    if opts.optimize && constforms::steps_wanted(opts) {
+        constforms::run_steps(prog);
+    }
+}
+
 /// The program as it was before outlining, finished as the output is, for
 /// the static analysis. An outlined subroutine stands for code of several
 /// rules but has one place in the source, so in the output a finding in one
@@ -1189,7 +1380,7 @@ fn finish_whole(
     unnest::unnest(&mut prog, &mut Diagnostics::new(), types);
     nulldestroy::run(&mut prog);
     prog.omit_trailing_end = !opts.portable;
-    if opts.experimental.skip_if {
+    if skipif::wanted(opts) {
         skipif::run(&mut prog);
     }
     prog
@@ -1241,11 +1432,13 @@ fn optimize_within_limit(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
     diags: &mut Diagnostics,
-    types: bool,
+    pooled: Option<&temps::Pooled>,
+    weigh: bool,
 ) -> (Option<Diagnostics>, Option<overrust_workshop::Program>) {
+    let types = pooled.is_some();
     let at_risk = opts.goal != goal::Goal::Size && count(prog).elements > ELEMENT_LIMIT / 4;
     let before = at_risk.then(|| prog.clone());
-    let whole = optimize_ir(prog, opts, types, true);
+    let whole = optimize_ir(prog, opts, pooled, true, weigh);
     let Some(before) = before else {
         return (None, whole);
     };
@@ -1255,7 +1448,7 @@ fn optimize_within_limit(
     let mut d = Diagnostics::new();
     unnest::unnest(prog, &mut d, types);
     let n = count(prog).elements;
-    if n <= ELEMENT_LIMIT {
+    if !over_element_limit(n) {
         return (Some(d), whole);
     }
     *prog = before;
@@ -1265,10 +1458,11 @@ fn optimize_within_limit(
             goal: goal::Goal::Size,
             ..*opts
         },
-        types,
-        // The program stays as it was before `--goal size` outlined: a
-        // program that went over the limit is not made differently now.
+        pooled,
+        // De Morgan splits (it reads this goal); outlining, inlining and
+        // `Skip If` follow the goal asked for.
         false,
+        weigh,
     );
     diags.push(Diagnostic::warning(
         "W0502",
@@ -1294,27 +1488,30 @@ fn optimize_within_limit(
 /// overloaded tick, and [`envelope`] would scale it to the others'
 /// duration: its counts would decide alone. With no complete run the
 /// result is empty, and the passes decide as without a profile.
+#[cfg(test)]
 fn profile_all(
     p: &overrust_workshop::Program,
     worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
     threads: bool,
     model: Option<ConditionModel>,
 ) -> Vec<Profile> {
-    profile_scenarios(p, worlds, threads, model, false)
+    profile_scenarios(p, worlds, threads, model, false, PROFILE_TICKS)
 }
 
 /// [`profile_all`]; with `lean`, only the counts of runs are kept (see
-/// `sim::profile_counts`), which is all hoisting reads.
+/// `sim::profile_counts`), which is all hoisting reads. `ticks` is how long
+/// each scenario runs.
 fn profile_scenarios(
     p: &overrust_workshop::Program,
     worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
     threads: bool,
     model: Option<ConditionModel>,
     lean: bool,
+    ticks: u32,
 ) -> Vec<Profile> {
     let one = |s: &overrust_workshop::sim::scenario::Scenario| {
         // Same-tick join: see `Scenario::config_for_decisions`.
-        let cfg = s.config_for_decisions(PROFILE_TICKS);
+        let cfg = s.config_for_decisions(ticks);
         let (outcome, profile) = match model {
             None if lean => overrust_workshop::sim::profile_counts(p, &cfg),
             Some(m) => overrust_workshop::sim::profile_model(p, &cfg, m),
@@ -1322,6 +1519,34 @@ fn profile_scenarios(
         };
         outcome.stop.is_none().then_some(profile)
     };
+    per_scenario(worlds, threads, one)
+}
+
+/// Profiles of the condition statistics and patterns of the rules `read`
+/// names, under `model`, over `late::LONGEST` ticks in every scenario
+/// (each on a thread): `sim::profile_conditions`, all condition ordering
+/// reads. A scenario whose run stopped is left out.
+fn condition_profiles(
+    p: &overrust_workshop::Program,
+    worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
+    model: ConditionModel,
+    read: &[bool],
+) -> Vec<Profile> {
+    per_scenario(worlds, true, |s| {
+        let cfg = s.config_for_decisions(late::LONGEST);
+        let (outcome, profile) = overrust_workshop::sim::profile_conditions(p, &cfg, model, read);
+        outcome.stop.is_none().then_some(profile)
+    })
+}
+
+/// `one` of each scenario, those it gives, in order: each on a thread of
+/// its own with `threads`.
+fn per_scenario<T: Send>(
+    worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
+    threads: bool,
+    one: impl Fn(&overrust_workshop::sim::scenario::Scenario) -> Option<T> + Sync,
+) -> Vec<T> {
+    let one = &one;
     if !threads {
         return worlds.iter().filter_map(|s| one(s)).collect();
     }
@@ -1337,15 +1562,60 @@ fn profile_scenarios(
             .collect();
         hs.into_iter()
             .filter_map(|h| match h {
-                Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+                Ok(h) => joined(h),
                 Err(s) => one(s),
             })
             .collect()
     })
 }
 
+/// The work of `a` and of `b` over `ticks` in every scenario: actions and a
+/// quarter of the values they evaluate (what hoisting prices), summed over
+/// the scenarios, all run together. None if a run stopped.
+fn measure_work(
+    (a, b): (&overrust_workshop::Program, &overrust_workshop::Program),
+    worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
+    ticks: u32,
+) -> Option<(f64, f64)> {
+    let one = |p: &overrust_workshop::Program, s: &overrust_workshop::sim::scenario::Scenario| {
+        let o = overrust_workshop::sim::simulate(p, &s.config_for_decisions(ticks));
+        o.stop
+            .is_none()
+            .then_some(o.cost.actions as f64 + o.cost.values as f64 * 0.25)
+    };
+    std::thread::scope(|sc| {
+        let hs: Vec<_> = [a, b]
+            .into_iter()
+            .flat_map(|p| worlds.iter().map(move |&s| (p, s)))
+            .map(|(p, s)| {
+                std::thread::Builder::new()
+                    .stack_size(STACK_SIZE)
+                    .spawn_scoped(sc, move || one(p, s))
+                    .map_err(|_| (p, s))
+            })
+            .collect();
+        let work: Option<Vec<f64>> = hs
+            .into_iter()
+            .map(|h| match h {
+                Ok(h) => joined(h),
+                Err((p, s)) => one(p, s),
+            })
+            .collect();
+        let work = work?;
+        let (x, y) = work.split_at(worlds.len());
+        Some((x.iter().sum(), y.iter().sum()))
+    })
+}
+
 /// The envelope of `ps`, or none when no run went the whole way.
-fn envelope_of(ps: &[Profile]) -> Option<Profile> {
+/// Rule-ticks that the longer profile and the measured decisions have
+/// simulated in this process: a count to test the cost of a compile by.
+#[doc(hidden)]
+pub fn late_simulated_rule_ticks() -> u64 {
+    late::simulated()
+}
+
+pub(crate) fn envelope_of(ps: &[Profile]) -> Option<Profile> {
     (!ps.is_empty()).then(|| envelope(ps))
 }
 
@@ -1359,14 +1629,16 @@ fn envelope_of(ps: &[Profile]) -> Option<Profile> {
 fn optimize_ir(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
-    types: bool,
+    pooled: Option<&temps::Pooled>,
     size_outlines: bool,
+    weigh: bool,
 ) -> Option<overrust_workshop::Program> {
+    prog.shared = opts.debug_info.then(Default::default);
     let tail = match prog.mode_rules {
         Some(n) if n <= prog.rules.len() => prog.rules.split_off(n),
         _ => Vec::new(),
     };
-    let mut whole = optimize_mode(prog, opts, types, size_outlines);
+    let mut whole = optimize_mode(prog, opts, pooled, size_outlines, weigh);
     if let Some(w) = whole.as_mut() {
         w.rules.extend(tail.iter().cloned());
     }
@@ -1378,9 +1650,11 @@ fn optimize_ir(
 fn optimize_mode(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
-    types: bool,
+    pooled: Option<&temps::Pooled>,
     size_outlines: bool,
+    weigh: bool,
 ) -> Option<overrust_workshop::Program> {
+    let types = pooled.is_some();
     // A test or debug build keeps the Inspector recording (O10).
     let mut x = opts.experimental;
     x.inspector_off &= opts.test.is_none();
@@ -1395,8 +1669,8 @@ fn optimize_mode(
     if opts.experimental.const_tables {
         let mut with = prog.clone();
         if tables::share(&mut with) > 0 {
-            let whole_with = optimize_passes(&mut with, opts, size_outlines);
-            let whole = optimize_passes(prog, opts, size_outlines);
+            let whole_with = optimize_passes(&mut with, opts, pooled, size_outlines, weigh);
+            let whole = optimize_passes(prog, opts, pooled, size_outlines, weigh);
             if keep_tables(&with, prog, types) {
                 *prog = with;
                 return whole_with;
@@ -1404,7 +1678,7 @@ fn optimize_mode(
             return whole;
         }
     }
-    optimize_passes(prog, opts, size_outlines)
+    optimize_passes(prog, opts, pooled, size_outlines, weigh)
 }
 
 /// Elements of `rules` as the game's editor counts them.
@@ -1425,44 +1699,66 @@ const STAKE_PERCENT: u64 = 1;
 ///
 /// `size_outlines`: `--goal size` runs outlining (see [`outline`]). The
 /// result is the program before it, if it ran and the analysis will.
+/// `weigh`: see [`finish_passes`].
 fn optimize_passes(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
+    pooled: Option<&temps::Pooled>,
     size_outlines: bool,
+    weigh: bool,
 ) -> Option<overrust_workshop::Program> {
     let worlds = opts.scenarios.list();
     let rate = opts.goal.rate();
     // Hoisting reads only the counts of runs; outlining reads more, but
     // only to price the calls it adds, which at rate 0 are free.
     let lean = !(opts.experimental.outline && rate > 0.0);
-    let run = |p: &overrust_workshop::Program| profile_scenarios(p, &worlds, true, None, lean);
+    // The longer profile (`late`) is read for its counts, which is all
+    // either pass prices from.
+    let run = |p: &overrust_workshop::Program, ticks: u32| {
+        profile_scenarios(p, &worlds, true, None, lean || ticks > PROFILE_TICKS, ticks)
+    };
+    let short = |p: &overrust_workshop::Program| run(p, PROFILE_TICKS);
+    let work = |ps: (&overrust_workshop::Program, &overrust_workshop::Program), ticks: u32| {
+        measure_work(ps, &worlds, ticks)
+    };
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
     // O2 orders by a static estimate and needs no profile.
     if opts.experimental.operand_order {
         serverload::operands::run(prog);
     }
+    serverload::predicates::run_in(prog, opts); // after operand-order
+    demorgan::run_in(prog, opts); // before condition-order
     if opts.experimental.condition_order {
-        // Only the checks the game makes cost anything: under the strict
-        // on-change model (the simulator's default, check A19s), a rule
-        // whose inputs keep their values is not checked again.
-        let ps = profile_all(prog, &worlds, true, Some(ConditionModel::OnChangeStrict));
-        condorder::order_conditions(prog, &ps);
-        profiles = Some(ps);
+        condorder::run(prog, &worlds);
     }
     // `speed` always needs a profile. `balanced` needs one only for a move
     // out of a loop that costs elements: hoist by elements first, and again
     // from the start with a profile if such a move came up.
     if opts.goal == goal::Goal::Speed && opts.passes.hoist() && profiles.is_none() {
-        profiles = Some(run(prog));
+        profiles = Some(short(prog));
     }
+    // The user asked for `--goal size`, not the fallback of a program over
+    // the element limit (`optimize_within_limit`).
+    let size_forms = size_outlines && opts.goal == goal::Goal::Size;
+    let outlines = opts.experimental.outline || size_forms;
+    // `--goal size`: the program before hoisting, finished without it too
+    // if hoisting moved anything (see `fewest_hoisted`).
+    let mut unhoisted = (size_forms && weigh && opts.passes.hoist()).then(|| prog.clone());
     if opts.passes.hoist() {
-        let env = profiles.as_deref().and_then(envelope_of);
         // Profiles that are there but empty (every run stopped) would come
         // out the same again: the simulation is deterministic.
         let before = (profiles.is_none() && opts.goal != goal::Goal::Size)
             .then(|| (prog.rules.clone(), prog.global_names.clone()));
-        let mut done = hoist::hoist(prog, env.as_ref(), opts.goal);
+        let mut done = if let Some(ps) = profiles.take() {
+            let (done, ps, l) = late::hoist(prog, ps, opts.goal, (&run, &work));
+            // The merged profile is not for outlining: it prices from
+            // what it measures itself.
+            profiles = (!l).then_some(ps);
+            done
+        } else {
+            hoist::hoist(prog, None, opts.goal)
+        };
         if let Some(before) = before.filter(|_| done.wants_profile) {
             // A move out of a loop that costs elements pays only in the
             // work it saves. When all of them together cost few elements,
@@ -1486,35 +1782,177 @@ fn optimize_passes(
                 (prog.rules, prog.global_names) = first;
             } else {
                 (prog.rules, prog.global_names) = before;
-                let ps = run(prog);
-                done = hoist::hoist(prog, envelope_of(&ps).as_ref(), opts.goal);
-                profiles = Some(ps);
+                let ps = short(prog);
+                let (d, ps, l) = late::hoist(prog, ps, opts.goal, (&run, &work));
+                (done, profiles) = (d, (!l).then_some(ps));
             }
         }
         if done.moved > 0 {
             // The profiles describe the program before hoisting.
             profiles = None;
+        } else {
+            unhoisted = None;
         }
     }
-    let outlines = opts.experimental.outline || (size_outlines && opts.goal == goal::Goal::Size);
+    // Before outlining, whose budget of subroutines it frees. Not in a
+    // test's build, whose own rules (set aside here) may call the mode's
+    // subroutines: the mode is compiled on its own for it (`onto_mode`).
+    if size_forms && prog.mode_rules.is_none() && outline::inline::inline_single_calls(prog) > 0 {
+        // The profiles describe the program before.
+        profiles = None;
+    }
     let whole = (outlines && opts.analysis != analysis::Level::Off).then(|| prog.clone());
     if outlines {
         if rate > 0.0 {
-            let ps = profiles.unwrap_or_else(|| run(prog));
-            outline::outline(prog, envelope_of(&ps).as_ref(), rate);
+            let ps = profiles.unwrap_or_else(|| short(prog));
+            late::outline(prog, ps, rate, (&run, &work));
         } else {
             // Calls are free: elements alone decide, no simulation.
             outline::outline(prog, None, 0.0);
         }
     }
-    // Last: the shorter forms are not numbers any pass above can fold.
-    if opts.experimental.pack_strings {
-        packstrings::run(prog);
+    shorter_forms(prog, opts);
+    match unhoisted {
+        Some(plain) => fewest_hoisted(prog, whole, plain, opts, pooled),
+        None => whole,
     }
+}
+
+/// Last in [`optimize_passes`]: the shorter forms are not numbers any pass
+/// above can fold. (The step of a `For` comes later still, in
+/// [`finish_tail`].)
+fn shorter_forms(prog: &mut overrust_workshop::Program, opts: &Options) {
+    // Only the flag: whether the game's profanity masking changes the value
+    // of a split piece is not read (Q-P1), so `--goal size` does not pack.
+    if opts.experimental.pack_strings {
+        packstrings::run(prog, false);
+    }
+    // `short-numbers`: the `slot` context alone, in the slots and with the
+    // values read in game (`read_slots::READ`, `num.bool-argument`). The
+    // flag keeps the contexts it always had, in every slot.
     if opts.experimental.const_forms {
         constforms::run(prog, constforms::contexts());
+    } else if opts.passes.short_numbers() {
+        constforms::run_read(prog);
+    }
+}
+
+/// `--goal size`: hoisting prices a move by the elements of the rule it
+/// is made in, but outlining, which runs after it, can lose more than
+/// that. Copies of a sequence in several rules that hoisting rewrites
+/// differently (a value hoisted in some of them only, read again after the
+/// sequence there) no longer match, and are outlined in smaller pieces or
+/// not at all; `Skip If` can lose a form too. `prog` is the program
+/// hoisted and finished, `whole` its copy before outlining, and `plain`
+/// the program before hoisting. `plain` is finished without hoisting, and
+/// again with hoisting after outlining (which then sees the outlined
+/// subroutines), and [`pick`] keeps one of the three by what they are once
+/// finished as the output is ([`finished`]).
+///
+/// The result is `whole` whichever is kept: the static analysis reads the
+/// program hoisted first, before outlining, as it did before the three
+/// were weighed. It behaves as the output does, and each of its rules
+/// keeps the source positions of its own code. (The output's code before
+/// outlining is not that: an outlined subroutine has one copy, whose
+/// statements carry the positions of the first occurrence, and written
+/// back in place every rule would carry them, so a finding in each rule
+/// would be said once, at the first, and `#[allow]` read there.)
+fn fewest_hoisted(
+    prog: &mut overrust_workshop::Program,
+    whole: Option<overrust_workshop::Program>,
+    mut plain: overrust_workshop::Program,
+    opts: &Options,
+    pooled: Option<&temps::Pooled>,
+) -> Option<overrust_workshop::Program> {
+    // As `optimize_passes` finishes a program at size, without hoisting.
+    if plain.mode_rules.is_none() {
+        outline::inline::inline_single_calls(&mut plain);
+    }
+    outline::outline(&mut plain, None, 0.0);
+    let mut after = plain.clone();
+    let late_moves = hoist::hoist(&mut after, None, opts.goal).moved;
+    shorter_forms(&mut plain, opts);
+    shorter_forms(&mut after, opts);
+    let first = finished(prog, opts, pooled);
+    let later = (late_moves > 0).then(|| finished(&after, opts, pooled));
+    let none = finished(&plain, opts, pooled);
+    match pick(first, later, none) {
+        Variant::First => {}
+        Variant::Later => *prog = after,
+        Variant::Unhoisted => *prog = plain,
     }
     whole
+}
+
+/// What [`fewest_hoisted`] weighs a program by, least first: whether it
+/// fails, that is cannot be finished (no global variable left for a
+/// temporary, say) or is over one of the Workshop's hard limits (elements,
+/// E0501; variables; subroutines), its rules that come near the game's
+/// size limit for a rule (W0503, which a variant must not raise to save
+/// elements elsewhere; but a warning does not outweigh an error), then
+/// its elements.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Finished {
+    fails: bool,
+    near_limit: usize,
+    elements: u32,
+}
+
+/// Which program [`fewest_hoisted`] keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Variant {
+    /// Hoisted first, as the other goals are.
+    First,
+    /// Hoisted after outlining.
+    Later,
+    /// Not hoisted.
+    Unhoisted,
+}
+
+/// The least of the three (`later`: `None` when hoisting after outlining
+/// moved nothing); on a tie the earlier, in the order hoisted first,
+/// hoisted after outlining, not hoisted.
+fn pick(first: Finished, later: Option<Finished>, none: Finished) -> Variant {
+    let mut kept = (Variant::First, first);
+    for (k, f) in [(Variant::Later, later), (Variant::Unhoisted, Some(none))] {
+        if let Some(f) = f.filter(|f| *f < kept.1) {
+            kept = (k, f);
+        }
+    }
+    kept.0
+}
+
+/// `prog` finished as [`finish_passes`] finishes the output
+/// ([`finish_tail`]), its long numbers split as the output's are after the
+/// analysis, and weighed as [`fewest_hoisted`] weighs it: whether it
+/// fails, its rules near the size limit as `check_rule_sizes` finds them
+/// (with no `#[allow(W0503)]` read), and its elements.
+fn finished(
+    prog: &overrust_workshop::Program,
+    opts: &Options,
+    pooled: Option<&temps::Pooled>,
+) -> Finished {
+    use overrust_workshop::rule_size::{Shape, may_exceed_limit};
+    let mut p = prog.clone();
+    let mut d = Diagnostics::new();
+    let pooled = pooled.map(temps::Pooled::weighed);
+    finish_tail(&mut p, opts, None, &mut d, pooled.as_ref());
+    overrust_workshop::numbers::split_long_numbers(&mut p);
+    let near_limit = p
+        .rules
+        .iter()
+        .filter(|r| may_exceed_limit(&Shape::of(&p, r)))
+        .count();
+    let elements = count(&p).elements;
+    let over = over_element_limit(elements)
+        || p.global_names.len() > lower::MAX_VARS
+        || p.player_names.len() > lower::MAX_VARS
+        || p.subroutine_names.len() > lower::MAX_SUBROUTINES;
+    Finished {
+        fails: d.has_errors() || over,
+        near_limit,
+        elements,
+    }
 }
 
 /// Emits the program; in another text language, what the language table
@@ -1540,6 +1978,89 @@ fn emit_in_language(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `fewest_hoisted` weighs, for `pick`.
+    fn weighed(fails: bool, near_limit: usize, elements: u32) -> Finished {
+        Finished {
+            fails,
+            near_limit,
+            elements,
+        }
+    }
+
+    #[test]
+    fn the_fewest_elements_are_kept_and_the_earlier_on_a_tie() {
+        let w = |n| weighed(false, 0, n);
+        assert_eq!(pick(w(10), Some(w(9)), w(11)), Variant::Later);
+        assert_eq!(pick(w(10), Some(w(11)), w(9)), Variant::Unhoisted);
+        assert_eq!(pick(w(9), Some(w(10)), w(11)), Variant::First);
+        // Ties: hoisted first, then hoisted after outlining, then not.
+        assert_eq!(pick(w(9), Some(w(9)), w(9)), Variant::First);
+        assert_eq!(pick(w(10), Some(w(9)), w(9)), Variant::Later);
+        assert_eq!(pick(w(9), None, w(9)), Variant::First);
+        assert_eq!(pick(w(10), None, w(9)), Variant::Unhoisted);
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_finished_is_not_kept() {
+        let ok = |n| weighed(false, 0, n);
+        let bad = |n| weighed(true, 0, n);
+        assert_eq!(pick(bad(5), Some(ok(9)), ok(10)), Variant::Later);
+        assert_eq!(pick(bad(5), Some(bad(4)), ok(10)), Variant::Unhoisted);
+        assert_eq!(pick(ok(10), Some(bad(4)), bad(3)), Variant::First);
+        // If none can, the fewest elements: each fails as the output would.
+        assert_eq!(pick(bad(10), Some(bad(4)), bad(3)), Variant::Unhoisted);
+    }
+
+    #[test]
+    fn a_rule_near_the_size_limit_is_counted_where_programs_are_weighed() {
+        let program = |actions: usize| {
+            let body = "\t\tGlobal.a = Global.a + 1;\n".repeat(actions);
+            let text = format!(
+                "variables\n{{\n\tglobal:\n\t\t0: a\n}}\n\nrule(\"r\")\n{{\n\tevent\n\t{{\n\t\t\
+                 Ongoing - Global;\n\t}}\n\n\tactions\n\t{{\n{body}\t}}\n}}\n"
+            );
+            let mut d = Diagnostics::new();
+            let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+            assert!(!d.has_errors(), "{:?}", d.list);
+            p
+        };
+        let opts = Options {
+            goal: goal::Goal::Size,
+            ..Options::default()
+        };
+        assert_eq!(finished(&program(10), &opts, None).near_limit, 0);
+        let big = finished(&program(2000), &opts, None);
+        assert_eq!((big.fails, big.near_limit), (false, 1), "{big:?}");
+        // Over the element limit (E0501) it fails, which outranks W0503: a
+        // variant that only warns is kept over one that would be refused.
+        let over = finished(&program(8000), &opts, None);
+        assert!(over_element_limit(over.elements) && over.fails, "{over:?}");
+        let warned = weighed(false, 1, ELEMENT_LIMIT);
+        assert_eq!(pick(warned, Some(over), warned), Variant::First);
+        assert_eq!(pick(over, Some(warned), over), Variant::Later);
+    }
+
+    #[test]
+    fn a_rule_brought_near_the_size_limit_outweighs_elements() {
+        // Fewer elements in all, but one rule more near the limit (W0503).
+        assert_eq!(
+            pick(
+                weighed(false, 0, 100),
+                Some(weighed(false, 1, 90)),
+                weighed(false, 1, 80)
+            ),
+            Variant::First
+        );
+        assert_eq!(
+            pick(
+                weighed(false, 2, 80),
+                Some(weighed(false, 1, 90)),
+                weighed(false, 1, 95)
+            ),
+            Variant::Later
+        );
+    }
 
     /// A program of one rule, with `n` global variables declared (`v0`..)
     /// and `actions` as its body.
@@ -1724,6 +2245,24 @@ rule(\"r\")
         }
     }
 
+    #[test]
+    fn workshop_text_with_a_test_value_is_refused() {
+        // A `compile --test` build read back as a mode (review F3).
+        let src = "variables { global: 0: x }\nrule(\"r\") { event { Ongoing - Global; } actions { Global.x = Test Shown Value(Null); Global.x = Test Shown Value(1); } }\n";
+        let mut d = Diagnostics::new();
+        let p = overrust_workshop::parse_workshop(src, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let c = compile_program(p, Options::default());
+        assert!(c.output.is_none());
+        let e: Vec<_> = c.diags.list.iter().filter(|d| d.code == "E0474").collect();
+        assert_eq!(e.len(), 1, "once per value: {:?}", c.diags.list);
+        assert!(
+            e[0].message.contains("Test Shown Value"),
+            "{}",
+            e[0].message
+        );
+    }
+
     /// The counts-only profile that hoisting takes is the full profile's
     /// counts, run for run: dropping the condition statistics must not
     /// change what the simulator does (a check of a condition that follows
@@ -1743,8 +2282,8 @@ rule(\"r\")
             let mut d = Diagnostics::new();
             let p = overrust_workshop::parse_workshop(&c.output.unwrap(), 0, &mut d);
             let worlds = ScenarioSet::default().list();
-            let full = profile_scenarios(&p, &worlds, false, None, false);
-            let lean = profile_scenarios(&p, &worlds, false, None, true);
+            let full = profile_scenarios(&p, &worlds, false, None, false, PROFILE_TICKS);
+            let lean = profile_scenarios(&p, &worlds, false, None, true, PROFILE_TICKS);
             assert_eq!(full.len(), worlds.len(), "{name}");
             assert_eq!(full.len(), lean.len(), "{name}");
             for (a, b) in full.iter().zip(&lean) {
@@ -1783,8 +2322,8 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.x += 
             let mut d = Diagnostics::new();
             let p = overrust_workshop::parse_workshop(src, 0, &mut d);
             assert!(!d.has_errors(), "{name}: {:?}", d.list);
-            let full = profile_scenarios(&p, &worlds, false, None, false);
-            let lean = profile_scenarios(&p, &worlds, false, None, true);
+            let full = profile_scenarios(&p, &worlds, false, None, false, PROFILE_TICKS);
+            let lean = profile_scenarios(&p, &worlds, false, None, true, PROFILE_TICKS);
             assert_eq!(full.len(), lean.len(), "{name}");
             assert_eq!(full.is_empty(), !runs, "{name}");
             for (a, b) in full.iter().zip(&lean) {
@@ -1801,42 +2340,5 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.x += 
                 );
             }
         }
-    }
-
-    /// condition-order takes its profiles under the strict on-change model
-    /// and hands them on to hoist and outline, which read only the counts
-    /// and values: those must be the ones a plain profile gives.
-    #[test]
-    fn a_condition_model_changes_only_the_condition_statistics() {
-        let mut fewer = Vec::new();
-        for (name, src) in [
-            ("streaks.ovr", include_str!("../../../examples/streaks.ovr")),
-            ("v09.ovr", include_str!("../../../verify/v09.ovr")),
-            (
-                "koth.ovr",
-                include_str!("../../../bench/modes/koth/koth.ovr"),
-            ),
-        ] {
-            let c = compile_str(name, src, Options::default()).0;
-            let mut d = Diagnostics::new();
-            let p = overrust_workshop::parse_workshop(&c.output.unwrap(), 0, &mut d);
-            let worlds = ScenarioSet::default().list();
-            let plain = profile_all(&p, &worlds, false, None);
-            let strict = profile_all(&p, &worlds, false, Some(ConditionModel::OnChangeStrict));
-            for (a, b) in plain.iter().zip(&strict) {
-                assert_eq!(a.counts, b.counts, "{name}");
-                assert_eq!(a.low, b.low, "{name}");
-                assert_eq!(a.values, b.values, "{name}");
-                assert_eq!(a.seconds, b.seconds, "{name}");
-                let checks =
-                    |x: &Profile| -> u64 { x.conditions.iter().flatten().map(|c| c.checks).sum() };
-                assert!(checks(b) <= checks(a), "{name}");
-                if checks(b) < checks(a) {
-                    fewer.push(name);
-                }
-            }
-        }
-        // The test would pass vacuously if the model changed nothing.
-        assert!(!fewer.is_empty(), "the strict model skipped no check");
     }
 }

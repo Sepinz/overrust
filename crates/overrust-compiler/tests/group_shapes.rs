@@ -5,11 +5,16 @@
 //! 2026-12-23, `e16-group-set-modify.ow`).
 //!
 //! Written by the qualification of that proof, most of them before its code
-//! was read. Each way a variable can come to hold a group has a case; all
-//! but two (the loop over `0..2` and `pick(1).n = v`) go wrong in rc.7.
+//! was read. Each way a variable can come to hold a group has a case that
+//! goes wrong if the proof overlooks it.
 
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};
+use overrust_syntax::Diagnostics;
+use overrust_workshop::ir::Program;
+use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::scenario::ScenarioSet;
+use overrust_workshop::sim::{Config, Outcome, simulate};
 
 const HEAD: &str = "player n: Number = 0;
 player ps: [Number] = [];
@@ -90,6 +95,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "",
         "arr = [gs as Any, one]; let v = one.n + 5; (arr.first() as Player).n = v;",
+    ),
+    (
+        "",
+        "arr = []; arr.push(gs as Any); let v = one.n + 5; arr[0].n = v;",
     ),
     (
         "",
@@ -192,24 +201,22 @@ fn compiled(decls: &str, body: &str, opts: Options) -> String {
     c.output.unwrap_or_else(|| panic!("{body}: {:?}", c.diags))
 }
 
-/// How many assignments to a variable of players have a value, or an
-/// index, that reads a variable of players: in the rule `r`, and in the
-/// subroutine `put_sub` if `body` calls it (else its player is one).
-fn reread(out: &str, body: &str) -> usize {
-    let reads = |t: &str| t.contains(".n") || t.contains(".ps");
-    let rule = &out[out.find("rule(\"r\")").expect("the rule")..];
-    let end = rule[1..].find("\nrule(").map_or(rule.len(), |i| i + 1);
-    let rule = if body.contains("put_sub") {
-        rule
-    } else {
-        &rule[..end]
-    };
-    let writes = rule.lines().filter_map(|l| {
-        let (target, value) = l.trim().split_once("= ")?;
-        let (_, at) = target.split_once(".ps[").unwrap_or(("", ""));
-        (reads(target) && !target.starts_with("If(")).then_some(reads(value) || reads(at))
-    });
-    writes.filter(|&again| again).count()
+fn program(text: &str) -> Program {
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}\n{text}", d.list);
+    p
+}
+
+fn world() -> Config {
+    let worlds = ScenarioSet::parse("bots").expect("a scenario").list();
+    worlds[0].config(400)
+}
+
+/// What the players have at the end.
+fn seen(o: &Outcome) -> String {
+    let v = o.globals.iter().find(|(n, _)| n == "seen");
+    v.expect("`seen`").1.to_string()
 }
 
 fn goals() -> Vec<(&'static str, Options)> {
@@ -230,22 +237,22 @@ fn goals() -> Vec<(&'static str, Options)> {
     .into()
 }
 
-/// The game works a value in such an assignment out again for each player,
-/// so no goal may have one the source does not have. (This release's
-/// simulator gives all of them one value, so the text is checked.)
 #[test]
 fn a_group_under_another_name_gets_the_value_that_was_kept() {
+    let cfg = world();
     let mut wrong = Vec::new();
     for (decls, body) in CASES {
         let off = Options {
             optimize: false,
             ..Options::default()
         };
-        let written = reread(&compiled(decls, body, off), body);
+        let reference = simulate(&program(&compiled(decls, body, off)), &cfg);
+        assert!(seen(&reference).contains(", "), "nothing shown: {body}");
         for (what, opts) in goals() {
-            let got = reread(&compiled(decls, body, opts), body);
-            if got > written {
-                wrong.push(format!("{what}: {body}: {got}, not {written}"));
+            let o = simulate(&program(&compiled(decls, body, opts)), &cfg);
+            let (want, got) = (seen(&reference), seen(&o));
+            if want != got {
+                wrong.push(format!("{what}: {body}\n    {want}, not {got}"));
             }
         }
     }
@@ -286,8 +293,6 @@ fn one_player_for_certain_still_takes_the_value() {
     for body in [
         "q = gs[0]; let v = one.n + 5; q.n = v;",
         "let v = one.n + 5; host_player().n = v;",
-        // An append adds the players one by one.
-        "arr = []; arr.push(gs as Any); let v = one.n + 5; arr[0].n = v;",
     ] {
         for (what, opts) in goals() {
             let out = compiled("", body, opts);

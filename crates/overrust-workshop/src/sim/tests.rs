@@ -465,8 +465,16 @@ fn abort_in_a_subroutine_returns_to_the_caller() {
 }
 
 /// The identifiers of what a run relied on, most doubtful first.
+/// What a run relied on, but for the order of player lists: these tests
+/// name players by their place in `All Players` (`reliance_tests.rs` tests
+/// that entry).
 fn relied(o: &Outcome) -> Vec<String> {
-    o.reliance.items.iter().map(fidelity::Relied::id).collect()
+    o.reliance
+        .items
+        .iter()
+        .map(fidelity::Relied::id)
+        .filter(|id| id != "world.player-order")
+        .collect()
 }
 
 fn relies_on(o: &Outcome, id: &str) -> bool {
@@ -983,6 +991,70 @@ fn being_on_the_objective_changes_without_an_event() {
 }
 
 #[test]
+fn a_player_given_as_a_point_moves_but_the_registered_count_stays() {
+    // `Distance Between(Event Player, p)` reads where the player stands, as
+    // `Position Of` does, so a run records it as sampled. The on-change
+    // counts are the registered measure (T1) and are KNOWN to miss it: they
+    // charge the first check only. Do not "fix" them here: that moves
+    // registered figures (+7.6% over the corpus). The corrected count is
+    // `checked_every_tick`, for the opt-in fitted table only.
+    let cfg = Config {
+        ticks: 200,
+        ..Config::default()
+    };
+    // `registered`: the checks charged, `None` for every one. Four players
+    // join; `Host Player` is looked at again when one does.
+    for (cond, sampled, registered, corrected) in [
+        (
+            "Distance Between(Event Player, Vector(0, 0, 0)) > 5",
+            true,
+            Some(4),
+            true,
+        ),
+        (
+            "Distance Between(Vector(0, 0, 0), Host Player) > 5",
+            true,
+            Some(10),
+            true,
+        ),
+        // Two points that do not move.
+        (
+            "Distance Between(Global.b, Vector(0, 0, 0)) > 5",
+            false,
+            Some(4),
+            false,
+        ),
+        // Counted every tick by the registered measure too.
+        (
+            "Distance Between(Position Of(Event Player), Global.b) > 5",
+            true,
+            None,
+            false,
+        ),
+    ] {
+        let src = prog(&format!(
+            "rule(\"t\") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ {cond}; }} actions {{ Global.a += 1; }} }}"
+        ));
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(&src, 0, &mut d);
+        assert!(!d.has_errors(), "{cond}: {:?}", d.list);
+        let s = onchange::Sampling::of(&p, eval::ops(), &p.rules[0].conditions);
+        assert_eq!(s != onchange::Sampling::OnChange, sampled, "{cond}");
+        assert_eq!(onchange::checked_every_tick(&p), [corrected], "{cond}");
+        let mut off = p.clone();
+        off.rules[0].disabled = true;
+        assert_eq!(onchange::checked_every_tick(&off), [false], "{cond}");
+        let (o, _) = profile_on_change(&p, &cfg);
+        let w = o.rules[0];
+        assert!(w.condition_checks > 100, "{cond}: {w:?}");
+        for n in [w.on_change, w.on_change_strict] {
+            let checks = n.expect("counted").checks;
+            assert_eq!(checks, registered.unwrap_or(w.condition_checks), "{cond}");
+        }
+    }
+}
+
+#[test]
 fn a_distance_the_on_change_count_keeps_is_found() {
     // The strict count makes one check of each of the first five and then
     // none; in game such conditions cost load (S12, L2:S12_distance).
@@ -997,7 +1069,8 @@ fn a_distance_the_on_change_count_keeps_is_found() {
             "Is Alive(Event Player) == (Distance Between(Global.a, Global.b) > 3)",
             1,
         ),
-        ("Distance Between(Event Player, Global.a) < 10", 1),
+        // The fitted table charges every check (`checked_every_tick`).
+        ("Distance Between(Event Player, Global.a) < 10", 0),
         // Counted every tick already.
         (
             "Distance Between(Position Of(Event Player), Global.a) < 10",
@@ -1202,6 +1275,89 @@ fn a_profile_under_the_on_change_model_weighs_only_the_checks_made() {
     let pats: Vec<(u32, u64)> = changed.patterns[1].iter().map(|(&k, &n)| (k, n)).collect();
     assert_eq!(pats, [(0b10, 1), (0b11, 1)]);
     assert_eq!(all.patterns[1].values().sum::<u64>(), 60);
+}
+
+#[test]
+fn the_counts_on_change_are_the_profile_s() {
+    // `--goal size` measures its budget with the lean profile: the same
+    // outcome, cost under every condition model and counts.
+    let src = prog(
+        r#"rule("set") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.a = 1;
+            Wait(0.25, Ignore Condition);
+            Global.b = 2;
+        } }
+        rule("watch") { event { Ongoing - Global; }
+            conditions { Global.a == 1; Global.b != 0; }
+            actions { Global.c += 1; Global.d = Global.c * 2; } }
+        rule("each") { event { Ongoing - Each Player; All; All; }
+            conditions { Global.c > 0; }
+            actions { Event Player.e += Global.d; } }"#,
+    );
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    let cfg = Config {
+        ticks: 120,
+        ..Config::from_start()
+    };
+    let (full, fp) = profile_on_change(&p, &cfg);
+    let (lean, lp) = profile_counts_on_change(&p, &cfg);
+    assert_eq!(log(&full), log(&lean));
+    for m in [
+        ConditionModel::EveryTick,
+        ConditionModel::OnChange,
+        ConditionModel::OnChangeStrict,
+    ] {
+        assert_eq!(full.cost.classes(m), lean.cost.classes(m), "{m:?}");
+    }
+    assert!(full.cost.classes(ConditionModel::OnChangeStrict).is_some());
+    assert_eq!(fp.counts, lp.counts);
+    assert!(lp.counts.iter().flatten().any(|&n| n > 0));
+    assert_eq!(fp.seconds, lp.seconds);
+    assert!(lp.patterns.is_empty() && lp.conditions.is_empty());
+}
+
+#[test]
+fn a_marked_run_is_the_lean_profile_with_its_marks() {
+    let src = prog(
+        r#"rule("busy") { event { Ongoing - Global; } actions {
+            Global.a += 1;
+            Global.b = Global.a * 2;
+            Wait(0.016, Ignore Condition);
+            Loop;
+        } }"#,
+    );
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    let cfg = Config {
+        ticks: 600,
+        ..Config::from_start()
+    };
+    let (lean, lp) = profile_counts_on_change(&p, &cfg);
+    let (all, ap, marks) = profile_counts_on_change_marked(&p, &cfg, 10);
+    assert_eq!(log(&all), log(&lean));
+    assert_eq!(
+        all.cost.classes(ConditionModel::OnChangeStrict),
+        lean.cost.classes(ConditionModel::OnChangeStrict)
+    );
+    assert_eq!(ap.counts, lp.counts);
+    // A mark every 10 ticks, what was done so far, which only grows.
+    assert_eq!(marks.len(), 60);
+    assert!(
+        marks
+            .iter()
+            .enumerate()
+            .all(|(i, m)| m.ticks == 10 * (i as u32 + 1))
+    );
+    assert!(
+        marks
+            .windows(2)
+            .all(|w| w[0].actions < w[1].actions && w[0].values < w[1].values)
+    );
+    let last = marks.last().expect("marks");
+    assert_eq!(last.actions, lean.cost.actions);
+    assert_eq!(last.counts, lp.counts);
 }
 
 #[test]
@@ -2180,5 +2336,74 @@ fn the_work_series_counts_conditions_under_on_change_strict() {
     let o = simulate(&p, &cfg);
     for t in &o.series {
         assert_eq!(t.strict.checks, t.work.get(work::Class::ConditionCheck));
+    }
+}
+
+#[test]
+fn a_rule_started_by_drawing_a_random_value_again_is_reported_as_contradicted() {
+    // e06-assumptions.ow D2: beside a global nothing writes, the game
+    // started such a rule 0 times.
+    let rule = |cond: &str| {
+        run(&prog(&format!(
+            r#"rule("t") {{ event {{ Ongoing - Global; }} conditions {{ {cond}; }} actions {{
+                Global.a += 1;
+            }} }}"#
+        )))
+    };
+    for cond in [
+        "Random Integer(0, 1) + Global.c * 0 == 1",
+        "Random Real(0, 1) + Global.c * 0 > 0.500",
+        "Random Value In Array(Array(0, 1)) == 1",
+        "First Of(Randomized Array(Array(0, 1))) == 1",
+        // The worst of a rule's values decides.
+        "Random Integer(0, 1) + Total Time Elapsed * 0 == 1",
+    ] {
+        let o = rule(cond);
+        assert_ne!(global(&o, "a"), "0", "{cond}");
+        assert!(relies_on(&o, "cond.random"), "{cond}: {:?}", relied(&o));
+        assert!(!relies_on(&o, "cond.volatile"), "{cond}");
+    }
+}
+
+#[test]
+fn appending_to_an_element_read_past_the_end_is_reported() {
+    // e14-modify-at-index.ow Q2: by a Set and by a Modify the game gave
+    // [0, 7] for the element, the simulator [7].
+    let o = |body: &str| {
+        run(&prog(&format!(
+            r#"rule("r") {{ event {{ Ongoing - Global; }} actions {{
+                Global.a = Array(10, 20, 30);
+                {body}
+            }} }}"#
+        )))
+    };
+    let id = "array.append-past-end";
+    for body in [
+        "Global.a[3] = Append To Array(Global.a[3], 7);",
+        "Global.b = Append To Array(Value In Array(Global.a, 5), 7);",
+        "Modify Global Variable At Index(a, 3, Append To Array, 7);",
+    ] {
+        let o = o(body);
+        assert!(relies_on(&o, id), "{body}: {:?}", relied(&o));
+    }
+    for body in [
+        // Inside the array, also where the element is 0.
+        "Global.b = Append To Array(Global.a[2], 7);",
+        "Global.a[0] = 0; Global.b = Append To Array(Global.a[0], 7);",
+        "Modify Global Variable At Index(a, 2, Append To Array, 7);",
+        // Not read in game: a 0 in a variable or as written, Null, and an
+        // element of a value that is no array.
+        "Global.b = Append To Array(Global.c, 7);",
+        "Global.b = Append To Array(0, 7);",
+        "Global.b = Append To Array(Null, 7);",
+        "Global.b = Append To Array(Value In Array(5, 3), 7);",
+        // Read past the end, but not what is appended to.
+        "Global.b = Append To Array(Global.a, Global.a[3]);",
+        "Global.b = Append To Array(Array(Global.a[3]), 7);",
+        "Global.b = Global.a[3];",
+        "Modify Global Variable At Index(a, 3, Add, 7);",
+    ] {
+        let o = o(body);
+        assert!(!relies_on(&o, id), "{body}: {:?}", relied(&o));
     }
 }

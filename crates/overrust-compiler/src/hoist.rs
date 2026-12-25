@@ -52,7 +52,7 @@ use overrust_syntax::intern::FxBuild;
 
 type FxHashSet<T> = std::collections::HashSet<T, FxBuild>;
 use overrust_workshop::count::Counter;
-use overrust_workshop::ir::{Expr, ExprId, Program, Stmt, VarIdx, VarScope};
+use overrust_workshop::ir::{Expr, ExprId, Program, Rule, Stmt, VarIdx, VarScope};
 use overrust_workshop::sim::Profile;
 use std::sync::OnceLock;
 
@@ -257,6 +257,16 @@ fn effects(p: &Program, s: &Stmt, out: &mut Effects) {
             body.iter().for_each(|s| effects(p, s, out));
         }
     }
+}
+
+/// The variables `stmts` write, a `For`'s counter included.
+pub(crate) fn writes_of<'a>(
+    p: &Program,
+    stmts: impl Iterator<Item = &'a Stmt>,
+) -> FxHashSet<(VarScope, u16)> {
+    let mut fx = Effects::default();
+    stmts.for_each(|s| effects(p, s, &mut fx));
+    fx.writes
 }
 
 /// Facts about an expression, computed once per expression.
@@ -770,6 +780,13 @@ struct Pass {
     /// Saw a move out of a loop that costs elements: only the work it
     /// saves could justify it, which needs a profile.
     wants_profile: bool,
+    /// With a profile: the moves weighed whose code the profile never ran
+    /// (see [`Hoisted::blind`]): the rule of each, the pair (rule,
+    /// expression) once.
+    blind: Vec<usize>,
+    blind_seen: FxHashSet<(usize, ExprId)>,
+    /// The rule being hoisted.
+    rule: usize,
     /// Measuring what the profile could change (`at_stake`): every move
     /// out of a loop that is safe is made, whatever it costs, and `stake`
     /// adds up the elements those moves cost.
@@ -780,6 +797,10 @@ struct Pass {
     hot: bool,
     /// Loops around the block being hoisted.
     loops: u32,
+    /// Blocks of the rule around the block being hoisted (0: the rule's
+    /// own actions), and whether the rule's action it is under never ran.
+    nest: u32,
+    top_unseen: bool,
 }
 
 /// The effects of a block's statements, indexed so that what a range of
@@ -943,6 +964,30 @@ impl Pass {
             } else {
                 -(d_elements + self.rate * d_work)
             };
+            // Code the profile never ran has no work in it, so a move out
+            // of it that costs elements and is paid for by the work it
+            // saves is declined as if the code were cold, which it may
+            // not be (it may start after the profile ends). (A move that
+            // saves elements and costs work is made at no cost there:
+            // it can only be dropped for a few elements, which is not
+            // worth a longer profile.) Only
+            // under an action of the rule that never ran (a branch not
+            // taken, in an action that ran, is not late), and in a loop
+            // that runs often enough per entry to repay the move (`counted`):
+            // the work a move out of another could save is too little to
+            // look for.
+            if self.rate > 0.0
+                && most == 0
+                && (self.nest == 0 || self.top_unseen)
+                && needs_work
+                && self.counted(list, v)
+                && !self.blind_seen.contains(&(self.rule, e))
+                && self.slot_for(p, stmts, held, e, first, last).is_some()
+                && self.safe(p, e, sh, spans, first, last)
+            {
+                self.blind_seen.insert((self.rule, e));
+                self.blind.push(self.rule);
+            }
             if score <= 1e-9 || best.is_some_and(|b| b.3 >= score) {
                 if needs_work && self.rate == 0.0 && !self.wants_profile {
                     self.wants_profile = self.safe(p, e, sh, spans, first, last);
@@ -978,6 +1023,17 @@ impl Pass {
         let depth = list.iter().map(|(_, o)| o.depth).max().unwrap_or(0);
         let trips = list.iter().map(|(_, o)| o.trips).max().unwrap_or(1);
         self.loops + depth >= 2 || trips as f64 * (values - 1.0) >= TRIP_BREAK_EVEN
+    }
+
+    /// Whether the loops around the copies have constant bounds and run
+    /// them often enough per entry to repay the move (`TRIP_BREAK_EVEN`
+    /// evaluations saved): the half of [`Pass::hot`] that does not rest on
+    /// loops of unknown length. A longer profile is worth its time for
+    /// that, and not for a loop nested in a rule-level loop that may run
+    /// once.
+    fn counted(&self, list: &[(ExprId, Occ)], values: f64) -> bool {
+        let trips = list.iter().map(|(_, o)| o.trips).max().unwrap_or(1);
+        trips as f64 * (values - 1.0) >= TRIP_BREAK_EVEN
     }
 
     /// A temporary free over the statements `first..=last` of the current
@@ -1155,9 +1211,14 @@ impl Pass {
             }
             let looping = u32::from(s_is_loop);
             self.loops += looping;
+            if self.nest == 0 {
+                self.top_unseen = r.entries == 0;
+            }
+            self.nest += 1;
             for (b, rk) in kids.into_iter().zip(r.kids.iter_mut()) {
                 self.block(p, b, rk);
             }
+            self.nest -= 1;
             self.loops -= looping;
             for &t in &across {
                 self.live[t] -= 1;
@@ -1241,7 +1302,7 @@ fn free_globals(p: &Program, n: usize) -> Vec<u16> {
 }
 
 /// What [`hoist`] did.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Hoisted {
     pub moved: u32,
     /// Without a profile: a move out of a loop was possible that costs
@@ -1250,6 +1311,13 @@ pub struct Hoisted {
     /// most as often as the range is entered, so a move that saves
     /// elements costs at most one action per entry.
     pub wants_profile: bool,
+    /// With a profile: the moves that would be priced by the work in code
+    /// the profile never ran (it counted no entry, in any scenario, of the
+    /// rule's action they are under), weighed at no work, as cold code. One
+    /// entry for each, the index of its rule. Whether the code is cold is
+    /// not known: it may start after the profile's last second, which a
+    /// longer profile would show.
+    pub blind: Vec<usize>,
     /// The elements the moves that need the work they save would cost; set
     /// only by [`at_stake`].
     pub stake: u32,
@@ -1288,10 +1356,15 @@ fn run(p: &mut Program, profile: Option<&Profile>, goal: Goal, probe: bool) -> H
     let temps = free_globals(p, MAX_TEMPS);
     let mut pass = Pass {
         wants_profile: false,
+        blind: Vec::new(),
+        blind_seen: FxHashSet::default(),
+        rule: 0,
         probe,
         stake: 0,
         hot: false,
         loops: 0,
+        nest: 0,
+        top_unseen: false,
         rate: if profile.is_some() { goal.rate() } else { 0.0 },
         seconds: profile.map_or(1.0, |pr| pr.seconds.max(1e-9)),
         temps,
@@ -1320,6 +1393,7 @@ fn run(p: &mut Program, profile: Option<&Profile>, goal: Goal, probe: bool) -> H
         let high = runs_block(&r.actions, high, &mut 0);
         let low = runs_block(&r.actions, low, &mut 0);
         let mut runs = with_entries(low, &high);
+        pass.rule = i;
         pass.block(p, &mut r.actions, &mut runs);
     }
     p.rules = rules;
@@ -1346,6 +1420,7 @@ fn run(p: &mut Program, profile: Option<&Profile>, goal: Goal, probe: bool) -> H
     Hoisted {
         moved: pass.hoisted,
         wants_profile: pass.wants_profile,
+        blind: pass.blind,
         stake: pass.stake,
         hot: pass.hot,
     }
@@ -1361,6 +1436,20 @@ pub(crate) fn random_values() -> &'static [ValueId] {
 /// that reads it, never be assigned to a variable.
 pub(crate) fn reads_local(p: &Program, e: ExprId) -> bool {
     Facts::default().shape(p, e).local
+}
+
+/// Whether an expression reads the world (a position, a player, ...): not
+/// a variable, a constant or arithmetic on them.
+pub(crate) fn reads_world(p: &Program, e: ExprId) -> bool {
+    Facts::default().shape(p, e).world
+}
+
+/// The variables the actions of a rule write, and whether one of them may
+/// change what the world reads.
+pub(crate) fn rule_effects(p: &Program, r: &Rule) -> (FxHashSet<(VarScope, u16)>, bool) {
+    let mut fx = Effects::default();
+    r.actions.iter().for_each(|s| effects(p, s, &mut fx));
+    (fx.writes, fx.world)
 }
 
 /// Whether evaluating an expression draws random values.

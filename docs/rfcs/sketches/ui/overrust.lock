@@ -1,0 +1,8 @@
+# Written by overrust. Commit it; do not edit it.
+version = 1
+
+[[package]]
+name = "entity"
+version = "0.0.0"
+source = "path+../entity"
+dependencies = []

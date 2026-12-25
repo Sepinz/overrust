@@ -85,7 +85,7 @@ elements are in the caller's: price those calls with this table.
 | `fn Hud::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Hud::destroy(&mut self)` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn Hud::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
-| `fn WorldText::create(make: fn()) -> Self` | 39 | 2 | 1 | 1 | 0 | fixed |
+| `fn WorldText::create(make: fn()) -> Self` | 38 | 2 | 1 | 1 | 0 | fixed |
 | `fn WorldText::none() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldText::raw(&self) -> Any` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldText::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
@@ -97,7 +97,7 @@ elements are in the caller's: price those calls with this table.
 | `fn HudBar::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn HudBar::destroy(&mut self)` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn HudBar::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
-| `fn WorldBar::create(make: fn()) -> Self` | 41 | 2 | 1 | 1 | 0 | fixed |
+| `fn WorldBar::create(make: fn()) -> Self` | 40 | 2 | 1 | 1 | 0 | fixed |
 | `fn WorldBar::none() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldBar::raw(&self) -> Any` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldBar::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
@@ -106,9 +106,11 @@ elements are in the caller's: price those calls with this table.
 | `fn Pool::empty() -> Self` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Pool::len(&self) -> Number` | 3 | 0 | 0 | 0 | 0 | fixed |
 | `fn Pool::holds(&self, owner: Player) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
+| `fn Pool::raw_at(&self, i: Number) -> Any` | 5 | 0 | 0 | 0 | 0 | fixed |
+| `fn Pool::raw_of(&self, owner: Player) -> Any` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn Pool::keep(&mut self, h: H, owner: Player, max: Number)` | 30 | 3 | 0 | 0 | 0 | fixed |
-| `fn Pool::release(&mut self, owner: Player)` | 44 | 5 | 0 | 0 | 0 | fixed |
-| `fn Pool::release_gone(&mut self)` | 48 | 4 | 0 | 0 | 0 | fixed |
+| `fn Pool::release(&mut self, owner: Player)` | 41 | 5 | 0 | 0 | 0 | fixed |
+| `fn Pool::release_gone(&mut self)` | 45 | 4 | 0 | 0 | 0 | fixed |
 | `fn Pool::recycle_oldest(&mut self)` | 14 | 0 | 0 | 0 | 0 | fixed |
 | `fn Pool::clear(&mut self)` | 14 | 1 | 0 | 0 | 0 | fixed |
 | `fn discard<H: Handle>(h: H) -> H` | 13 | 1 | 0 | 0 | 0 | fixed |
@@ -118,8 +120,8 @@ elements are in the caller's: price those calls with this table.
 | `fn texts_fit(n: Number, reserve: Number) -> Bool` | 11 | 0 | 0 | 0 | 0 | fixed |
 | `fn checked_text(make: fn()) -> TextId` | 35 | 2 | 1 | 1 | 0 | fixed |
 | `fn Throttle::calm() -> Self` | 2 | 0 | 0 | 0 | 0 | fixed |
-| `fn Throttle::update(&mut self, busy: Number, over: Number, gap: Number)` | 68 | 5 | 0 | 0 | 0 | fixed |
-| `fn Throttle::observe(&mut self, reading: Number, busy: Number, over: Number, gap: Number)` | 69 | 5 | 0 | 0 | 0 | fixed |
+| `fn Throttle::update(&mut self, busy: Number, over: Number, gap: Number)` | 65 | 5 | 0 | 0 | 0 | fixed |
+| `fn Throttle::observe(&mut self, reading: Number, busy: Number, over: Number, gap: Number)` | 66 | 5 | 0 | 0 | 0 | fixed |
 | `fn Throttle::level(&self) -> Number` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Throttle::is_calm(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
 | `fn Throttle::allows(&self, up_to: Number) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
@@ -221,14 +223,14 @@ elements are in the caller's: price those calls with this table.
 
 | Function | Elements | Variables | Strings | Texts | Entities | Arguments |
 |---|---:|---:|---:|---:|---:|---|
-| `fn flat(v: Vector) -> Vector` | 9 | 0 | 0 | 0 | 0 | depends on arguments: reads `v` 2 times |
-| `fn flat_distance(a: Vector, b: Vector) -> Number` | 19 | 0 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times, reads `b` 2 times |
-| `fn flat_direction(a: Vector, b: Vector) -> Vector` | 19 | 0 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times, reads `b` 2 times |
+| `fn flat(v: Vector) -> Vector` | 8 | 0 | 0 | 0 | 0 | depends on arguments: reads `v` 2 times |
+| `fn flat_distance(a: Vector, b: Vector) -> Number` | 17 | 0 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times, reads `b` 2 times |
+| `fn flat_direction(a: Vector, b: Vector) -> Vector` | 17 | 0 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times, reads `b` 2 times |
 | `fn midpoint(a: Vector, b: Vector) -> Vector` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn within(p: Vector, center: Vector, radius: Number) -> Bool` | 9 | 0 | 0 | 0 | 0 | fixed |
 | `fn in_box(p: Vector, lo: Vector, hi: Vector) -> Bool` | 53 | 0 | 0 | 0 | 0 | depends on arguments: reads `p` 6 times, reads `lo` 3 times, reads `hi` 3 times |
 | `fn rotate_y(v: Vector, degrees: Number) -> Vector` | 34 | 0 | 0 | 0 | 0 | depends on arguments: reads `v` 5 times, reads `degrees` 4 times |
-| `fn on_circle(center: Vector, radius: Number, degrees: Number) -> Vector` | 18 | 0 | 0 | 0 | 0 | depends on arguments: reads `radius` 2 times, reads `degrees` 2 times |
+| `fn on_circle(center: Vector, radius: Number, degrees: Number) -> Vector` | 17 | 0 | 0 | 0 | 0 | depends on arguments: reads `radius` 2 times, reads `degrees` 2 times |
 
 ## `std::zone`
 

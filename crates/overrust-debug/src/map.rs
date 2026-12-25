@@ -9,15 +9,39 @@
 
 use overrust_compiler::Compilation;
 use overrust_compiler::debuginfo::DebugInfo;
-use overrust_compiler::srcmap::{LineIndex, SourceLines};
+use overrust_compiler::srcmap::{Frame, LineIndex, SourceLines};
 use overrust_syntax::SourceMap;
 use overrust_workshop::Program;
-use overrust_workshop::sim::debug::{ActionList, EntryKind, layout};
+use overrust_workshop::sim::debug::{ActionList, EntryKind, VarRef, layout};
 use std::collections::{HashMap, HashSet};
 
-/// An action on a line: its list, its entry, and the index of the line's
-/// frame in the action's chain, counted from the outermost.
-pub type LineAction = (u32, u32, u32);
+/// An action on a line: its list, its entry, the index of the line's
+/// frame in the action's chain, counted from the outermost, and the place
+/// it runs for ([`Place::copy`]).
+pub type LineAction = (u32, u32, u32, u32);
+
+/// Most frames of shared statements inside one another, and the frame that
+/// calls them (`outline::kinds::MAX_DEPTH`).
+const SHARED_DEPTH: usize = 4;
+
+/// Where a thread is, as the source has it: statements the compiler shared
+/// between places are where the place that runs them has them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The interned chain ([`NO_CHAIN`]: no source).
+    pub chain: u32,
+    /// How many calls of the source deep.
+    pub depth: usize,
+    /// Which copy of shared statements (0: none are running).
+    pub copy: u32,
+    /// The list that runs, outside any shared statements, and the entry in
+    /// it, then in each list of shared statements inside: later in the
+    /// source's order, a greater `path`.
+    pub list: usize,
+    pub path: [usize; SHARED_DEPTH],
+    /// The action that runs: its list and entry.
+    pub at: (usize, usize),
+}
 
 /// A source position of an action: one frame of its inline chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -51,9 +75,14 @@ pub struct DebugMap {
     at: Vec<Vec<u32>>,
     /// The simulator's action lists.
     pub lists: Vec<ActionList>,
+    /// Statements the compiler shared between places.
+    shared: Shared,
     /// Actions on each (file, line): (list, entry, the frame's index in
     /// its chain counted from the outermost).
     by_line: HashMap<(u32, u32), Vec<LineAction>>,
+    /// The entries that write a value for a call (sorted), by list and
+    /// then by copy: see [`Self::hand`].
+    hands: Vec<Vec<(usize, Hand)>>,
     /// Name of each rule of the simulated program.
     pub rules: Vec<String>,
     /// The compiler's debug information, when the source is OverRust.
@@ -61,6 +90,38 @@ pub struct DebugMap {
     /// (file, line) of each `continue`. The compiler emits no action for
     /// one: it moves what follows the `if` into the branches that go on.
     continues: HashSet<(u32, u32)>,
+}
+
+/// An action of a copy (0: outside shared statements): the copy, its list
+/// and the entry.
+pub type At = (u32, usize, usize);
+
+/// The lists of statements shared between places, and each place's copy.
+#[derive(Default)]
+struct Shared {
+    /// By list: is it shared statements? It is a frame of its own, but no
+    /// call of the source.
+    lists: Vec<bool>,
+    /// By list and entry (rows end early): does it call them?
+    calls: Vec<Vec<bool>>,
+    /// The copy each call runs, by entry (0, or a row that ends early: the
+    /// action is no such call). Rows as in [`Shared::row_of`].
+    next: Vec<Vec<u32>>,
+    /// Of copy `k + 1`: its list, and the chain of each entry.
+    copies: Vec<(usize, Vec<u32>)>,
+    /// Of copy `k + 1`: the call that runs it.
+    callers: Vec<At>,
+}
+
+/// Whose value an action writes: a parameter is written by the caller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hand {
+    /// The call's that writes it.
+    Own,
+    /// The call's that is made next.
+    Call,
+    /// A thread's that is started next.
+    Start,
 }
 
 impl DebugMap {
@@ -84,28 +145,20 @@ impl DebugMap {
                     row.push(NO_CHAIN);
                     continue;
                 };
-                let chain: Vec<Loc> = lines
-                    .chain_origins(index.line(o.span.lo))
-                    .into_iter()
-                    .map(|(f, origin)| {
-                        let item = c
-                            .origins
-                            .get(origin)
-                            .and_then(|o| debug.as_ref()?.item_at(o.span.lo))
-                            .unwrap_or_else(|| rule_name(prog, list.rule));
-                        Loc {
-                            file: b.file_id(&f.file),
-                            line: f.line,
-                            column: f.column,
-                            origin: origin as u32,
-                            item: b.name(item),
-                        }
-                    })
-                    .collect();
-                row.push(b.chain(chain));
+                let frames = lines.chain_origins(index.line(o.span.lo));
+                row.push(b.source(c, &lines, frames, rule_name(prog, list.rule)));
             }
             at.push(row);
         }
+        let shared = match &debug {
+            Some(d) => Shared::new(&d.shared, &lists, |list, entry, stands| {
+                let own = b.chains.get(at[list][entry] as usize)?[0].origin;
+                let place = *stands.get(&own)?;
+                let rule = rule_name(prog, lists[list].rule);
+                Some(b.source(c, &lines, lines.origin_chain(place), rule))
+            }),
+            None => Shared::none(&lists),
+        };
         let continues = debug
             .iter()
             .flat_map(|d| &d.continues)
@@ -117,7 +170,7 @@ impl DebugMap {
             .collect();
         DebugMap {
             continues,
-            ..b.finish(lists, at, prog, debug)
+            ..b.finish(lists, at, prog, debug, shared)
         }
     }
 
@@ -157,10 +210,12 @@ impl DebugMap {
                 .collect();
             at.push(row);
         }
-        b.finish(lists, at, prog, None)
+        let shared = Shared::none(&lists);
+        b.finish(lists, at, prog, None, shared)
     }
 
-    /// The chain of an action, innermost first (empty: no source).
+    /// The chain of an action, innermost first (empty: no source). Of a
+    /// shared statement, the first place's: see [`Self::chain_in`].
     pub fn chain(&self, list: usize, entry: usize) -> &[Loc] {
         match self.at.get(list).and_then(|r| r.get(entry)) {
             Some(&c) if c != NO_CHAIN => &self.chains[c as usize],
@@ -168,17 +223,159 @@ impl DebugMap {
         }
     }
 
-    /// The interned chain id of an action ([`NO_CHAIN`] for none).
-    pub fn chain_id(&self, list: usize, entry: usize) -> u32 {
-        self.at
-            .get(list)
-            .and_then(|r| r.get(entry))
-            .copied()
-            .unwrap_or(NO_CHAIN)
+    /// The action physical frame `k` is at: an outer frame points past its
+    /// call.
+    pub fn entry_of(&self, frames: &[(usize, usize)], k: usize) -> (usize, usize) {
+        let (list, pc) = frames[k];
+        let len = self.lists.get(list).map_or(0, |l| l.srcs.len());
+        let entry = if k + 1 < frames.len() {
+            pc.saturating_sub(1)
+        } else {
+            pc
+        };
+        (list, entry.min(len.saturating_sub(1)))
+    }
+
+    /// Whether physical frame `k` has a frame of shared statements inside
+    /// it, which says where in the source both are.
+    pub fn goes_on(&self, frames: &[(usize, usize)], k: usize) -> bool {
+        frames.get(k + 1).is_some_and(|f| self.is_shared(f.0))
+    }
+
+    /// The frame outside shared statements that runs physical frame `k`,
+    /// and which copy that is (`None`: not known).
+    pub fn copy_at(&self, frames: &[(usize, usize)], k: usize) -> (usize, Option<u32>) {
+        let mut base = k;
+        while base > 0 && self.is_shared(frames[base].0) {
+            base -= 1;
+        }
+        let copy = (base..k).try_fold(0, |copy, j| {
+            let (list, entry) = self.entry_of(frames, j);
+            self.shared.next_of((copy, list, entry))
+        });
+        (base, copy)
+    }
+
+    /// The interned chain of physical frame `k` ([`NO_CHAIN`] for none).
+    pub fn chain_in(&self, frames: &[(usize, usize)], k: usize) -> u32 {
+        self.chain_of_copy(self.copy_at(frames, k).1, self.entry_of(frames, k))
+    }
+
+    /// The interned chain of an action of a copy ([`Self::copy_at`]).
+    pub fn chain_of_copy(&self, copy: Option<u32>, (list, entry): (usize, usize)) -> u32 {
+        let row = match copy {
+            Some(0) if self.is_shared(list) => None,
+            Some(0) => self.at.get(list),
+            Some(c) => self.shared.copies.get(c as usize - 1).map(|x| &x.1),
+            None => None,
+        };
+        row.and_then(|r| r.get(entry)).copied().unwrap_or(NO_CHAIN)
+    }
+
+    /// Where a thread with these physical frames is.
+    pub fn place(&self, frames: &[(usize, usize)]) -> Place {
+        let last = frames.len() - 1;
+        let at = self.entry_of(frames, last);
+        let (base, copy) = self.copy_at(frames, last);
+        let mut path = [0; SHARED_DEPTH];
+        for (to, k) in path.iter_mut().zip(base..=last) {
+            *to = self.entry_of(frames, k).1;
+        }
+        Place {
+            chain: self.chain_of_copy(copy, at),
+            depth: self.depth(frames),
+            copy: copy.unwrap_or(0),
+            list: frames[base].0,
+            path,
+            at,
+        }
+    }
+
+    /// Whether the action only calls shared statements: no action of the
+    /// source, whose first is the one it calls.
+    pub fn calls_shared(&self, at: (usize, usize)) -> bool {
+        self.shared.calls.get(at.0).and_then(|r| r.get(at.1)) == Some(&true)
     }
 
     pub fn chain_of(&self, id: u32) -> &[Loc] {
         self.chains.get(id as usize).map_or(&[], Vec::as_slice)
+    }
+
+    /// Is this list a run of statements the compiler shared between places?
+    fn is_shared(&self, list: usize) -> bool {
+        self.shared.lists.get(list) == Some(&true)
+    }
+
+    /// How many calls deep the last of these physical frames is.
+    pub fn depth(&self, frames: &[(usize, usize)]) -> usize {
+        frames.iter().filter(|f| !self.is_shared(f.0)).count()
+    }
+
+    /// Whose value an action writes.
+    pub fn hand(&self, at: At) -> Hand {
+        let row = self
+            .hands
+            .get(self.row_of(at))
+            .map_or(&[][..], Vec::as_slice);
+        row.binary_search_by_key(&at.2, |x| x.0)
+            .map_or(Hand::Own, |k| row[k].1)
+    }
+
+    /// The row of `hands` with an action: its list's, or its copy's.
+    pub fn row_of(&self, at: At) -> usize {
+        self.shared.row_of(at)
+    }
+
+    /// The compiler's origin of an action, where its copy has it.
+    pub fn origin_at(&self, (copy, list, entry): At) -> Option<u32> {
+        let row = match copy {
+            0 => self.at.get(list)?,
+            c => &self.shared.copies.get(c as usize - 1)?.1,
+        };
+        let loc = self.chain_of(*row.get(entry)?).first()?;
+        (loc.origin != u32::MAX).then_some(loc.origin)
+    }
+
+    /// The list each copy runs (0: every list outside shared statements).
+    pub fn copies(&self) -> impl Iterator<Item = (u32, usize)> {
+        let own = (0..self.lists.len()).filter(|&l| !self.is_shared(l));
+        let copies = (1..).zip(self.shared.copies.iter().map(|c| c.0));
+        own.map(|l| (0, l)).chain(copies)
+    }
+
+    /// The action written after `at`, into shared statements at a call of
+    /// them and out of them at their end.
+    pub fn after(&self, (copy, list, entry): At) -> Option<At> {
+        let mut at = (copy, list, entry + 1);
+        loop {
+            if at.2 >= self.lists[at.1].kinds.len() {
+                let (from, l, call) = *self.shared.callers.get((at.0 as usize).checked_sub(1)?)?;
+                at = (from, l, call + 1);
+            } else if let Some(inside) = self.shared.next_of(at) {
+                at = (inside, self.shared.copies[inside as usize - 1].0, 0);
+            } else {
+                return Some(at);
+            }
+        }
+    }
+
+    /// The variable the action at `(list, entry)`, whose chain is `chain`,
+    /// writes and its origin. A player variable is taken for the event
+    /// player's, as a local's is.
+    pub fn writes(
+        &self,
+        (list, entry): (usize, usize),
+        chain: u32,
+        player: Option<u8>,
+    ) -> Option<(VarRef, u32)> {
+        let (global, slot) = (*self.lists.get(list)?.writes.get(entry)?)?;
+        let var = if global {
+            VarRef::Global(slot)
+        } else {
+            VarRef::Player(player?, slot)
+        };
+        let origin = self.chain_of(chain).first().map_or(u32::MAX, |l| l.origin);
+        Some((var, origin))
     }
 
     pub fn kind(&self, list: usize, entry: usize) -> Option<EntryKind> {
@@ -250,6 +447,85 @@ impl DebugMap {
     }
 }
 
+impl Shared {
+    /// Of a program that shares nothing.
+    fn none(lists: &[ActionList]) -> Shared {
+        Shared {
+            lists: vec![false; lists.len()],
+            calls: vec![Vec::new(); lists.len()],
+            ..Shared::default()
+        }
+    }
+
+    /// A row for each list, then one for each copy.
+    fn row_of(&self, (copy, list, _): At) -> usize {
+        match copy {
+            0 => list,
+            c => self.lists.len() + c as usize - 1,
+        }
+    }
+
+    /// The copy a call of shared statements runs.
+    fn next_of(&self, at: At) -> Option<u32> {
+        let row = self.next.get(self.row_of(at))?;
+        row.get(at.2).copied().filter(|&c| c != 0)
+    }
+
+    /// `chain(list, entry, stands)`: the chain of an entry of shared
+    /// statements, at the place where their origins stand for `stands`.
+    fn new(
+        found: &overrust_workshop::ir::Shared,
+        lists: &[ActionList],
+        mut chain: impl FnMut(usize, usize, &HashMap<u32, u32>) -> Option<u32>,
+    ) -> Shared {
+        let of_rule: HashMap<usize, usize> =
+            lists.iter().enumerate().map(|(i, l)| (l.rule, i)).collect();
+        let list = |rule: u32| of_rule.get(&(rule as usize)).copied();
+        let mut out = Shared::none(lists);
+        for l in found.bodies.iter().filter_map(|&r| list(r)) {
+            out.lists[l] = true;
+        }
+        // The entry of a rule's `n`th call.
+        let call = |(rule, n): (u32, u32)| {
+            let l = list(rule)?;
+            let calls = |k: &EntryKind| matches!(k, EntryKind::Action { call: true, .. });
+            let mut at = (lists[l].kinds.iter().enumerate()).filter(|(_, k)| calls(k));
+            Some((l, at.nth(n as usize)?.0))
+        };
+        // A place's callers are numbered before it.
+        let mut copies: Vec<_> = found.copies.iter().collect();
+        copies.sort_by_key(|c| c.path.len());
+        for c in copies {
+            let Some(body) = list(c.body) else { continue };
+            let at: Option<Vec<_>> = c.path.iter().map(|&x| call(x)).collect();
+            let Some((last, before)) = at.as_deref().and_then(<[_]>::split_last) else {
+                continue;
+            };
+            let from = before
+                .iter()
+                .try_fold(0, |copy, &(l, e)| out.next_of((copy, l, e)));
+            let Some(from) = from else { continue };
+            let stands: HashMap<u32, u32> = (c.stands.iter())
+                .filter_map(|(x, y)| Some((x.index()? as u32, y.index()? as u32)))
+                .collect();
+            let row = (0..lists[body].srcs.len())
+                .map(|e| chain(body, e, &stands).unwrap_or(NO_CHAIN))
+                .collect();
+            out.copies.push((body, row));
+            out.callers.push((from, last.0, last.1));
+            let row = &mut out.calls[last.0];
+            row.resize(row.len().max(last.1 + 1), false);
+            row[last.1] = true;
+            let row = out.row_of((from, last.0, last.1));
+            out.next.resize(out.next.len().max(row + 1), Vec::new());
+            let row = &mut out.next[row];
+            row.resize(row.len().max(last.1 + 1), 0);
+            row[last.1] = out.copies.len() as u32;
+        }
+        out
+    }
+}
+
 fn rule_name(prog: &Program, rule: usize) -> &str {
     prog.rules.get(rule).map_or("rule", |r| r.name.as_str())
 }
@@ -309,15 +585,60 @@ impl Builder {
         i
     }
 
+    /// The chain of `frames`, which are in rule `rule` of the output.
+    fn source<'l>(
+        &mut self,
+        c: &Compilation,
+        lines: &'l SourceLines,
+        mut frames: Vec<(&'l Frame, usize)>,
+        rule: &str,
+    ) -> u32 {
+        let debug = c.debug.as_ref();
+        // A subroutine written in place still has its callers.
+        while let Some(&call) = frames
+            .last()
+            .and_then(|f| debug?.in_place.get(&(f.1 as u32)))
+        {
+            let up = lines.origin_chain(call);
+            if up.is_empty() {
+                break;
+            }
+            frames.extend(up);
+        }
+        let chain: Vec<Loc> = frames
+            .into_iter()
+            .map(|(f, origin)| {
+                let item = c
+                    .origins
+                    .get(origin)
+                    .and_then(|o| debug?.item_at(o.span.lo))
+                    .unwrap_or(rule);
+                Loc {
+                    file: self.file_id(&f.file),
+                    line: f.line,
+                    column: f.column,
+                    origin: origin as u32,
+                    item: self.name(item),
+                }
+            })
+            .collect();
+        self.chain(chain)
+    }
+
     fn finish(
         self,
         lists: Vec<ActionList>,
         at: Vec<Vec<u32>>,
         prog: &Program,
         debug: Option<DebugInfo>,
+        shared: Shared,
     ) -> DebugMap {
         let mut by_line: HashMap<(u32, u32), Vec<LineAction>> = HashMap::new();
-        for (li, row) in at.iter().enumerate() {
+        let own = (at.iter().enumerate())
+            .filter(|(li, _)| shared.lists.get(*li) != Some(&true))
+            .map(|(li, row)| (0, li, row));
+        let copies = (shared.copies.iter().zip(1..)).map(|((li, row), copy)| (copy, *li, row));
+        for (copy, li, row) in own.chain(copies) {
             for (e, &c) in row.iter().enumerate() {
                 if c == NO_CHAIN {
                     continue;
@@ -325,24 +646,28 @@ impl Builder {
                 let chain = &self.chains[c as usize];
                 for (k, loc) in chain.iter().rev().enumerate() {
                     let v = by_line.entry((loc.file, loc.line)).or_default();
-                    let item = (li as u32, e as u32, k as u32);
+                    let item = (li as u32, e as u32, k as u32, copy);
                     if !v.contains(&item) {
                         v.push(item);
                     }
                 }
             }
         }
-        DebugMap {
+        let mut map = DebugMap {
+            hands: Vec::new(),
             files: self.files,
             texts: self.texts,
             names: self.names,
             chains: self.chains,
             at,
             lists,
+            shared,
             by_line,
             rules: prog.rules.iter().map(|r| r.name.clone()).collect(),
             debug,
             continues: HashSet::new(),
-        }
+        };
+        map.hands = crate::spill::hands(&map);
+        map
     }
 }

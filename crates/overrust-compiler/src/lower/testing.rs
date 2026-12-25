@@ -141,6 +141,33 @@ fn test_info(
     t
 }
 
+/// What the tests of `tested` write ([`Lowered::test_writes`]) as the
+/// variables of `mode`, matched by name: the mode is lowered without its
+/// tests, and a package only the tests use may number its variables
+/// otherwise.
+pub fn test_writes_in(tested: &Lowered, mode: &Lowered) -> Vec<(VarScope, u16)> {
+    fn list(l: &Lowered, s: VarScope) -> &[VarInfo] {
+        match s {
+            VarScope::Global => &l.globals,
+            VarScope::Player => &l.players,
+        }
+    }
+    let mut out = Vec::new();
+    for &(s, i) in &tested.test_writes {
+        let Some(name) = list(tested, s)
+            .iter()
+            .find(|v| v.idx.0 == i)
+            .map(|v| v.name)
+        else {
+            continue;
+        };
+        if let Some(v) = list(mode, s).iter().find(|v| v.name == name) {
+            out.push((s, v.idx.0));
+        }
+    }
+    out
+}
+
 /// The program's `#[test]` functions, in source order.
 pub fn tests(ast: &Ast, int: &mut Interner) -> Vec<TestInfo> {
     let test = int.intern("test");
@@ -159,6 +186,41 @@ pub fn tests(ast: &Ast, int: &mut Interner) -> Vec<TestInfo> {
 }
 
 impl<'a> Lowerer<'a> {
+    /// The global and player variables the tests may write, for W0609
+    /// (D3). Read from the source: a test is lowered here for its
+    /// diagnostics only, and the functions it runs as subroutines are not.
+    fn note_test_writes(&mut self, tests: &[&Item]) {
+        let bodies: Vec<&Block> = tests
+            .iter()
+            .filter_map(|i| match &i.kind {
+                ItemKind::Fn(f) => Some(&f.body),
+                _ => None,
+            })
+            .collect();
+        for item in &self.ast.items {
+            let (scope, d) = match &item.kind {
+                ItemKind::Global(d) => (VarScope::Global, d),
+                ItemKind::Player(d) => (VarScope::Player, d),
+                _ => continue,
+            };
+            if !bodies.iter().any(|b| self.block_may_write(b, d.name.sym)) {
+                continue;
+            }
+            // A struct variable is one Workshop variable per leaf, each
+            // declared where the struct variable is.
+            let list = match scope {
+                VarScope::Global => &self.globals,
+                VarScope::Player => &self.players,
+            };
+            let found: Vec<(VarScope, u16)> = list
+                .iter()
+                .filter(|v| v.span == d.name.span)
+                .map(|v| (scope, v.idx.0))
+                .collect();
+            self.test_writes.extend(found);
+        }
+    }
+
     fn test_items(&self) -> Vec<&'a Item> {
         let ast = self.ast;
         ast.items
@@ -186,6 +248,7 @@ impl<'a> Lowerer<'a> {
             }
         }
         let Some(want) = self.test else {
+            self.note_test_writes(&items);
             self.count_tests = true;
             self.assigned = Default::default();
             for item in items {
@@ -202,7 +265,7 @@ impl<'a> Lowerer<'a> {
                 let locals = self.locals.len();
                 let calls = self.sub_calls.len();
                 let rules = self.rules.len();
-                let vis = (self.vis.len(), self.vis_at.len());
+                let vis = (self.vis.len(), self.vis_at.len(), self.vis_writes.len());
                 self.lower_test(item);
                 // Checked, not kept.
                 self.rules.truncate(rules);
@@ -212,6 +275,8 @@ impl<'a> Lowerer<'a> {
                 self.sub_flow.truncate(calls);
                 self.vis.truncate(vis.0);
                 self.vis_at.truncate(vis.1);
+                self.vis_owner.truncate(vis.1);
+                self.vis_writes.truncate(vis.2);
             }
             return;
         };

@@ -143,16 +143,16 @@ rule("OverRust constant table verification")
 	{
 		Disable Built-In Game Mode Completion;
 		Create HUD Text(All Players(All Teams), Custom String("OverRust constant table verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Global.one = 1;
 		Global.stage = 1;
 		Global._hoist21 = Global.copy[5 * Global.one];
 		Global.detail = Custom String("count {0} (6)   last {1} (120)", Count Of(Global.copy), Global._hoist21);
 		If((Count Of(Global.copy) == 6) && (Global._hoist21 == 120));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   T1  a global's initialiser reads a table"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   T1  a global's initialiser reads a table"), Global.detail, Null, Left, True, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   T1  a global's initialiser reads a table"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   T1  a global's initialiser reads a table"), Global.detail, Null, Left, True, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 1;
 		End;

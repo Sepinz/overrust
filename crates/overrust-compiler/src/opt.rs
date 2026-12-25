@@ -666,7 +666,7 @@ fn split_and(b: &Builder, c: ExprId) -> Vec<ExprId> {
 
 /// `!x` as a condition is cheaper written `x == False`, when `x` is a
 /// Bool: for others they differ (`![0]` is False, `[0] == False` True).
-fn condition_form(b: &mut Builder, c: ExprId) -> ExprId {
+pub(crate) fn condition_form(b: &mut Builder, c: ExprId) -> ExprId {
     if let Expr::Value(v, args) = b.get(c).clone()
         && v == b.sp.not
         && bool_operand(b, args[0])

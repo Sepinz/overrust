@@ -10,7 +10,7 @@
 
 use crate::engine::Launch;
 use crate::map::{DebugMap, Loc};
-use overrust_lsp::json::{Json, obj};
+use overrust_json::{Json, obj};
 use overrust_workshop::sim::debug::{
     Control, Observer, Parked, Paused, ThreadView, VarRef, observe,
 };
@@ -186,9 +186,8 @@ impl Recorder<'_> {
 
 impl Observer for Recorder<'_> {
     fn action(&mut self, p: &mut Paused<'_, '_>) -> Control {
-        let (list, entry) = p.at();
-        let chain = self.map.chain_id(list, entry);
         let t = p.thread();
+        let chain = self.map.chain_in(t.frames, t.frames.len() - 1);
         let id = self.thread(&t);
         self.actions += 1;
         self.tick_actions += 1;
@@ -208,7 +207,7 @@ impl Observer for Recorder<'_> {
             return Control::Go;
         }
         if !self.lines.is_empty() {
-            let c = self.map.chain(list, entry);
+            let c = self.map.chain_of(chain);
             if !c.iter().any(|l| self.lines.contains(&(l.file, l.line))) {
                 return Control::Go;
             }

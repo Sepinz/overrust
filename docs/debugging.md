@@ -121,8 +121,19 @@ The Workshop has no local variables, so the compiler keeps locals in
 global or player variables, and gives one variable to several locals
 whose lifetimes do not overlap. A local's value is shown from its first
 assignment until another local takes its variable (until its last use,
-for a variable that other rules share between their waits). Elsewhere it
-shows as `<not live here>`, never as the other local's value.
+for a variable that other rules share between their waits). A local the
+compiler reads in another variable (`let t = g;`, or a parameter given
+`g`) shows until that variable may change. Elsewhere it shows as
+`<not live here>`. Code that `--goal size` shares between places is shown
+as the place that is running it.
+
+A `#[subroutine]`'s parameter that its body never reads is not passed by
+any call, and shows as `<never read>`; so does such a field of a struct.
+
+Two runs of one `#[subroutine]` that overlap (it waits, and another rule
+calls it meanwhile) share its variables, in the game too. Each then shows
+the value the variable holds, which is what the code will read, even when
+the other run wrote it (W0109 and W0110 warn about this).
 
 In recursion, a subroutine that calls back into itself (or into a
 function that calls it) saves the values it still needs on a stack
@@ -130,7 +141,8 @@ before the call, and restores them after it. The callee reuses the
 caller's variables. So each caller's frame shows its saved values from
 the stack, read from the top down, one frame at a time. In
 `n * fact(n - 1)` the call saves a copy of `n` the expression made, and
-the frame shows it as `n`. Its other locals, and values the call saved
+the frame shows it as `n`. Its other locals and parameters, which nothing reads after the
+call, and values the call saved
 only as part of a larger expression (`(n * 2) * fact(n - 1)`), show as
 `<not live here>`. A saved value can be read and used
 in expressions, but not set. A frame stopped while saving or
@@ -161,6 +173,10 @@ a `.ovr` file and press F5, or add a launch configuration:
 | `seed` | the random seed |
 | `stopOnEntry` | stop before the first action |
 | `optimize` | debug the optimised build (default true) |
+| `goal` | the build's `--goal`: `size`, `balanced`, `speed` or a number |
+
+Without `goal`, a program is debugged with the `overrust.goal` setting, as
+*Compile and Copy* builds it, and a test with `balanced`, as tests run.
 
 The Debug Console evaluates expressions, and takes two commands:
 `:effects [N]` (the last things the program did) and `:goto N`.
@@ -172,6 +188,7 @@ overrust trace game.ovr --seconds 5
 overrust trace game.ovr --var score --no-actions
 overrust trace game.ovr --test scores --line 12 --values
 overrust trace game.ovr --summary
+overrust trace game.ovr --goal size --experimental outline
 ```
 
 A trace lists each action with its time, its number in the run, its
@@ -179,7 +196,9 @@ source line and its thread; `--var` adds variable changes (old and new
 value), and thread starts and ends are always there. `--summary` prints
 the actions run per source line and per thread, the busiest tick and
 the changes per variable: where a run's work went. `--message-format
-json` writes the trace as one JSON object.
+json` writes the trace as one JSON object. A trace (and `debug`) runs
+the build `compile` writes with the same `--goal` and `--experimental`
+(or `--no-opt`), so the actions it lists are the ones that build has.
 
 A trace keeps at most `--limit` entries (100,000 by default; about 50
 bytes each), and says when it was cut; the summary always counts the

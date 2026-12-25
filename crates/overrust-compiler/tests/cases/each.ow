@@ -80,7 +80,7 @@ rule("Check [Team1, 0]")
 
 	actions
 	{
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Small Message(All Players(All Teams), Custom String("0 {0}", Global.score_Team1));
 	}
 }
@@ -94,7 +94,7 @@ rule("Check [Team1, 1]")
 
 	actions
 	{
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Small Message(All Players(All Teams), Custom String("1 {0}", Global.score_Team1));
 	}
 }
@@ -108,7 +108,7 @@ rule("Check [Team2, 0]")
 
 	actions
 	{
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Small Message(All Players(All Teams), Custom String("0 {0}", Global.score_Team2));
 	}
 }
@@ -122,7 +122,7 @@ rule("Check [Team2, 1]")
 
 	actions
 	{
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Small Message(All Players(All Teams), Custom String("1 {0}", Global.score_Team2));
 	}
 }

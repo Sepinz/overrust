@@ -1,0 +1,22 @@
+# Values for tests: NOT elements of the game.
+#
+# Every entry is tagged `test`. `overrust test` answers them from the
+# simulator: what a living text, effect, beam or icon shows now, with the
+# parts its re-evaluation option names evaluated again and the others as
+# they were at its creation (docs/testing.md, "What a text or effect
+# shows"). They may be used only in `#[test]` functions and the functions a
+# test calls (E0474), so they never reach a mode's build; the game refuses a
+# test build that holds one. They are loaded after the game's catalog, so the
+# game's elements keep their numbers, and no language table names them.
+#
+# `entity` is the id of a text, effect, beam or icon, as `last_text_id()` or
+# `last_created_entity()` gave it (a std::entity handle's `raw()`). An id
+# that names nothing alive gives null (false for `shown_to`).
+
+value shown_string "Test Shown String" -> String [test] (entity: Any, viewer: Player)
+value shown_to "Test Shown To" -> Bool [test] (entity: Any, player: Player)
+value shown_color "Test Shown Color" -> Color [test] (entity: Any, viewer: Player)
+value shown_sort_order "Test Shown Sort Order" -> Number [test] (entity: Any)
+value shown_value "Test Shown Value" -> Number [test] (entity: Any)
+value shown_position "Test Shown Position" -> Vector [test] (entity: Any)
+value shown_radius "Test Shown Radius" -> Number [test] (entity: Any)

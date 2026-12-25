@@ -317,7 +317,8 @@ fn const_trips(cx: &Ctx<'_>, start: ExprId, stop: ExprId, step: ExprId) -> Optio
         Expr::Num(n) => Some(*n),
         _ => None,
     };
-    let (a, b, s) = (num(start)?, num(stop)?, num(step)?);
+    let step = super::facts::number(cx.p, step)?;
+    let (a, b, s) = (num(start)?, num(stop)?, step);
     Some(if s > 0.0 {
         ((b - a) / s).ceil().max(0.0)
     } else if s < 0.0 {

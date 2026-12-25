@@ -110,7 +110,7 @@ rule("Wait")
 	{
 		Global.p = Global.target;
 		If(Global.p != Null);
-			Wait(1, Ignore Condition);
+			Wait(True, Ignore Condition);
 			Global.n = Health(Global.p);
 	}
 }
@@ -192,7 +192,7 @@ rule("Let else, wait")
 	{
 		Global.q = Global.target;
 		Abort If(Global.q == Null);
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Global.other = Health(Global.q);
 	}
 }
@@ -224,7 +224,7 @@ rule("Match, wait")
 	{
 		Global.m = Global.target;
 		If(Global.m != Null);
-			Wait(1, Ignore Condition);
+			Wait(True, Ignore Condition);
 			Global.n = Health(Global.m);
 	}
 }
