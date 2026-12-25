@@ -5,7 +5,7 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
-## [1.0.0-rc.9] - Unreleased
+## [1.0.0-rc.9] - 2026-12-25
 
 The second Phase III release: smaller compiled output at every goal, a
 debugger that shows the right values, a simulator closer to the game, and more

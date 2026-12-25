@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-25, for 1.0.0-rc.9 (not released yet): the second
+_Last updated: 2026-12-25, for 1.0.0-rc.9 (released 2026-12-25): the second
 Phase III release, with smaller output at every goal, the debugger, the
 simulator and warnings
 ([qualification/v1.0.0-rc.9.md](qualification/v1.0.0-rc.9.md)).

@@ -71,7 +71,7 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 
 > [!NOTE]
 > **[1.0.0-rc.9](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.9)
-> is a release candidate (not released yet).** The second Phase III release:
+> is a release candidate (2026-12-25).** The second Phase III release:
 > smaller output at every goal, a debugger that shows the right values, a
 > simulator closer to the game and more warnings. 1.0.0-rc.8 (2026-12-24)
 > was a corrective release for 1.0.0-rc.7: a value
