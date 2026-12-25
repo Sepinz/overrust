@@ -5,6 +5,20 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
+## [Unreleased]
+
+### Fixed
+
+* **`Host Player` is one player in `simulate`, `cost`, `compare` and the
+  profile the compiler optimises with**: the first of the world who is not a
+  bot, and nobody before the players join. It was another player each tick, so
+  a rule for the host started again and again, and work figures of programs
+  that read it were wrong. `overrust test` had it right. What a program does in
+  the game was never affected; at the default goal a few programs come out a
+  few elements different, because a move is judged by the right figures.
+* **`Chase ... Over Time` takes its first step at the pace of the others** in
+  the simulator. It was one tick ahead and arrived a tick early.
+
 ## [1.0.0-rc.9] - 2026-12-25
 
 The second Phase III release: smaller compiled output at every goal, a

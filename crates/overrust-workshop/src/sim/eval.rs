@@ -813,7 +813,12 @@ where
             }
             Op::Script(q) => {
                 let vals = self.take_value_args(v, args, ev);
-                let r = if self.script.on || (self.script.bots && matches!(q, Query::IsBot)) {
+                // The host is a player of every world; a drawn one would be
+                // another player each tick.
+                let modeled = self.script.on
+                    || matches!(q, Query::Host)
+                    || (self.script.bots && matches!(q, Query::IsBot));
+                let r = if modeled {
                     if matches!(q, Query::InSpawn) {
                         self.rely(super::fidelity::HERO_SELECT.dep());
                     }

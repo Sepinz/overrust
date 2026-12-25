@@ -154,7 +154,9 @@ where
             };
             let cur = self.chased(&c);
             let next = if c.over_time {
-                let elapsed = f64::from(self.tick.saturating_sub(c.start) + 1) * TICK;
+                // Stepped from the tick after the start, so one tick has
+                // passed at the first step, as for a chase at a rate.
+                let elapsed = f64::from(self.tick.saturating_sub(c.start)) * TICK;
                 let t = if speed <= 0.0 {
                     1.0
                 } else {
