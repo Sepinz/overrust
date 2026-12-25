@@ -34,6 +34,9 @@ pub struct DebugInfo {
     /// lowered at (`(0, 0)` when unknown), to tell whether a local is live
     /// there.
     pub pos: Vec<(u32, u32)>,
+    /// For an origin of a subroutine written in place of its only call: the
+    /// origin of the call.
+    pub in_place: FxHashMap<u32, u32>,
     /// The program's enums: name, and each variant's name and value.
     pub enums: Vec<(String, Vec<(String, f64)>)>,
     /// Functions and rules of the source, with their spans, innermost
@@ -84,9 +87,10 @@ pub struct DebugInfo {
 #[derive(Clone, Debug)]
 pub struct DebugSpill {
     /// The origin of the `Call Subroutine` action (index into
-    /// `Compilation::origins`), and which call of that origin in the body
-    /// it is, in emission order from 0 (an inlined function can make one
-    /// origin call twice).
+    /// `Compilation::origins`), and which push of that origin in the body
+    /// saves its values, in emission order from 0 (one statement can call
+    /// twice). Pushes and not calls are counted: the optimizer writes some
+    /// subroutines in place of their call.
     pub origin: u32,
     pub nth: u32,
     /// The calling body (`fn fact`) and the subroutine called (`fn fact`).
@@ -264,6 +268,9 @@ pub(crate) fn build(
         bodies,
         writes: crate::debugwrites::writes(l, prog),
         handed: crate::debugwrites::handed(l),
+        in_place: (prog.in_place.iter())
+            .filter_map(|(from, to)| Some((from.index()? as u32, to.index()? as u32)))
+            .collect(),
         enums: vis.enums.clone(),
         items: items(ast, int),
         struct_vars: vis.struct_vars.clone(),

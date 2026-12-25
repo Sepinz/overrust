@@ -55,14 +55,18 @@
 //!   `Abort If` rewritten) stays.
 //!
 //! The chain of calls only gets shorter, so outlining's depth limits hold.
+//!
+//! The debugger still shows the subroutine and its callers: [`placed_at`]
+//! notes the call.
 
 use super::kinds::Kinds;
 use super::touch::{EV_OTHER, EV_PLAYER, EV_TESTED, MAX_KINDS, TESTED_VALUES, Touch};
 use crate::control::{Control, Scope};
 use overrust_catalog::catalog;
 use overrust_workshop::count::Counter;
-use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Rule, Stmt, SubIdx};
+use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Rule, Src, Stmt, SubIdx};
 use overrust_workshop::rule_size::{Shape, may_exceed_limit};
+use std::collections::{HashMap, HashSet};
 
 /// The player events in whose rules G3 and G7 read the calling rule's
 /// `Victim`, `Attacker` and `Event Damage` in a subroutine.
@@ -213,11 +217,65 @@ fn try_one(p: &mut Program, kinds: &Kinds, s: SubIdx, ci: usize) -> Option<()> {
     let actions = p.rules[ri].actions.clone();
     let body = returns_out(p, &actions)?;
     let mut new_caller = p.rules[ci].clone();
-    if !splice(p, &mut new_caller.actions, s, &body) || !no_larger(p, ri, ci, &new_caller) {
+    let at = splice(p, &mut new_caller.actions, s, &body)?;
+    if !no_larger(p, ri, ci, &new_caller) {
         return None;
     }
+    placed_at(p, ri, at);
     p.rules[ci].actions = new_caller.actions;
     Some(())
+}
+
+/// Notes the call at `at` for the statements of rule `ri`, which go in its
+/// place ([`Program::in_place`]). An origin that another rule has too is
+/// left out: it has callers of its own.
+fn placed_at(p: &mut Program, ri: usize, at: Src) {
+    if at.is_none() {
+        return;
+    }
+    let calls: HashMap<usize, Src> = (p.in_place.iter())
+        .filter_map(|&(from, to)| Some((from.index()?, to)))
+        .collect();
+    let mut own = HashMap::new();
+    let mut others: HashSet<usize> = root(p, &calls, at)
+        .and_then(Src::index)
+        .into_iter()
+        .collect();
+    for (i, r) in p.rules.iter().enumerate() {
+        walk(&r.actions, &mut |s| {
+            let Some(from) = root(p, &calls, s.src()) else {
+                return;
+            };
+            let Some(k) = from.index() else { return };
+            if i == ri {
+                own.insert(k, from);
+            } else {
+                others.insert(k);
+            }
+        });
+    }
+    let mut own: Vec<(usize, Src)> = (own.into_iter())
+        .filter(|(k, _)| !others.contains(k))
+        .collect();
+    own.sort_unstable_by_key(|x| x.0);
+    p.in_place
+        .extend(own.into_iter().map(|(_, from)| (from, at)));
+}
+
+/// The outermost origin `src` is inlined or written in place into (itself
+/// if none).
+fn root(p: &Program, calls: &HashMap<usize, Src>, src: Src) -> Option<Src> {
+    let mut at = src;
+    while let Some(o) = p.origin_of(at) {
+        let up = o
+            .parent
+            .or(*at.index().and_then(|k| calls.get(&k)).unwrap_or(&Src::NONE));
+        if up.is_none() {
+            return Some(at);
+        }
+        at = up;
+    }
+    None
 }
 
 /// The rule of subroutine `s`, when it has one rule and that is not the
@@ -693,8 +751,9 @@ impl<'a> Path<'a> {
     }
 }
 
-/// Replaces the call of `s` in `b` with `body`; whether it was found.
-fn splice(p: &Program, b: &mut Vec<Stmt>, s: SubIdx, body: &[Stmt]) -> bool {
+/// Replaces the call of `s` in `b` with `body`; the origin of the call, if
+/// it was found.
+fn splice(p: &Program, b: &mut Vec<Stmt>, s: SubIdx, body: &[Stmt]) -> Option<Src> {
     let call = overrust_workshop::Special::get().call_subroutine;
     for i in 0..b.len() {
         let hit = match &b[i] {
@@ -712,25 +771,24 @@ fn splice(p: &Program, b: &mut Vec<Stmt>, s: SubIdx, body: &[Stmt]) -> bool {
             _ => false,
         };
         if hit {
+            let at = b[i].src();
             b.splice(i..=i, body.iter().cloned());
-            return true;
+            return Some(at);
         }
         let found = match &mut b[i] {
             Stmt::If {
                 then, elifs, els, ..
-            } => {
-                splice(p, then, s, body)
-                    || elifs.iter_mut().any(|(_, x)| splice(p, x, s, body))
-                    || els.as_mut().is_some_and(|x| splice(p, x, s, body))
-            }
+            } => splice(p, then, s, body)
+                .or_else(|| elifs.iter_mut().find_map(|(_, x)| splice(p, x, s, body)))
+                .or_else(|| splice(p, els.as_mut()?, s, body)),
             Stmt::While { body: x, .. } | Stmt::For { body: x, .. } => splice(p, x, s, body),
-            Stmt::Action { .. } => false,
+            Stmt::Action { .. } => None,
         };
-        if found {
-            return true;
+        if found.is_some() {
+            return found;
         }
     }
-    false
+    None
 }
 
 /// Drops the rule and the name of `s`, whose one call [`try_one`] replaced,

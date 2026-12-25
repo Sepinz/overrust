@@ -238,6 +238,11 @@ pub struct Program {
     pub rules: Vec<Rule>,
     /// Where statements came from (see [`Src`]).
     pub origins: Vec<Origin>,
+    /// Subroutines `--goal size` wrote in place of their only call, for the
+    /// debugger's stack: an origin of the body, and that of the call. Not
+    /// an [`Origin::parent`], which is what the source inlines: reports
+    /// compare builds by it.
+    pub in_place: Vec<(Src, Src)>,
     /// Expressions known to hold a Bool where they are an operand of `Not`,
     /// `And` or `Or`, beyond values that return one by the catalog. Every
     /// front end leaves it empty: a declared type is no proof, since an

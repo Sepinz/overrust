@@ -110,11 +110,24 @@ impl SourceLines {
     /// [`Self::chain`], with each frame's origin (an index into
     /// `Compilation::origins`).
     pub fn chain_origins(&self, line: u32) -> Vec<(&Frame, usize)> {
-        let Ok(k) = self.lines.binary_search_by_key(&line, |&(l, _)| l) else {
-            return Vec::new();
-        };
+        match self.lines.binary_search_by_key(&line, |&(l, _)| l) {
+            Ok(k) => self.frames_from(self.lines[k].1),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// The frames of an origin, innermost first, as [`Self::chain_origins`]
+    /// gives them.
+    pub fn origin_chain(&self, origin: u32) -> Vec<(&Frame, usize)> {
+        match self.origin.binary_search(&origin) {
+            Ok(i) => self.frames_from(i as u32),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    fn frames_from(&self, frame: u32) -> Vec<(&Frame, usize)> {
         let mut out = Vec::new();
-        let mut at = Some(self.lines[k].1);
+        let mut at = Some(frame);
         while let Some(i) = at {
             let (f, parent) = &self.frames[i as usize];
             out.push((f, self.origin[i as usize] as usize));

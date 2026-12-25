@@ -296,3 +296,29 @@ fn a_loop_is_a_branch_that_may_end_normally() {
     assert!(!out.contains("Abort"), "{out}");
     assert!(out.contains("Global.a = 4;"), "{out}");
 }
+
+#[test]
+fn the_call_of_the_statements_in_place_is_noted() {
+    let src = format!(
+        "{HEAD}rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ Global.a = 1; Call Subroutine(s); }} }}\n\
+             rule(\"s\") {{ event {{ Subroutine; s; }} actions {{ Global.a += 5; Call Subroutine(t); }} }}\n\
+             rule(\"t\") {{ event {{ Subroutine; t; }} actions {{ Global.b += 7; }} }}\n"
+    );
+    let mut d = Diagnostics::new();
+    let mut p = parse_workshop(&src, 0, &mut d);
+    let calls: Vec<Src> = p.rules[..2].iter().map(|r| r.actions[1].src()).collect();
+    assert_eq!(inline_single_calls(&mut p), 2);
+    let [_, five, seven] = &p.rules[0].actions[..] else {
+        panic!("{:?}", p.rules[0].actions);
+    };
+    let call = |s: Src| {
+        let found = p.in_place.iter().find(|x| x.0.index() == s.index());
+        found.and_then(|x| x.1.index())
+    };
+    assert_eq!(call(five.src()), calls[0].index());
+    assert_eq!(call(seven.src()), calls[1].index());
+    assert_eq!(call(calls[1]), calls[0].index());
+    assert_eq!(call(calls[0]), None);
+    // What reports compare builds by stays.
+    assert!(p.origins.iter().all(|o| o.parent.is_none()));
+}

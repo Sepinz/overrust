@@ -2564,3 +2564,103 @@ rule \"r\" {
         }
     }
 }
+
+/// Two calls back into `fa` in one statement save different values. At the
+/// size goal `g` is written in place there: its call is gone, and each other
+/// call still has its own values.
+#[test]
+fn a_call_written_in_place_does_not_shift_the_saved_values() {
+    let src = "\
+global w: Number = 0;
+#[subroutine]
+fn g(m: Number) -> Number {
+    w = m;
+    1000 + m * 100
+}
+#[subroutine]
+fn fa(n: Number, p1: Number, p2: Number) -> Number {
+    if n > 0 {
+        let v = fa(n - 1, g(n - 1), fa(n - 1, 900 + n * 100, 1900 + n * 100) * 0 + 1900 + n * 100);
+        w = p2;
+    }
+    w = p2 + p1;
+    p1
+}
+rule \"r\" {
+    let r = fa(3, 1300, 2300);
+    w = r;
+}
+";
+    let size = Target {
+        optimize: true,
+        goal: Goal::Size,
+        ..Target::default()
+    };
+    for target in calling_builds().into_iter().chain([size]) {
+        let goal = target.goal;
+        let mut d = start(src, target, &[17]);
+        let mut seen = 0;
+        let mut last = d.stop();
+        while let Some(s) = last {
+            let locals = d.scope(s.thread, "Locals");
+            let number = |name: &str| {
+                let v = locals.iter().find(|v| v.name == name)?;
+                v.value.parse::<f64>().ok()
+            };
+            if let (Some(n), Some(p1), Some(p2)) = (number("n"), number("p1"), number("p2")) {
+                let want = (1000.0 + n * 100.0, 2000.0 + n * 100.0);
+                assert_eq!((p1, p2), want, "{goal:?}: n = {n}, {}", s.text);
+                seen += 1;
+            }
+            last = d.go(Resume::StepIn);
+        }
+        assert!(seen > 20, "{goal:?}: {seen}");
+    }
+}
+
+/// A `#[subroutine]` with one call is written in place at the size goal: it
+/// is still a frame, with its callers under it.
+#[test]
+fn a_subroutine_written_in_place_has_its_callers() {
+    let src = "\
+global w: Number = 0;
+#[subroutine]
+fn g(m: Number) {
+    w = m;
+    w = m + 1;
+}
+#[subroutine]
+fn h(k: Number) {
+    w = k;
+    g(k * 2);
+    w = k + 5;
+}
+rule \"r\" {
+    h(3 + w);
+    w = 9;
+}
+";
+    let size = Target {
+        optimize: true,
+        goal: Goal::Size,
+        ..Target::default()
+    };
+    for target in calling_builds().into_iter().chain([size]) {
+        let goal = target.goal;
+        let mut d = start(src, target, &[5]);
+        let s = d.stop().expect("in g");
+        let stack = d.stack(s.thread);
+        let want = [("g", 5), ("h", 10), ("rule \"r\"", 14)];
+        assert_eq!(stack.len(), 3, "{goal:?}: {stack:?}");
+        for (f, (name, line)) in stack.iter().zip(want) {
+            assert!(name.contains(&f.0) && f.1 == line, "{goal:?}: {f:?}");
+        }
+        assert_eq!(local_of(&d, s.thread, 0, "m").as_deref(), Some("6"));
+        assert_eq!(local_of(&d, s.thread, 1, "k").as_deref(), Some("3"));
+        // Out of `g`, then of `h`.
+        let s = d.go(Resume::StepOut).expect("in h");
+        assert_eq!(d.stack(s.thread).len(), 2, "{goal:?}");
+        let s = d.go(Resume::StepOut).expect("in the rule");
+        assert_eq!(d.stack(s.thread).len(), 1, "{goal:?}");
+    }
+}
