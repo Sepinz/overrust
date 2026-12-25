@@ -1,0 +1,15 @@
+global log: [Number] = [];
+global tick: Number = 0;
+#[subroutine] fn f0() { log.push(1); wait(0.1); }
+#[subroutine] fn f1() { log.push(1); wait(0.1); f2(); }
+#[subroutine(player)] fn f2() { let a1 = tick; wait(0.1); log.push(a1); log.push(a1 + 1); f3(); }
+#[subroutine(player)] fn f3() { let a1 = tick; wait(0.1); log.push(a1); log.push(a1 + 1); }
+rule "r 0" { wait(0.3); tick += 1; f1(); }
+rule "r 1" { wait(0.3); tick += 1; f2(); f3(); }
+rule "r 2" { wait(0.3); tick += 1; f2(); }
+rule "r 3" { wait(0.3); tick += 1;  }
+rule "r 4" on each_player(team: All, player: All) { wait(0.3); tick += 1;  }
+rule "r 5" { wait(0.3); tick += 1; f1(); f2(); f3(); }
+rule "r 6" { wait(0.3); tick += 1; f1(); f2(); f3(); }
+rule "r 7" { wait(0.3); tick += 1; f2(); f3(); }
+rule "r 8" { wait(0.3); tick += 1; f2(); f3(); }

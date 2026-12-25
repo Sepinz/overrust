@@ -1,0 +1,40 @@
+// Session 2, 22 December 2026: counters and shapes that look non-negative and are not. By hand: a read at -1 is 0, a write at -1 goes to element 0,
+// so `xs[-1] = xs[-1] + 5` leaves 5 in element 0 (a Modify would leave 15). xs is [10, 20, 30].
+global xs: Array<Number> = [];
+global ys: Array<Number> = [];
+global i: Number = -1;
+global n: Number = 0;
+global st: Number = -1;
+fn fresh() { xs = [10, 20, 30]; ys = [1, 2]; i = -1; n = 0; st = -1; }
+fn put(k: Number) { xs[k] = xs[k] + 5; }
+fn put_default(k: Number = i) { xs[k] = xs[k] + 5; }
+fn lower(k: Number) -> Number { k - 1 }
+fn count_down(from: Number) { for k in from..-2 step -1 { xs[k] = xs[k] + 5; } }
+
+#[test] fn start_in_a_variable() { fresh(); for k in i..1 { xs[k] = xs[k] + 5; } assert_eq(xs[0], 10); }
+#[test] fn step_down() { fresh(); for k in 0..-2 step -1 { xs[k] = xs[k] + 5; } assert_eq(xs[0], 5); }
+#[test] fn step_in_a_variable() { fresh(); for k in 0..-2 step st { xs[k] = xs[k] + 5; } assert_eq(xs[0], 5); }
+#[test] fn started_by_a_call() { fresh(); count_down(0); assert_eq(xs[0], 5); }
+#[test] fn counter_minus_one() { fresh(); for k in 0..1 { xs[k - 1] = xs[k - 1] + 5; } assert_eq(xs[0], 5); }
+#[test] fn counter_through_a_function() { fresh(); for k in 0..1 { xs[lower(k)] = xs[lower(k)] + 5; } assert_eq(xs[0], 5); }
+#[test] fn counter_times_minus_one() { fresh(); for k in 1..2 { xs[k * i] = xs[k * i] + 5; } assert_eq(xs[0], 5); }
+#[test] fn min_with_a_variable() { fresh(); for k in 0..1 { xs[min(k, i)] = xs[min(k, i)] + 5; } assert_eq(xs[0], 5); }
+#[test] fn sum_with_a_variable() { fresh(); for k in 0..1 { xs[k + i] = xs[k + i] + 5; } assert_eq(xs[0], 5); }
+#[test] fn max_of_two_negative() { fresh(); xs[max(i, st)] = xs[max(i, st)] + 5; assert_eq(xs[0], 5); }
+#[test] fn hidden_by_a_let() { fresh(); for k in 0..1 { let k = i; xs[k] = xs[k] + 5; } assert_eq(xs[0], 5); }
+#[test] fn hidden_by_a_parameter() { fresh(); for k in 0..1 { put(i); } assert_eq(xs[0], 5); }
+#[test] fn from_a_default() { fresh(); for k in 0..1 { put_default(); } assert_eq(xs[0], 5); }
+#[test] fn other_index_beside_a_counter() { fresh(); for k in 0..1 { xs[i] = xs[i] + 5; } assert_eq(xs[0], 5); }
+#[test] fn inner_counts_down() { fresh(); for k in 0..1 { for j in k..-2 step -1 { xs[j] = xs[j] + 5; } } assert_eq(xs[0], 5); }
+#[test] fn inner_starts_below() { fresh(); for k in 0..1 { for j in k - 1..k { xs[j] = xs[j] + 5; } } assert_eq(xs[0], 5); }
+#[test] fn item_of_an_array() { fresh(); for k in [-1] { xs[k] = xs[k] + 5; } assert_eq(xs[0], 5); }
+#[test] fn length_minus_length() { fresh(); xs[ys.len() - xs.len()] = xs[ys.len() - xs.len()] + 5; assert_eq(xs[0], 5); }
+#[test] fn while_with_a_local() { fresh(); let k = 0; while k > -2 { xs[k] = xs[k] + 5; k -= 1; } assert_eq(xs[0], 5); }
+#[test] fn divided() { fresh(); n = 1; xs[n / i] = xs[n / i] + 5; assert_eq(xs[0], 5); }
+#[test] fn rounded() { fresh(); xs[round_to_integer(i, Rounding::ToNearest)] = xs[round_to_integer(i, Rounding::ToNearest)] + 5; assert_eq(xs[0], 5); }
+#[test] fn negated() { fresh(); n = 1; xs[-n] = xs[-n] + 5; assert_eq(xs[0], 5); }
+#[test] fn chosen() { fresh(); xs[if n == 0 { i } else { 0 }] = xs[if n == 0 { i } else { 0 }] + 5; assert_eq(xs[0], 5); }
+// These hold for a Set and a Modify alike: the proof may shorten them, the result stays.
+#[test] fn counting_up() { fresh(); for k in 0..3 { xs[k] = xs[k] + 5; } assert_eq(xs, [15, 25, 35]); }
+#[test] fn counting_up_in_steps() { fresh(); for k in 0..3 step 2 { xs[k] = xs[k] * 2; } assert_eq(xs, [20, 20, 60]); }
+#[test] fn counting_up_nested() { fresh(); for k in 0..2 { for j in k..3 { xs[j] = xs[j] + 1; } } assert_eq(xs, [11, 22, 32]); }

@@ -1,0 +1,78 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+impl Pair { fn slow(&mut self, by: Number) { let old = self.x; wait(0.2); self.x = old + by; self.y += self.x; } }
+
+#[subroutine] fn f0(p1: Number) {
+    note(p1);
+    let mut q2 = [p1, p1, 2];
+    q2[0] = p1;
+    wait(0.1);
+    for eq2 in q2 { note(eq2);  note(eq2 + 1); }
+    for i3 in 0..2 {
+    note(i3);
+    let mut h4 = Pair { x: (i3 + p1), y: 2 };
+    h4.slow(i3);
+    note(h4.x + h4.y);
+    }
+}
+#[subroutine] fn f1() {
+    let mut v5 = feed;
+    v5 = (v5 * 2 + 1);
+    wait(0.3);
+    note(v5);
+}
+#[subroutine(global)] fn f2() {
+    let mut v6 = feed;
+    if (v6 / 5) % 2 == 0 {
+    if (v6 / 5) % 2 != 0 {
+    let s7 = Pair { x: 7, y: (v6 * 3 + 3) };
+    note(s7.x + s7.y);
+    }
+    wait(0.3);
+    } else {
+    if (v6 / 5) % 2 == 0 {
+    let mut v9 = v6;
+    note(v9);
+    } else {
+    }
+    }
+    let mut h10 = Pair { x: v6, y: v6 };
+    h10.slow((v6 * 3 + 5));
+    note(h10.x + h10.y);
+    let l11 = [v6, (v6 * 2 + 7)];
+    note(l11[0] + l11[1]);
+    wait(0.1);
+    let mut w12 = 0;
+    while w12 < 3 {
+    w12 += 1;
+    if (w12 + (l11[0] + l11[0])) % 3 == 1 { continue; }
+    let mut w13 = 0;
+    while w13 < 1 {
+    w13 += 1;
+    if (w13 + w12) % 3 == 1 { break; }
+    note(l11[1]);
+    }
+    }
+}
+rule "r0" on each_player(team: Team1, player: Slot0) {
+    wait(0.5);
+    let me = 100 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    start_rule(f2, StartRuleBehavior::DoNothing);
+    wait(0.2);
+    feed = me;
+    f0(me);
+    wait(0.6);
+}
+rule "r1" on each_player(team: Team2, player: All) {
+    wait(0.2);
+    let me = 200 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    start_rule(f2, StartRuleBehavior::DoNothing);
+    feed = me;
+    start_rule(f1, StartRuleBehavior::DoNothing);
+    wait(0.6);
+}
