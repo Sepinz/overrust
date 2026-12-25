@@ -1,0 +1,35 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+impl Pair { fn slow(&mut self, by: Number) { let old = self.x; wait(0.2); self.x = old + by; self.y += self.x; } }
+
+#[subroutine(player)] fn f0(p1: Number) -> Number {
+    for i2 in 0..1 {
+    let mut q3 = [(i2 * 2 + 5), 7, (i2 * 3 + 8)];
+    q3[2] = 9;
+    for eq3 in q3 { note(eq3); wait(0.2); note(eq3 + 1); }
+    let mut h4 = Pair { x: 8, y: p1 };
+    h4.slow(i2);
+    note(h4.x + h4.y);
+    let mut q5 = [(i2 + i2), p1, (i2 + i2)];
+    q5[0] = i2;
+    for eq5 in q5 { note(eq5);  note(eq5 + 1); }
+    }
+    let s6 = Pair { x: p1, y: p1 };
+    note(s6.x + s6.y);
+    let s7 = Pair { x: p1, y: 6 };
+    note(s7.x + s7.y);
+    s6.y
+}
+rule "r0"  {
+    wait(0.2);
+    let me = 100;
+    feed = me;
+    note(f0(me) + me * 1000);
+    wait(0.2);
+    feed = me;
+    note(f0(me) + me * 1000);
+    wait(0.2);
+}

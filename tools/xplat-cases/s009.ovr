@@ -1,0 +1,127 @@
+global w: Number = 0;
+global x: Number = 0;
+global y: Number = 0;
+global z: Number = 0;
+fn f0(p0: Number) {
+    let v1 = 1000 + w % 7;
+    z = x - v1;
+    z = x - v1;
+    y = y + v1;
+    y = y + v1;
+    x = v1 * 2 + 1;
+    z = x - v1;
+    w = (w + v1) % 50;
+    w = v1 % 9;
+    y = p0;
+}
+fn f1(p1: Number) {
+    let v2 = 2000 + w % 7;
+    z = x - v2;
+    z = x - v2;
+    y = y + v2;
+    y = y + v2;
+    x = v2 * 2 + 1;
+    z = x - v2;
+    w = (w + v2) % 50;
+    y = p1;
+}
+rule "r0" {
+    wait(0.1);
+    if w >= 0 {
+        let v3 = 3000 + w % 7;
+        z = x - v3;
+        z = x - v3;
+        y = y + v3;
+        y = y + v3;
+        x = v3 * 2 + 1;
+        z = x - v3;
+        w = (w + v3) % 50;
+        w = v3 % 9;
+    } else {
+        let v4 = 4000 + w % 7;
+        z = x - v4;
+        z = x - v4;
+        y = y + v4;
+        y = y + v4;
+        x = v4 * 2 + 1;
+        z = x - v4;
+        w = (w + v4) % 50;
+    }
+    let v5 = 5000 + w % 7;
+    z = x - v5;
+    z = x - v5;
+    y = y + v5;
+    y = y + v5;
+    x = v5 * 2 + 1;
+    z = x - v5;
+    w = (w + v5) % 50;
+    w = v5 % 9;
+    wait(0.1);
+    if w >= 0 {
+        let v6 = 6000 + w % 7;
+        z = x - v6;
+        z = x - v6;
+        y = y + v6;
+        y = y + v6;
+        x = v6 * 2 + 1;
+        z = x - v6;
+        w = (w + v6) % 50;
+    } else {
+        let v7 = 7000 + w % 7;
+        z = x - v7;
+        z = x - v7;
+        y = y + v7;
+        y = y + v7;
+        x = v7 * 2 + 1;
+        z = x - v7;
+        w = (w + v7) % 50;
+    }
+}
+rule "r1" {
+    wait(0.2);
+    f0(w + 3);
+    for i in 0..2 {
+        let v8 = 8000 + w % 7;
+        z = x - v8;
+        z = x - v8;
+        y = y + v8;
+        y = y + v8;
+        x = v8 * 2 + 1;
+        z = x - v8;
+        w = (w + v8) % 50;
+        w = v8 % 9;
+        z += i;
+    }
+    let v9 = 9000 + w % 7;
+    z = x - v9;
+    z = x - v9;
+    y = y + v9;
+    y = y + v9;
+    x = v9 * 2 + 1;
+    z = x - v9;
+    w = (w + v9) % 50;
+}
+rule "r2" {
+    wait(0.3);
+    for i in 0..2 {
+        let v10 = 10000 + w % 7;
+        z = x - v10;
+        z = x - v10;
+        y = y + v10;
+        y = y + v10;
+        x = v10 * 2 + 1;
+        z = x - v10;
+        w = (w + v10) % 50;
+        z += i;
+    }
+    wait(0.1);
+    let v11 = 11000 + w % 7;
+    z = x - v11;
+    z = x - v11;
+    y = y + v11;
+    y = y + v11;
+    x = v11 * 2 + 1;
+    z = x - v11;
+    w = (w + v11) % 50;
+    wait(0.1);
+}

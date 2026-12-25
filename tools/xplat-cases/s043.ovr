@@ -1,0 +1,76 @@
+global w: Number = 0;
+global x: Number = 0;
+global y: Number = 0;
+global z: Number = 0;
+fn f0(p0: Number) {
+    let v1 = 1000 + w % 7;
+    z = x - v1;
+    y = y + v1;
+    w = (w + v1) % 50;
+    z = x - v1;
+    y = p0;
+}
+fn f1(p1: Number) {
+    let v2 = 2000 + w % 7;
+    z = x - v2;
+    y = y + v2;
+    w = (w + v2) % 50;
+    z = x - v2;
+    w = v2 % 9;
+    y = p1;
+}
+rule "r0" {
+    wait(0.1);
+    let v3 = 3000 + w % 7;
+    z = x - v3;
+    y = y + v3;
+    w = (w + v3) % 50;
+    z = x - v3;
+    let v4 = 4000 + w % 7;
+    z = x - v4;
+    y = y + v4;
+    w = (w + v4) % 50;
+    z = x - v4;
+}
+rule "r1" on each_player when event_player().is_alive() {
+    wait(0.2);
+    f0(w + 3);
+    let v5 = 5000 + w % 7;
+    z = x - v5;
+    y = y + v5;
+    w = (w + v5) % 50;
+    z = x - v5;
+    w = v5 % 9;
+    wait(0.1);
+}
+rule "r2" on each_player when event_player().is_alive() {
+    wait(0.3);
+    let v6 = 6000 + w % 7;
+    z = x - v6;
+    y = y + v6;
+    w = (w + v6) % 50;
+    z = x - v6;
+    w = v6 % 9;
+    let v7 = 7000 + w % 7;
+    z = x - v7;
+    y = y + v7;
+    w = (w + v7) % 50;
+    z = x - v7;
+    w = v7 % 9;
+    wait(0.1);
+    if w >= 0 {
+        let v8 = 8000 + w % 7;
+        z = x - v8;
+        y = y + v8;
+        w = (w + v8) % 50;
+        z = x - v8;
+    } else {
+        let v9 = 9000 + w % 7;
+        z = x - v9;
+        y = y + v9;
+        w = (w + v9) % 50;
+        z = x - v9;
+        w = v9 % 9;
+    }
+    wait(0.1);
+}

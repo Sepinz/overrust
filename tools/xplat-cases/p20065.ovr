@@ -1,0 +1,25 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+
+#[subroutine(player)] fn f0() {
+    let mut v1 = feed;
+    let l2 = [v1, (v1 * 2 + 7)];
+    note(l2[0] + l2[1]);
+    for i3 in 0..1 {
+    wait(0.1);
+    wait(0.5);
+    let mut v4 = (l2[0] * 2 + 3);
+    note(v4);
+    }
+    note(l2[0]);
+    note(l2[1]);
+}
+rule "r0" on each_player(team: Team1, player: All) {
+    wait(0.35);
+    let me = 100 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    f0();
+}

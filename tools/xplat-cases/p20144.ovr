@@ -1,0 +1,24 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+impl Pair { fn slow(&mut self, by: Number) { let old = self.x; wait(0.2); self.x = old + by; self.y += self.x; } }
+
+#[subroutine(player)] fn f0(p1: Number) -> Number {
+    let mut v2 = p1;
+    note(v2);
+    if p1 > 0 {
+    note(f0(p1 - 1000000));
+    note(v2);
+    }
+    p1
+}
+rule "r0"  {
+    wait(0.9);
+    let me = 100;
+    for t0 in 0..2 {
+    feed = me;
+    note(f0(me) + me * 1000);
+    }
+}

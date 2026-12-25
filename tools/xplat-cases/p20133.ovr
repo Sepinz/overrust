@@ -1,0 +1,38 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+
+#[subroutine(player)] fn f0() {
+    let mut v1 = feed;
+    wait(0.5);
+    note(v1);
+    note(v1);
+    if (v1 * 3 + 7) % 2 == 0 {
+    if (v1 * 3 + 9) > 9 {
+    note(v1);
+    } else {
+    wait(0.5);
+    }
+    let s2 = Pair { x: 7, y: v1 };
+    note(8);
+    } else {
+    note(v1);
+    note(v1);
+    }
+}
+#[subroutine] fn f1(p3: Number, p4: Number) {
+    wait(0.1);
+    f0();
+    wait(0.3);
+    f0();
+    f0();
+    wait_until(feed > (p3 * 2 + 8) * 1000, 0.6);
+}
+rule "r0" on each_player(team: All, player: Slot1) {
+    wait(0.5);
+    let me = 100 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    f0();
+}

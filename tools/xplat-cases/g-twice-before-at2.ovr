@@ -1,0 +1,24 @@
+player n: Number = 0;
+player m: Number = 0;
+player ps: [Number] = [];
+global gs: [Player] = [];
+global one: Player = null;
+global x: Number = 0;
+global y: Number = 0;
+global seen: [Number] = [];
+global seenp: [Number] = [];
+fn give(p: Any, amount: Number) { (p as Player).n = amount; }
+fn bump(p: Player) -> Number { return p.n * 2 + 1; }
+#[subroutine] fn give_sub(p: Any, amount: Number) { (p as Player).n = amount; }
+
+rule "start" {
+    wait(1);
+    gs = all_players();
+    for i in 0..gs.len() { gs[i].n = (i + 1) * 100; gs[i].m = i + 1; gs[i].ps = [1, (i + 1) * 100, 3]; }
+    one = gs[1];
+    wait(1);
+    x = one.n * 2 + one.m * 3 + 5; y = one.n * 2 + one.m * 3 + 5; gs.n = one.n * 2 + one.m * 3 + 5;
+    wait(1);
+    seen = gs.map(|p| p.n);
+    seenp = gs.map(|p| p.ps[1]);
+}

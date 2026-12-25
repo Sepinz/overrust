@@ -1,0 +1,32 @@
+global w: Number = 0;
+global x: Number = 0;
+global y: Number = 0;
+global z: Number = 0;
+rule "r0" {
+    wait(0.1);
+    let v1 = 1000 + w % 7;
+    w = (w + v1) % 50;
+    w = (w + v1) % 50;
+    z = x - v1;
+    w = (w + v1) % 50;
+    x = v1 * 2 + 1;
+    w = v1 % 9;
+    if w >= 0 {
+        let v2 = 2000 + w % 7;
+        w = (w + v2) % 50;
+        w = (w + v2) % 50;
+        z = x - v2;
+        w = (w + v2) % 50;
+        x = v2 * 2 + 1;
+        w = v2 % 9;
+    } else {
+        let v3 = 3000 + w % 7;
+        w = (w + v3) % 50;
+        w = (w + v3) % 50;
+        z = x - v3;
+        w = (w + v3) % 50;
+        x = v3 * 2 + 1;
+        w = v3 % 9;
+    }
+    wait(0.1);
+}

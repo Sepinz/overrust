@@ -1,0 +1,37 @@
+player n: Number = 0;
+player m: Number = 0;
+player ps: [Number] = [];
+global gs: [Player] = [];
+global one: Player = null;
+global x: Number = 0;
+global y: Number = 0;
+global seen: [Number] = [];
+global seenp: [Number] = [];
+global q: Player = null;
+global q2: Player = null;
+global arr: [Player] = [];
+global nest: [Any] = [];
+global flag: Number = 1;
+player mate: Player = null;
+struct Pair { who: Player, k: Number }
+global pr: Pair = Pair { who: null, k: 0 };
+fn put(p: Player, amount: Number) { p.n = amount; }
+fn pick(k: Number) -> Player { if k > 0 { return gs as Any; } return one; }
+fn same(p: Player) -> Player { return p; }
+fn outer(p: Player, amount: Number) { put(p, amount + 1); }
+#[subroutine] fn put_sub(p: Player, amount: Number) { let w = one.n + amount; p.n = w; }
+fn give(p: Any, amount: Number) { (p as Player).n = amount; }
+fn bump(p: Player) -> Number { return p.n * 2 + 1; }
+#[subroutine] fn give_sub(p: Any, amount: Number) { (p as Player).n = amount; }
+
+rule "start" {
+    wait(1);
+    gs = all_players();
+    for i in 0..gs.len() { gs[i].n = (i + 1) * 100; gs[i].m = i + 1; gs[i].ps = [1, (i + 1) * 100, 3]; }
+    one = gs[0];
+    wait(1);
+    for p in gs { let v = p.n + 5; p.n = v; }
+    wait(1);
+    seen = gs.map(|p| p.n);
+    seenp = gs.map(|p| p.ps[1]);
+}
