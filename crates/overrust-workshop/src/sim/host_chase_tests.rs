@@ -111,3 +111,59 @@ fn a_chase_over_time_keeps_pace_with_the_same_chase_at_a_rate() {
         assert_eq!(got, (value.into(), value.into()), "after {ticks} ticks");
     }
 }
+
+#[test]
+fn a_chase_over_whole_ticks_is_there_at_its_last_tick_and_not_before() {
+    // 0.016 and 1.6 as 32-bit numbers are a hair more than 1 and 100 ticks.
+    // `>=` lets 0.00001 pass, so what falls short shows at a far
+    // destination: 9999.9994 is not 10000, and would come a tick late.
+    for ticks in [1u32, 10, 100, 1000] {
+        let seen = |waits: u32| {
+            let o = run(
+                &format!(
+                    r#"rule("r") {{ event {{ Ongoing - Global; }} actions {{
+                        Chase Global Variable Over Time(a, 10000, {ticks} * 0.016, None);
+                        For Global Variable(i, 0, {waits}, 1);
+                            Wait(0.016, Ignore Condition);
+                        End;
+                        Global.b = Array(Global.a >= 10000, Global.a > 0);
+                        Stop Chasing Global Variable(a);
+                    }} }}"#
+                ),
+                &Config {
+                    ticks: 1100,
+                    ..Config::from_start()
+                },
+            );
+            global(&o, "b")
+        };
+        assert_eq!(seen(ticks), "{True, True}", "{ticks} ticks");
+        let before = if ticks == 1 { "False" } else { "True" };
+        assert_eq!(
+            seen(ticks - 1),
+            format!("{{False, {before}}}"),
+            "a tick before {ticks}"
+        );
+    }
+}
+
+#[test]
+fn a_chase_over_no_time_is_there_a_tick_later() {
+    for duration in ["0", "-1"] {
+        let o = run(
+            &format!(
+                r#"rule("r") {{ event {{ Ongoing - Global; }} actions {{
+                    Chase Global Variable Over Time(a, 1, {duration}, None);
+                    Global.b = Global.a;
+                    Wait(0.016, Ignore Condition);
+                    Global.b = Array(Global.b, Global.a >= 1);
+                }} }}"#
+            ),
+            &Config {
+                ticks: 100,
+                ..Config::from_start()
+            },
+        );
+        assert_eq!(global(&o, "b"), "{0, True}", "over {duration} s");
+    }
+}
