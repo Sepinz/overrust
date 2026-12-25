@@ -77,6 +77,7 @@
 //! and only candidates that still save something are taken. Without a
 //! profile, element savings alone decide.
 
+mod copies;
 pub mod inline;
 pub(crate) mod kinds;
 mod roots;
@@ -116,6 +117,7 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
 /// rate 0, where calls are free anyway.
 pub fn outline_seen(p: &mut Program, profile: Option<&Profile>, rate: f64) -> (usize, Vec<usize>) {
     let mut kinds = Kinds::of(p);
+    let was = p.shared.is_some().then(|| p.rules.clone());
     let sp = overrust_workshop::Special::get();
     let seconds = profile.map_or(1.0, |pr| pr.seconds.max(1e-9));
     let mut weights: Vec<Vec<W>> = p
@@ -211,6 +213,9 @@ pub fn outline_seen(p: &mut Program, profile: Option<&Profile>, rate: f64) -> (u
         // The calls changed: what reaches what, and how deep.
         kinds.graph(p);
         added += 1;
+    }
+    if let Some(was) = was {
+        p.shared = Some(copies::find(p, &kinds, &was));
     }
     (added, blind)
 }
@@ -816,6 +821,99 @@ mod tests {
             }
         }
         assert!(outlined_any, "the generator should produce repeats");
+    }
+
+    /// Gives every statement an origin of its own, from `n` on.
+    fn number(p: &mut Program, block: &mut [Stmt], n: &mut u32) {
+        for s in block {
+            let span = overrust_syntax::Span { lo: *n, hi: *n };
+            let own = p.origin(span, Src::NONE);
+            match s {
+                Stmt::Action { src, .. }
+                | Stmt::If { src, .. }
+                | Stmt::While { src, .. }
+                | Stmt::For { src, .. } => *src = own,
+            }
+            *n += 1;
+            for b in blocks_of_mut(s) {
+                number(p, b, n);
+            }
+        }
+    }
+
+    /// The origins of `block` as it runs, its calls to shared bodies
+    /// followed and each read as the place that runs it.
+    fn as_run(
+        p: &Program,
+        k: &Kinds,
+        block: &[Stmt],
+        path: &mut Vec<(u32, u32)>,
+        at: (u32, &mut u32),
+        out: &mut Vec<u32>,
+    ) {
+        let shared = p.shared.as_ref().unwrap();
+        let copy = |path: &[(u32, u32)]| shared.copies.iter().find(|c| c.path == path);
+        let (rule, nth) = at;
+        for s in block {
+            if matches!(s, Stmt::Action { id, .. } if *id == k.call) {
+                path.push((rule, *nth));
+                *nth += 1;
+                let body = copy(path).expect("each place has its copy").body;
+                let actions = &p.rules[body as usize].actions;
+                as_run(p, k, actions, path, (body, &mut 0), out);
+                path.pop();
+                continue;
+            }
+            let src = s.src().index().unwrap();
+            let here = copy(path).map_or(src, |c| {
+                let found = c.stands.iter().find(|x| x.0.index() == Some(src));
+                found.and_then(|x| x.1.index()).unwrap()
+            });
+            out.push(here as u32);
+            for b in blocks_of(s) {
+                as_run(p, k, b, path, (rule, &mut *nth), out);
+            }
+        }
+    }
+
+    #[test]
+    fn each_place_keeps_the_origins_of_its_statements() {
+        let k = Kinds::new();
+        let mut nested = false;
+        for seed in 1..400u64 {
+            let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let mut p = Program::default();
+            let pool = Pool {
+                nums: [0.0, 1.0, 2.0].map(|n| p.add(Expr::Num(n))),
+                globals: [0, 1].map(|v| p.add(Expr::Global(VarIdx(v)))),
+            };
+            p.shared = Some(Default::default());
+            let mut n = 0;
+            for i in 0..1 + r.below(6) {
+                let mut actions = block(&mut r, &pool, &k, 0, false);
+                number(&mut p, &mut actions, &mut n);
+                p.rules.push(Rule {
+                    name: format!("r{i}"),
+                    event: EventHeader::Global(overrust_catalog::EventId(0)),
+                    conditions: Vec::new(),
+                    actions,
+                    disabled: false,
+                    origin: None,
+                });
+            }
+            let rules = p.rules.len();
+            outline(&mut p, None, 0.0);
+            let shared = p.shared.as_ref().unwrap();
+            assert_eq!(shared.bodies.len(), p.rules.len() - rules);
+            nested |= shared.copies.iter().any(|c| c.path.len() > 1);
+            let mut out = Vec::new();
+            for (i, r) in p.rules[..rules].iter().enumerate() {
+                let at = (i as u32, &mut 0);
+                as_run(&p, &k, &r.actions, &mut Vec::new(), at, &mut out);
+            }
+            assert_eq!(out, (0..n).collect::<Vec<_>>(), "seed {seed}");
+        }
+        assert!(nested, "the generator should nest shared bodies");
     }
 
     /// Compiles with outlining and returns the number of outlined subroutines.

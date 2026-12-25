@@ -223,6 +223,29 @@ pub struct Rule {
     pub origin: Option<overrust_syntax::Span>,
 }
 
+/// The subroutines outlining made of statements that repeat, and what each
+/// place that calls one had there.
+#[derive(Clone, Default, Debug)]
+pub struct Shared {
+    /// Their rules (indices into [`Program::rules`]).
+    pub bodies: Vec<u32>,
+    pub copies: Vec<SharedCopy>,
+}
+
+/// One place a shared subroutine runs for.
+#[derive(Clone, Debug)]
+pub struct SharedCopy {
+    /// The calls that lead to it, from a rule of the source inwards: the
+    /// rule each is in, and which of that rule's enabled `Call Subroutine`
+    /// actions it is, in the order they are written.
+    pub path: Vec<(u32, u32)>,
+    /// The rule of the subroutine.
+    pub body: u32,
+    /// For each origin in the body, the one it stands for here
+    /// ([`Src::NONE`]: more than one).
+    pub stands: Vec<(Src, Src)>,
+}
+
 /// A complete Workshop program.
 #[derive(Clone, Default, Debug)]
 pub struct Program {
@@ -243,6 +266,9 @@ pub struct Program {
     /// an [`Origin::parent`], which is what the source inlines: reports
     /// compare builds by it.
     pub in_place: Vec<(Src, Src)>,
+    /// What outlining shared between places, for the debugger alone. `None`:
+    /// not asked for. Asked for, and empty before outlining.
+    pub shared: Option<Shared>,
     /// Expressions known to hold a Bool where they are an operand of `Not`,
     /// `And` or `Or`, beyond values that return one by the catalog. Every
     /// front end leaves it empty: a declared type is no proof, since an

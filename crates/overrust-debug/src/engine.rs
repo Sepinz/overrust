@@ -14,7 +14,7 @@
 //! during a replay.
 
 use crate::expr::{self, Resolve, Seg};
-use crate::map::{DebugMap, Hand, Loc};
+use crate::map::{DebugMap, Hand, Loc, NO_CHAIN, Place};
 use overrust_compiler::debuginfo::{DebugStructVar, DebugTy, DebugValue};
 use overrust_workshop::Program;
 use overrust_workshop::VarScope;
@@ -403,23 +403,20 @@ type Here = (usize, Option<(u32, u32)>);
 /// The last action a thread ran, for line breakpoints and stepping.
 #[derive(Clone, Copy)]
 struct Prev {
-    depth: usize,
-    chain: u32,
+    place: Place,
     kind: Option<EntryKind>,
-    /// The action (list, entry).
-    at: (usize, usize),
 }
 
 impl Prev {
-    /// Whether going from this action to `at`, at `depth`, is a turn of a
-    /// loop: a jump back (the `End` of a loop, a `Continue`) in the same
-    /// action list. The line after it may be the line before it, and is
-    /// still a new line to step to.
-    fn turns_to(&self, depth: usize, at: (usize, usize)) -> bool {
-        self.depth == depth
+    /// Whether going from this action to `to` is a turn of a loop: a jump
+    /// back (the `End` of a loop, a `Continue`) in the same action list.
+    /// The line after it may be the line before it, and is still a new line
+    /// to step to.
+    fn turns_to(&self, to: &Place) -> bool {
+        self.place.depth == to.depth
             && self.kind == Some(EntryKind::Jump)
-            && self.at.0 == at.0
-            && at.1 <= self.at.1
+            && self.place.list == to.list
+            && to.path <= self.place.path
     }
 }
 
@@ -543,7 +540,7 @@ pub struct Engine {
     /// Breakpoints on each action: `bp_at[list][entry]`, indexes into
     /// `bp_lists`.
     bp_at: Vec<Vec<u32>>,
-    bp_lists: Vec<Vec<(usize, u32)>>,
+    bp_lists: Vec<Vec<(usize, u32, u32)>>,
     exceptions: Vec<Exception>,
     watches: Vec<(VarRef, String)>,
     /// A watched variable changed: (name, old, new), reported at the next
@@ -551,6 +548,8 @@ pub struct Engine {
     changed: Option<(String, String, String, Option<String>)>,
     /// The action that ran last: what a watched variable was changed by.
     last_at: (usize, usize),
+    /// Its chain.
+    last_chain: u32,
     /// The origins of the actions that gave each variable the value it has:
     /// the one that changed it last, and those that wrote the same since.
     writers: HashMap<VarRef, Vec<Writer>>,
@@ -616,6 +615,7 @@ impl Engine {
             watches: Vec::new(),
             changed: None,
             last_at: (0, 0),
+            last_chain: NO_CHAIN,
             writers: HashMap::new(),
             writing: None,
             wrote_new: false,
@@ -907,13 +907,13 @@ impl Engine {
             let Some((_, acts)) = map.bind(b.file, b.line) else {
                 continue;
             };
-            for &(list, entry, k) in acts {
+            for &(list, entry, k, copy) in acts {
                 let slot = &mut self.bp_at[list as usize][entry as usize];
                 if *slot == u32::MAX {
                     self.bp_lists.push(Vec::new());
                     *slot = self.bp_lists.len() as u32 - 1;
                 }
-                self.bp_lists[*slot as usize].push((bi, k));
+                self.bp_lists[*slot as usize].push((bi, k, copy));
             }
         }
     }
@@ -935,9 +935,8 @@ impl Engine {
     fn logical(&self, frames: &[(usize, usize)]) -> Vec<LFrame> {
         let map = &self.launch.map;
         let mut out = Vec::new();
-        for k in 0..frames.len() {
-            let (list, entry) = self.entry_of(frames, k);
-            let chain = map.chain(list, entry);
+        for k in (0..frames.len()).filter(|&k| !map.goes_on(frames, k)) {
+            let chain = map.chain_of(map.chain_in(frames, k));
             if chain.is_empty() {
                 out.push(LFrame { loc: None });
             }
@@ -963,10 +962,13 @@ impl Engine {
     }
 
     /// Can a step stop at this action: it has a source and is not a jump
-    /// (`End`, `Break`, `Continue` belong to the statement they end).
-    fn stoppable(&self, list: usize, entry: usize) -> bool {
+    /// (`End`, `Break`, `Continue` belong to the statement they end), nor
+    /// the call of shared statements (the first of them is the stop).
+    fn stoppable(&self, chain: u32, (list, entry): (usize, usize)) -> bool {
         let map = &self.launch.map;
-        !map.chain(list, entry).is_empty() && map.kind(list, entry) != Some(EntryKind::Jump)
+        chain != NO_CHAIN
+            && map.kind(list, entry) != Some(EntryKind::Jump)
+            && !map.calls_shared((list, entry))
     }
 
     fn src_pos(&self, l: &Loc) -> SrcPos {
@@ -982,9 +984,9 @@ impl Engine {
     /// Decides whether to stop before this action.
     fn decide(&mut self, p: &mut Paused<'_, '_>) -> Option<Reason> {
         let (list, entry) = p.at();
-        let (key, depth) = {
+        let (key, place) = {
             let t = p.thread();
-            (Self::key(&t), t.frames.len())
+            (Self::key(&t), self.launch.map.place(t.frames))
         };
         let count = p.actions();
         let kind = self.launch.map.kind(list, entry);
@@ -995,11 +997,11 @@ impl Engine {
             return None;
         }
         if let Mode::To { target, .. } = self.mode {
-            let prev = self.note_prev(key, depth, list, entry, kind);
+            let prev = self.note_prev(key, place, kind);
             self.hidden = 0;
             // Counted as the run counted it; a hit at the target keeps its
             // hidden frames, so the stop shows what the run showed.
-            self.breakpoint(p, list, entry, depth, prev);
+            self.breakpoint(p, &place, prev);
             if count < target {
                 return None;
             }
@@ -1010,12 +1012,12 @@ impl Engine {
         }
         // Where the thread was, whatever this action turns out to be: a
         // stop below is still an arrival on its line.
-        let prev = self.note_prev(key, depth, list, entry, kind);
+        let prev = self.note_prev(key, place, kind);
         // Breakpoints count (and logpoints log) this action even when it
         // stops for another reason first: it runs once resumed, and a
         // replay counts it the same way.
         self.hidden = 0;
-        let at_bp = self.breakpoint(p, list, entry, depth, prev);
+        let at_bp = self.breakpoint(p, &place, prev);
         if self.entry_pending {
             self.entry_pending = false;
             return Some(Reason::Entry);
@@ -1032,13 +1034,13 @@ impl Engine {
         if at_bp.is_some() {
             return at_bp;
         }
-        if matches!(self.mode, Mode::NextLine) && self.stoppable(list, entry) {
+        if matches!(self.mode, Mode::NextLine) && self.stoppable(place.chain, (list, entry)) {
             self.mode = Mode::Run;
             return Some(Reason::Step);
         }
-        let looped = prev.is_some_and(|pv| pv.turns_to(depth, (list, entry)));
+        let looped = prev.is_some_and(|pv| pv.turns_to(&place));
         if let Mode::Step { .. } = self.mode
-            && let Some(h) = self.step_done(key, list, entry, p.thread().frames, looped)
+            && let Some(h) = self.step_done(key, (list, entry), p.thread().frames, looped)
         {
             self.mode = Mode::Run;
             self.hidden = h;
@@ -1047,25 +1049,14 @@ impl Engine {
         None
     }
 
-    /// Records this action as the thread's last; returns the one before.
-    fn note_prev(
-        &mut self,
-        key: ThreadKey,
-        depth: usize,
-        list: usize,
-        entry: usize,
-        kind: Option<EntryKind>,
-    ) -> Option<Prev> {
-        let chain = self.launch.map.chain_id(list, entry);
-        self.prev.insert(
-            key,
-            Prev {
-                depth,
-                chain,
-                kind,
-                at: (list, entry),
-            },
-        )
+    /// Records this action as the thread's last; returns the one before. A
+    /// call of shared statements is neither: it has the line of the first of
+    /// them, which would then not be an arrival on that line.
+    fn note_prev(&mut self, key: ThreadKey, place: Place, kind: Option<EntryKind>) -> Option<Prev> {
+        if self.launch.map.calls_shared(place.at) {
+            return self.prev.get(&key).cloned();
+        }
+        self.prev.insert(key, Prev { place, kind })
     }
 
     fn exception(&mut self, p: &mut Paused<'_, '_>, kind: Option<EntryKind>) -> Option<Reason> {
@@ -1137,37 +1128,39 @@ impl Engine {
     fn breakpoint(
         &mut self,
         p: &mut Paused<'_, '_>,
-        list: usize,
-        entry: usize,
-        depth: usize,
+        place: &Place,
         prev: Option<Prev>,
     ) -> Option<Reason> {
+        let (list, entry) = p.at();
         let slot = *self.bp_at.get(list)?.get(entry)?;
         // Control flow with no source of its own (the `Else` that skips
         // the else branch, a loop's `End`) is not the line running again.
-        if slot == u32::MAX || !self.stoppable(list, entry) {
+        if slot == u32::MAX || !self.stoppable(place.chain, (list, entry)) {
             return None;
         }
         let map = Arc::clone(&self.launch.map);
-        let here = map.chain(list, entry);
+        let here = map.chain_of(place.chain);
         // A replay runs again what the user has seen: no output.
         let quiet = matches!(self.mode, Mode::To { .. } | Mode::Find { .. });
         let mut hit = Vec::new();
         let mut hidden: Option<usize> = None;
-        for &(bi, k) in &self.bp_lists[slot as usize].clone() {
+        for &(bi, k, copy) in &self.bp_lists[slot as usize].clone() {
+            if copy != place.copy {
+                continue;
+            }
             let (bfile, bline) = (self.bps[bi].file, self.bps[bi].line);
             // Stop when the thread arrives on the line: its last action was
             // elsewhere at this depth, or it jumps back to a loop's head.
             let arrived = match prev {
                 None => true,
                 Some(pv) => {
-                    let pc = map.chain_of(pv.chain);
+                    let pc = map.chain_of(pv.place.chain);
                     let was = pc
                         .iter()
                         .rev()
                         .nth(k as usize)
                         .is_some_and(|l| l.file == bfile && l.line == bline);
-                    pv.depth != depth || !was || pv.turns_to(depth, (list, entry))
+                    pv.place.depth != place.depth || !was || pv.turns_to(place)
                 }
             };
             if !arrived || here.is_empty() {
@@ -1221,15 +1214,15 @@ impl Engine {
     fn step_done(
         &self,
         key: ThreadKey,
-        list: usize,
-        entry: usize,
+        at: (usize, usize),
         frames: &[(usize, usize)],
         looped: bool,
     ) -> Option<usize> {
         let Mode::Step { how, thread, lines } = &self.mode else {
             return None;
         };
-        if *thread != key || !self.stoppable(list, entry) {
+        let chain = self.launch.map.chain_in(frames, frames.len() - 1);
+        if *thread != key || !self.stoppable(chain, at) {
             return None;
         }
         let stack = self.logical(frames);
@@ -1278,27 +1271,14 @@ impl Engine {
         else {
             return;
         };
-        let depth = p.thread().frames.len();
-        let turned = back
-            && key == thread
-            && self
-                .prev
-                .get(&key)
-                .is_some_and(|pv| pv.turns_to(depth, (list, entry)));
+        let place = self.launch.map.place(p.thread().frames);
+        let turned =
+            back && key == thread && self.prev.get(&key).is_some_and(|pv| pv.turns_to(&place));
         if back && key == thread {
-            let chain = self.launch.map.chain_id(list, entry);
             let kind = self.launch.map.kind(list, entry);
-            self.prev.insert(
-                key,
-                Prev {
-                    depth,
-                    chain,
-                    kind,
-                    at: (list, entry),
-                },
-            );
+            self.note_prev(key, place, kind);
         }
-        let here = (back && self.stoppable(list, entry)).then(|| self.here(p));
+        let here = (back && self.stoppable(place.chain, (list, entry))).then(|| self.here(p));
         if let Some(here) = here
             && let Mode::Find { any, .. } = &mut self.mode
             && (turned || any.2 != Some((key, here)))
@@ -1346,9 +1326,9 @@ impl Engine {
             }
         } else {
             let kind = self.launch.map.kind(list, entry);
-            let prev = self.note_prev(key, depth, list, entry, kind);
+            let prev = self.note_prev(key, place, kind);
             // Quiet (a replay), counting hits from the start as the run did.
-            let r = self.breakpoint(p, list, entry, depth, prev);
+            let r = self.breakpoint(p, &place, prev);
             if r.is_some()
                 && let Mode::Find { hit, .. } = &mut self.mode
             {
@@ -2103,27 +2083,13 @@ impl Engine {
             .flatten()
     }
 
-    /// The action physical frame `k` is at: an outer frame points past its
-    /// call.
-    fn entry_of(&self, frames: &[(usize, usize)], k: usize) -> (usize, usize) {
-        let (list, pc) = frames[k];
-        let len = self.launch.map.lists.get(list).map_or(0, |l| l.srcs.len());
-        let entry = if k + 1 < frames.len() {
-            pc.saturating_sub(1)
-        } else {
-            pc
-        };
-        (list, entry.min(len.saturating_sub(1)))
-    }
-
     /// The physical frame (index into the simulator's frames) a logical
     /// frame belongs to: [`Engine::logical`] in reverse.
     fn physical(&self, frames: &[(usize, usize)], logical: usize) -> Option<usize> {
         let map = &self.launch.map;
         let mut end = 0;
-        for k in 0..frames.len() {
-            let (list, entry) = self.entry_of(frames, k);
-            end += map.chain(list, entry).len().max(1);
+        for k in (0..frames.len()).filter(|&k| !map.goes_on(frames, k)) {
+            end += map.chain_of(map.chain_in(frames, k)).len().max(1);
             if logical < end {
                 return Some(k);
             }
@@ -2854,6 +2820,10 @@ impl Observer for Engine {
             self.record(&t, TState::Running);
         }
         self.last_at = p.at();
+        let last = t.frames.len() - 1;
+        let copy = self.launch.map.copy_at(t.frames, last).1;
+        self.last_chain = self.launch.map.chain_of_copy(copy, self.last_at);
+        let copy = copy.unwrap_or(0);
         // The action before this one has run.
         if let Some((var, writer)) = self.writing.take() {
             let by = self.writers.entry(var).or_default();
@@ -2865,15 +2835,17 @@ impl Observer for Engine {
             }
         }
         let map = &self.launch.map;
-        self.writing = map.writes(self.last_at, key.2).map(|(var, origin)| {
-            let depth = map.depth(t.frames);
-            let call = match map.hand(self.last_at) {
-                Hand::Own => Some((key, depth)),
-                Hand::Call => Some((key, depth + 1)),
-                Hand::Start => None,
-            };
-            (var, Writer { origin, call })
-        });
+        self.writing = map
+            .writes(self.last_at, self.last_chain, key.2)
+            .map(|(var, origin)| {
+                let depth = map.depth(t.frames);
+                let call = match map.hand((copy, self.last_at.0, self.last_at.1)) {
+                    Hand::Own => Some((key, depth)),
+                    Hand::Call => Some((key, depth + 1)),
+                    Hand::Start => None,
+                };
+                (var, Writer { origin, call })
+            });
         self.wrote_new = false;
         match self.decide(p) {
             Some(r) => self.stop(p, r),
@@ -2890,9 +2862,11 @@ impl Observer for Engine {
         if let Some((_, name)) = self.watches.iter().find(|(v, _)| *v == var)
             && !identical(old, new)
         {
-            let (list, entry) = self.last_at;
             let map = &self.launch.map;
-            let by = map.chain(list, entry).first().map(|l| map.describe(l));
+            let by = map
+                .chain_of(self.last_chain)
+                .first()
+                .map(|l| map.describe(l));
             self.changed = Some((name.clone(), short(old), short(new), by));
         }
     }

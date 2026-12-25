@@ -124,9 +124,8 @@ assignment until another local takes its variable (until its last use,
 for a variable that other rules share between their waits). A local the
 compiler reads in another variable (`let t = g;`, or a parameter given
 `g`) shows until that variable may change. Elsewhere it shows as
-`<not live here>`. One case can still show another value: with
-`--goal size`, code the compiler shares between places is shown as one of
-them (`--no-opt` shows it right).
+`<not live here>`. Code that `--goal size` shares between places is shown
+as the place that is running it.
 
 A `#[subroutine]`'s parameter that its body never reads is not passed by
 any call, and shows as `<never read>`; so does such a field of a struct.
