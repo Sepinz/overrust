@@ -253,9 +253,9 @@ mutant run again.
 
 | Gap | Fault | The program a check must hold | Check to extend | State |
 |---|---|---|---|---|
-| M16 | the built-in-type fallback of an unused package's visible impls is false | an unused dependency's `impl KT for Number { fn zz(self) -> Number { return self + 1; } }`, called as `3.zz()` by the mode, compiles (`Global.o = 4;`, as rc.4) | `known` (a compile-succeeds case) and `pkggraph` (a dimension "the mode calls an unused package's impl", against rc.4) | open |
-| M18 | an unused package's visible impls are not kept at all | the same program | as M16 | open |
-| M21 | a test's build leaves out a helper package's rules | a test that waits and reads a value a helper package's own rule set (`assert_eq(th::get(), 7)`) passes | `verdicts` (a helper package whose rule a test depends on) | open |
+| M16 | the built-in-type fallback of an unused package's visible impls is false | an unused dependency's `impl KT for Number { fn zz(self) -> Number { return self + 1; } }`, called as `3.zz()` by the mode, compiles (`Global.o = 4;`, as rc.4) | `known` (a compile-succeeds case) and `pkggraph` (a dimension "the mode calls an unused package's impl", against rc.4) | closed 2026-12-17 (0b77cbd2): `known` P3 and `pkggraph` `calls`; the mutant fails 17 cases |
+| M18 | an unused package's visible impls are not kept at all | the same program | as M16 | closed 2026-12-17 (0b77cbd2): the same checks; the mutant fails 18 cases |
+| M21 | a test's build leaves out a helper package's rules | a test that waits and reads a value a helper package's own rule set (`assert_eq(th::get(), 7)`) passes | `verdicts` (a helper package whose rule a test depends on) | closed 2026-12-17 (0b77cbd2): `known` P4 and `verdicts` `right_tk_rule`; the mutant fails 4 cases |
 | M17 | costly items kept through a visible impl | an unused package's impl naming its global and subroutine ships neither | `pkggraph` `fixed/visible-costly` | closed during rc.5 qualification |
 
 Not mutated in that run: `stitch.rs`'s allocation, initial-value moving
