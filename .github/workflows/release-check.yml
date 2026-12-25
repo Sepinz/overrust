@@ -1,0 +1,70 @@
+name: Published release check
+
+# Downloads the public files of the release, without signing in, and runs
+# each platform's program on that platform.
+
+on:
+  push:
+    branches: ['qual/release-**']
+
+permissions:
+  contents: read
+
+env:
+  TAG: v1.0.0-rc.9
+  BASE: https://github.com/Sepinz/overrust/releases/download
+
+jobs:
+  public:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, exe: overrust.exe, ext: zip, vscode: win32-x64 }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, exe: overrust, ext: tar.gz, vscode: linux-x64 }
+          - { os: macos-latest, target: aarch64-apple-darwin, exe: overrust, ext: tar.gz, vscode: darwin-arm64 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, exe: overrust, ext: tar.gz, vscode: darwin-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download, checksums and version
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -a
+          mkdir pub && cd pub
+          name=overrust-$TAG-${{ matrix.target }}
+          for f in SHA256SUMS.txt $name.${{ matrix.ext }} overrust-${{ matrix.vscode }}.vsix; do
+            curl -fsSL --retry 5 -o "$f" "$BASE/$TAG/$f"
+          done
+          python3 - "$name.${{ matrix.ext }}" "overrust-${{ matrix.vscode }}.vsix" "$name/${{ matrix.exe }}" "extension/bin/${{ matrix.exe }}" <<'PY'
+          import hashlib, sys, tarfile, zipfile
+          archive, vsix, inner, ext = sys.argv[1:]
+          sha = lambda b: hashlib.sha256(b).hexdigest()
+          sums = {l.split()[1].lstrip('*'): l.split()[0] for l in open('SHA256SUMS.txt') if l.strip()}
+          for f in (archive, vsix):
+              got = sha(open(f, 'rb').read())
+              print(f, got)
+              assert got == sums[f], 'checksum differs: ' + f
+          if archive.endswith('.zip'):
+              z = zipfile.ZipFile(archive)
+              names = {n.replace('\\', '/'): n for n in z.namelist()}
+              a = z.read(names[inner]); z.extractall('.')
+          else:
+              t = tarfile.open(archive); a = t.extractfile(inner).read(); t.extractall('.')
+          assert zipfile.ZipFile(vsix).read(ext) == a, 'the extension has another program'
+          print('program', sha(a))
+          PY
+          "$name/${{ matrix.exe }}" --version | tee version.txt
+          grep -qF "${TAG#v}" version.txt
+      - name: Output of every program in the repository
+        shell: bash
+        run: python3 tools/xplat.py pub/overrust-$TAG-${{ matrix.target }}/${{ matrix.exe }} hashes-${{ matrix.target }}.tsv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hashes-${{ matrix.target }}
+          path: hashes-${{ matrix.target }}.tsv
