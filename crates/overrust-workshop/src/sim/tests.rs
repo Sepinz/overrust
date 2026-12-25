@@ -2000,19 +2000,7 @@ fn a_bot_in_a_players_slot_gives_way_when_they_join() {
             .iter()
             .map(|v| global(&o, v))
             .collect();
-            // The bot world draws Host Player from the oracle: only the
-            // bots are checked there.
-            let want = if scripted {
-                &["1", "0", "True", "False", "True", "2"][..]
-            } else {
-                &["1", "False", "True", "2"][..]
-            };
-            let got: Vec<&String> = got
-                .iter()
-                .enumerate()
-                .filter(|&(i, _)| scripted || ![1, 2].contains(&i))
-                .map(|(_, g)| g)
-                .collect();
+            let want = ["1", "0", "True", "False", "True", "2"];
             assert_eq!(got, want, "scripted {scripted}, {join:?}");
             assert!(
                 relied(&o).iter().any(|r| r == "sched.join-slot"),

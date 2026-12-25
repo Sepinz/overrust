@@ -16,11 +16,13 @@ use overrust_syntax::Diagnostics;
 const GROUP: &str = "Array(Global.c, Global.b, Global.a)";
 
 /// Runs `actions` from the start values: the outcome, and `n` and
-/// element 1 of `ps` of the host, bot 1 and bot 2.
+/// element 1 of `ps` of the host, bot 1 and bot 2. The bots are made once
+/// the host is there: before that `Host Player` is no player.
 fn run(actions: &str) -> (Outcome, String, String) {
     let src = format!(
         r#"variables {{ global: 0: a 1: b 2: c 3: g 4: n 5: ps 6: len player: 0: n 1: ps }}
 rule("r") {{ event {{ Ongoing - Global; }} actions {{
+    Wait(1, Ignore Condition);
     Create Dummy Bot(Hero(Ana), Team Of(Host Player), 1, Vector(3, 0, 0), Vector(0, 0, 1));
     Create Dummy Bot(Hero(Ana), Team Of(Host Player), 3, Vector(5, 0, 0), Vector(0, 0, 1));
     Wait(2, Ignore Condition);

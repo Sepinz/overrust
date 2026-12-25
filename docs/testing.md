@@ -231,7 +231,10 @@ every run and sees exactly what its own actions cause:
   `set_player_score`, `modify_player_score`, `set_team_score` and
   `modify_team_score` set `score_of` and `team_score`.
 * `host_player()` is the first player who is not a bot, and nobody is in a
-  spawn room.
+  spawn room. The host is that player in `simulate`, `cost`, `compare` and
+  the optimiser's profile too, and nobody before the players join. Only bots
+  leave a simulated match, so who the host is after the host leaves is not
+  modelled.
 * An event an action causes reaches the rules in the next tick: it never
   interrupts the rule that acted. Several events of one kind for one
   player (one `kill` of three players credits the killer three final

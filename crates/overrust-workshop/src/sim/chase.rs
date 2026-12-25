@@ -14,6 +14,11 @@ use super::value::Value;
 use super::{Sim, TICK};
 use crate::ir::ExprId;
 
+/// The part of a tick by which a chase over time may fall short of its
+/// duration and still have arrived: far more than the rounding of any
+/// duration under half an hour, far less than what a tick shows.
+const ARRIVAL_SLACK: f64 = 0.01;
+
 #[derive(Clone, Debug)]
 pub(crate) struct Chase {
     /// The player whose variable is chased, or None for a global.
@@ -154,11 +159,15 @@ where
             };
             let cur = self.chased(&c);
             let next = if c.over_time {
-                let elapsed = f64::from(self.tick.saturating_sub(c.start) + 1) * TICK;
-                let t = if speed <= 0.0 {
+                // Stepped from the tick after the start, so one tick has
+                // passed at the first step, as for a chase at a rate.
+                let elapsed = f64::from(self.tick.saturating_sub(c.start)) * TICK;
+                // A duration is a 32-bit number, so one of whole ticks can
+                // be a hair longer than the ticks are: that is the end too.
+                let t = if elapsed + TICK * ARRIVAL_SLACK >= speed {
                     1.0
                 } else {
-                    (elapsed / speed).min(1.0)
+                    elapsed / speed
                 };
                 self.lerp(&c.from, &dest, t)
             } else {

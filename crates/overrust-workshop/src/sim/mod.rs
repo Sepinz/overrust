@@ -3191,6 +3191,8 @@ where
 #[cfg(test)]
 mod group_tests;
 #[cfg(test)]
+mod host_chase_tests;
+#[cfg(test)]
 mod join_tests;
 #[cfg(test)]
 mod ledger_tests;

@@ -791,8 +791,10 @@ where
                 Value::num(self.script.team_score.get(t).copied().unwrap_or(0.0))
             }
             Query::IsBot => Value::Bool(who(0).is_some_and(|k| self.script.bot[k])),
+            // The first player of the world who is no bot: no world of
+            // players without a script has any (`bot` is empty there).
             Query::Host => (0..self.world.len())
-                .find(|&k| !self.script.bot[k] && !self.is_gone(k))
+                .find(|&k| !self.script.bot.get(k).copied().unwrap_or(false) && !self.is_gone(k))
                 .map_or(Value::Null, |k| Value::Player(k as u8)),
             // Players of the test world are out in the map.
             Query::InSpawn => Value::Bool(false),
