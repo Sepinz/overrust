@@ -1,6 +1,22 @@
 # Status
 
-_Last updated: 2026-12-17, for 1.0.0-rc.5 (released 2026-12-17): the first
+_Last updated: 2026-12-25, for 1.0.0-rc.9 (released 2026-12-25): the second
+Phase III release, with smaller output at every goal, the debugger, the
+simulator and warnings
+([qualification/v1.0.0-rc.9.md](qualification/v1.0.0-rc.9.md)).
+1.0.0-rc.8 (2026-12-24) was a corrective
+release for 1.0.0-rc.7, with one fix, of a value kept in a local and then
+assigned to several players
+([qualification/v1.0.0-rc.8.md](qualification/v1.0.0-rc.8.md)).
+1.0.0-rc.7 (2026-12-22) was a corrective
+release for 1.0.0-rc.6, with updates at an array index that may be -1,
+writes and waits in a parameter's default, OverPy's
+`#!disableOptimizations` and `analyze --deny`
+([qualification/v1.0.0-rc.7.md](qualification/v1.0.0-rc.7.md)).
+1.0.0-rc.6 (2026-12-18) was a corrective release for 1.0.0-rc.5, with three fixes of programs that were wrong in game, a
+fourth found in their review, and W0114
+([qualification/v1.0.0-rc.6.md](qualification/v1.0.0-rc.6.md)).
+1.0.0-rc.5 (2026-12-17) released the first
 Phase III work, on top of 1.0.0-rc.4 ([plan](design/phase3.md); how it was
 checked: [qualification/v1.0.0-rc.5.md](qualification/v1.0.0-rc.5.md);
 what it changes: the [CHANGELOG](../CHANGELOG.md)). 1.0.0-rc.4
@@ -24,13 +40,40 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
+* New in 1.0.0-rc.9 (Phase III, second release): every goal drops
+  temporaries a program does not need and writes a 0 or 1 as `False` or
+  `True` where the game was seen to read it as the number; `--goal size`
+  also shares functions, writes subroutines called once in place and never
+  gets larger from hoisting; the result of a function assigned to several
+  players is one value for all; a `match` or an `if let` can give a struct
+  or an enum; the debugger shows a local only while its variable is its
+  own, follows recursion and shared code, and debugs the build of
+  `overrust.goal`; the simulator assigns to several players as the game was
+  seen to; E0506 and E0507 refuse what the game refuses at import; W0115
+  names a subroutine that needs an event player and has none, and W0109
+  covers locals.
+* New in 1.0.0-rc.8 (corrective): `let v = (gs as Any).n + 5; gs.n = v;`,
+  with `gs` several players, gives all of them the value of `v`; the
+  compiler no longer writes a value into an assignment to several players
+  that may change it.
+* New in 1.0.0-rc.7 (corrective): `arr[i] = arr[i] + 5` is a Modify only
+  where the index is known not to be negative; a write or a wait in a
+  parameter's default counts as one in the function that is called; `.opy`
+  follows `#!disableOptimizations` for updates at an array index;
+  `analyze --deny` fails on its level and surer.
+* New in 1.0.0-rc.6 (corrective): a function called in an argument the
+  game keeps evaluating (HUD and in-world texts, effects, chases,
+  `start_*` actions, `wait_until`) is inlined as one expression and
+  follows the values it reads, and W0114 names an argument whose value
+  is computed once; an array literal of structs reads each element
+  before a later element's call runs; a branch not taken runs no loop; a
+  random field of a struct read twice is drawn once.
 * New in 1.0.0-rc.5 (Phase III, first release): programs that were wrong
   in game fixed (default arguments, `left` rules, subroutine arguments,
   `index_of` on nested arrays, folding at the number ceiling); tests no
   longer change the mode they test, and a test runs against the mode
   exactly as `compile` gives it; `--goal size` outlines repeated code
-  into subroutines and writes the shorter forms of numbers and `If`s
-  (Unreleased); the unstable libraries `std::entity` and `std::ui`
+  into subroutines; the unstable libraries `std::entity` and `std::ui`
   (provisional APIs, explicit glue rules); W0503 for rules near the
   game's size limit.
 * New in 1.0.0-rc.4 (Phase II; [design](design/phase2.md)):
@@ -327,9 +370,13 @@ counter live across a recursive call in the loop is now E0464
     writes a subroutine called once in place of its call and compiles a
     function called twice or more as a subroutine where that is smaller:
     3.92%. The size goal puts elements first and keeps no bound on the work
-    it adds (corpus, summed: +0.28% at 300 s, one program +1.34%, +3.80% at
-    60 s; in-repo programs up to +31.2%, `tests/behaviour/checks.ovr`;
-    probes written for it up to +20.3%). See [optimisation.md](optimisation.md).
+    it adds. Against the default goal in 1.0.0-rc.9 (2026-12-25): corpus,
+    summed, +0.40% at 60 s and +0.27% at 300 s, one program +3.53% and
+    +1.33%; in-repo test programs, summed, +3.0% at 60 s, 71 of 139 more, at
+    most +88.4% (`tests/behaviour/fields_v03.ovr`, 300 s). On 2026-12-19,
+    before later changes: +0.28% at 300 s, one program +3.80% at 60 s,
+    in-repo at most +31.2% (`tests/behaviour/checks.ovr`), probes written for
+    it +20.3%. See [optimisation.md](optimisation.md).
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an
@@ -639,7 +686,16 @@ on either.
   an unused dependency's method can change how a `let` is written, not
   what it does; and with `--goal size` a mode near the 128-subroutine
   limit can leave a test too few subroutines (E0476, where rc.4 ran it).
-  `--goal size` compiles 2.2 times slower than in rc.4.
+  `--goal size` compiles 2.2 times slower than in rc.4. They remain in
+  1.0.0-rc.9. (The one 1.0.0-rc.6 added, an enum-valued `match` refused in
+  an argument the game keeps evaluating, is gone: it is accepted.)
+* Limits of 1.0.0-rc.9: `--goal size` takes about 1.5 times as long to compile as
+  in 1.0.0-rc.8, summed over the 48 OverPy programs of the corpus that
+  compile, since it builds a program in more than one way and keeps the
+  smallest. A group of players is taken for one player wherever the source
+  calls it `Player` (a cast, a declared type, an array whose first element
+  is one), so there a function's result can still come out different for
+  each of them.
 * The static analysis is a model of the program, not of the game. A
   loop's exit that depends on game state is "possible", not proven; a
   heavy stretch (W0602) is measured in simulated work units, which are
@@ -703,8 +759,9 @@ on either.
 * Phase II limits (each in
   [qualification/phase2-final.md](qualification/phase2-final.md)):
   * `Option` holds only `Player`, and an option cannot go in an array (B2).
-  * A `match` or `if let` that produces an enum value, and `let` patterns
-    (`let State::X(a) = s;`), are not supported (B3).
+  * A `match` or `if let` that produces an enum value cannot stand in a
+    condition or a closure, nor end a function without `return`; `let`
+    patterns (`let State::X(a) = s;`) are not supported (B3).
   * `#[each]` is not taken by methods, structs or enums, and `{param}` is
     not replaced inside a string (B5).
   * Generics use static dispatch: no associated types, const generics,

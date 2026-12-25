@@ -333,7 +333,7 @@ fn spills(l: &Lowered, int: &Interner) -> Vec<DebugSpill> {
         if own.binding.is_some() {
             return own;
         }
-        match copy.map(&shown) {
+        match copy.map(shown) {
             Some(DebugSpilled {
                 binding: Some(b),
                 path,

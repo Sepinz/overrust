@@ -5,162 +5,412 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
-## [Unreleased]
+## [1.0.0-rc.9] - 2026-12-25
 
-### Added
+The second Phase III release: smaller compiled output at every goal, a
+debugger that shows the right values, a simulator closer to the game, and more
+warnings where a program can go wrong without a word. It has all of 1.0.0-rc.6
+to rc.8, and everything developed beside them since 1.0.0-rc.5. How it was
+checked:
+[docs/qualification/v1.0.0-rc.9.md](docs/qualification/v1.0.0-rc.9.md).
 
-* **A `match` and an `if let` can produce a struct or an enum value.**
-  `p = match k { 0 => P { a: 1, b: 2 }, _ => P { a: 3, b: 4 } };`, an
-  `if let Some(x) = o { .. } else { .. }` and a `match` on an enum with
-  payloads (the payload bound in each arm) give their fields to a global,
-  a player variable, a field, a nested struct, an element of an array of
-  structs or a `let`, as `if` / `else` already did for two branches. Only
-  the arm taken runs, its fields in source order, and an arm may read the
-  variable the value is stored in (`p = match k { 0 => P { a: p.b, b: p.a },
-  .. }` swaps). Neither is allowed in a condition or a closure (E0335, with
-  the cure: store the value in a `let` first). A function ending with such a
-  `match` is still refused. Programs that do not use it compile to the same
-  text as before. tests/behaviour/match_values.ovr checks 51 cases in the
-  simulator in every mode (docs/language.md).
+**Compile and paste a mode again** if it
+
+* assigns the result of a function to several players, or
+* has two struct fields whose names meet, such as `v.x_b` and `v.x.b`, or
+  `v.x_b` and `v_x.b`: rc.8 gives both one variable, without a warning.
+
+Both are the first entries below. Of the 48 programs measured, none gets
+larger at the default goal and most get smaller:
+
+| 48 OverPy programs, elements in all | rc.8 | rc.9 | |
+|---|---|---|---|
+| default goal | 583,437 | 576,804 | -1.14% |
+| `--goal speed` | 584,234 | 577,534 | -1.15% |
+| `--goal size` | 565,906 | 553,752 | -2.15% |
+
+**What can stop working:**
+
+* `check` and `compile` refuse two things the game refuses at import (E0506,
+  E0507), and names the Workshop does not take: in Workshop text and OverPy,
+  and a method marked `#[subroutine]` whose name is not ASCII (E0302).
+* Some variables and subroutines get another name in the output: `box_größe`
+  is `box_gre`, and the second of two that met gets a number (`v_x_b_2`).
+* `overrust stats --by-function` and `--variables` are refused for OverPy
+  source, for which they printed zeros.
+* `analyze --deny` and a CI check that allows no warnings can fail on new
+  findings (W0115, W0109 on locals, W0110, W0512, W0513, W0601, W0602, W0605,
+  W0616).
+* A test can fail that relied on the simulator giving several players one
+  random value, or one value from a Set that reads what it writes; so can
+  `overrust test --fidelity strict`, which reports more assumptions.
+* `overrust cost` runs 60 s unless told otherwise (it was 10 s).
+
+**What it costs:** `--goal size` takes longer to compile, about 1.5 times
+rc.8's time summed over those programs, as it builds a program in more than
+one way and keeps the smallest. The other goals take about what they took. The
+compiled text is harder to read, with `True` and `False` where a 1 or a 0 was
+(`--no-opt=short-numbers` keeps the numbers).
+
+The figures in an entry compare with the build before that change, not with
+rc.8; "corpus" is the same 48 programs.
+
+### Fixed: wrong in game
+
+* **Fixed: the result of a function assigned to several players could come out
+  different for each of them.** A function whose result is one expression was
+  written into the assignment, so `gs.n = f(gs[0].n)` became `gs.n = gs[0].n +
+  5`, and `gs.n = roll()` one random value that the game works out for each
+  player. This was so at every goal and with `--no-opt`. The result of a
+  function or a closure is now kept in a variable first when it reads the
+  variable written or is random, also in `+=`, in an index, in `push` and in a
+  struct's fields. It costs that variable and one action, and only where the
+  target is not known from its type to be one player. That a compiled program
+  goes wrong this way was seen in the compiled text and the simulator, not in
+  game; that the game works such a value out again for each player was read
+  there (see 1.0.0-rc.8 below). What you write in the assignment itself stays
+  there: `gs.n = (gs as Any).n + 5` and `gs.n = random_integer(1, 6)`. A call
+  inside the closure of an array method (`xs.map(|x| roll())`) stays there
+  too: use a `let`. A group is still taken for one player wherever the source
+  calls it `Player`: in a cast (`(group as Player).n = f()`), in a variable,
+  parameter, field or function result declared so, or in an array whose first
+  element is one. `.opy` programs and `migrate` are not affected. No program
+  of this repository changes. rc.6 to rc.8 do this (earlier ones were not
+  checked); there, keep the result in a declared `global` first.
+* **Fixed: two struct fields could share one variable.** With `v.x_b = 1;
+  v.x.b = 2; r = v.x_b + v.x.b;` both fields were the variable `v_x_b`, so `r`
+  was 4 and not 3, at every goal and with `--no-opt`, and nothing said so. It
+  takes two paths that give one name: a field `x_b` beside a field `b` of a
+  struct `x`, or `v.x_b` beside `v_x.b`. Each now has a variable of its own.
+  Seen in the compiled text and the simulator, not in game. rc.6 to rc.8 do
+  this (earlier ones were not checked); there, rename one of the two.
+
+### Fixed: refused at import
+
+* **`check` and `compile` refuse two things the game refuses at import.** Seen
+  2026-12-17 (game 2.26.0.1 - 156318.1), both passed by `check` in rc.1 to
+  rc.8: **E0506**, a subroutine defined by more than one rule ("Multiple rules
+  define the same subroutine"), and **E0507**, one Workshop setting (kind,
+  category and name) written at more than one place ("Each Workshop Setting
+  may only be referenced once and must have a unique Name (ignoring case and
+  spacing)"). Workshop text is checked as read and as compiled, OverPy and
+  OverRust as compiled. OverRust could write a setting twice: a function that
+  reads one, called from two rules (or twice in one rule with `--no-opt`), or
+  a rule condition and an action that both read it; OverPy could too (a macro
+  used twice, a `def` written twice). They are now refused at the place that
+  repeats it; read the setting once into a global (`global s: Number =
+  workshop_setting_integer(..);`). A `const` cannot hold a setting (E0312),
+  the standard library reads none, and a program without such a repeat is not
+  affected. **W0512** warns of two different settings whose names are the same
+  ignoring case and spacing: the game's message says they are refused, but a
+  probe of 2026-12-05, on an earlier build, imported five settings of
+  different kinds named alike (`verify/locale/4-values.ow`, which passes
+  `check` with the warning), and one kind named alike but for case or spacing
+  was never tried. `#[allow(W0512)]` takes it. Two forms with disabled code
+  were seen on 2026-12-21: a subroutine's disabled rule before its enabled one
+  imports, and is not reported; a setting repeated in a disabled action after
+  an action of the same rule is refused, and is E0507. Any other repeat with a
+  disabled rule, action or condition is **W0513**, a warning that says it was
+  never tried (`#[allow(W0513)]` takes it). OverPy projects define a
+  subroutine again with `@Disabled` (156 of the 1,972 OverPy corpus files):
+  they compile as before, and warn unless the disabled definition comes first.
+  Builds only looked at are not checked: a test's build, `explain`'s
+  baselines, the editor's unoptimised costs, and `simulate`, `debug`, `trace`
+  and the debug adapter with `--no-opt`; `compile --no-opt` is. The editor
+  checks OverPy programs as `check` does. In Workshop text the report
+  underlines the whole action. `const-settings` (opportunity O7 of the size
+  study: a setting written at each read of the global that holds it) is
+  impossible as specified. Ledger: `import.subroutine-unique`,
+  `import.setting-unique`, `import.setting-name-unique`,
+  `import.unique-disabled`.
+
+### Fixed: debugger
+
+Those that name `--goal size` are about builds rc.8's debugger could not be
+given: `debug`, `trace` and VS Code take a goal from this release on.
+
+* **Fixed: the debugger could show a local with another local's value.** A
+  local that is not needed any more gives its Workshop variable to a later
+  one. A local that had ended was shown with that one's value where the source
+  comes before the change but runs after it: in a caller's frame during and
+  after an inlined call or a `#[subroutine]` that takes the variable, at the
+  head and first lines of a loop from its second pass on, and at a watchpoint
+  that stops on the `End` of an `if`. `--no-opt` did the same. The debugger
+  now follows which statement wrote each variable last, and shows such a local
+  as `not live here`. Compiled programs do not change.
+* **Fixed: at `--goal size`, code the compiler shares between places
+  (`_outline`) was shown in the debugger and in `trace` as the first of
+  them:** its line, its callers and its locals, sometimes on top of the real
+  ones. It is now shown as the place that runs it, and a breakpoint on one
+  place no longer stops at the others.
+* **Fixed: a local given a function's result could show an earlier local's
+  value** in the debugger (`let v = f(); a = v + 2; b = v + 2;`), where the
+  optimizer drops its assignment. It shows as `<inlined>`, and the earlier
+  local is no longer shown so by mistake.
+* **Fixed: a `#[subroutine]`'s parameter that its body never reads showed
+  `null`** in the debugger. No call passes it, so it shows as `<never read>`.
+* **Fixed: at `--goal size`, a `#[subroutine]` written in place of its only
+  call hid its callers** in the debugger's stack. It is now a frame like any
+  inlined function.
+* **Fixed: at `--goal size`, the debugger could show a caller's wrong values**
+  for a step after a recursive call in another call's argument returned.
+* **VS Code debugs the build you paste:** debugging a program follows the
+  `overrust.goal` setting, and a launch configuration can give its own `goal`.
+  Before, it was always the `balanced` build. Tests are still debugged at
+  `balanced`, the goal they run at.
+* **Fixed: two dead links in the VS Code extension's readme.**
+* **Fixed: the debugger and `#[subroutine]`s that call themselves.** An outer
+  call's value that was saved for after the inner call was shown wrong when
+  that was not the first call of the body. A local or parameter that nothing
+  reads after the call showed the inner call's value; it is `not live here`.
+
+### Added: language and tests
+
+* **`examples/flagship`, a whole mode** ("Lightline"): teams, rounds, a HUD,
+  beacons, and its own tests and scenarios. The entries below that name the
+  flagship mean it.
+* **A `match` and an `if let` can produce a struct or an enum value.** `p =
+  match k { 0 => P { a: 1, b: 2 }, _ => P { a: 3, b: 4 } };`, an `if let
+  Some(x) = o { .. } else { .. }` and a `match` on an enum with payloads (the
+  payload bound in each arm) give their fields to a global, a player variable,
+  a field, a nested struct, an element of an array of structs or a `let`, as
+  `if` / `else` already did for two branches. Only the arm taken runs, its
+  fields in source order, and an arm may read the variable the value is stored
+  in (`p = match k { 0 => P { a: p.b, b: p.a }, .. }` swaps). That holds in an
+  argument the game keeps evaluating too, where rc.6 to rc.8 refuse it
+  (E0335). Neither is allowed in a condition or a closure (E0335, with the
+  cure: store the value in a `let` first). A function gives one with `return
+  match .. { .. };`. Written as its last expression, without `return`, a
+  `match` is still refused (E0462), and so is an `if let` outside an argument
+  the game keeps evaluating. tests/behaviour/match_values.ovr checks 51 cases
+  in the simulator in every mode (docs/language.md).
 * **Tests can read what a text or effect shows** (flagship friction T3).
   `shown_string(id, viewer)`, `shown_to(id, player)`, `shown_color(id,
   viewer)`, `shown_sort_order(id)`, `shown_value(id)`, `shown_position(id)`
   and `shown_radius(id)` give what a living HUD or in-world text, progress
   bar, effect, beam or icon shows now: the parts its re-evaluation option
-  names evaluated again in its creator's context (`Evaluate Once` kept,
-  `Local Player` the viewer), the others as created, so a test checks that a
-  value updates live, or that it does not. They are values of tests only
-  (`catalog/testing.def`, tagged `test`): anywhere else they are E0474, as
-  in Workshop text given as a program, and `compile --test` warns that the
-  game refuses a build that reads one.
-  `std::entity`'s `Pool` gains `raw_at(i)` and `raw_of(player)` to reach the
-  ids it keeps. The flagship gains seven tests of its HUD: the team lines'
-  scores and rounds, the clock line in each phase, the surge bars' sides,
-  the board's ranks, every sort order, each panel's player, and a beacon's
-  ring and label following its owner (docs/testing.md, "What a text or
-  effect shows"; fidelity entry `entity.shown`).
-* **`overrust stats` gives each rule's estimated size** against the game's
-  98 KB per rule (flagship friction T6), from the provisional model W0503
-  uses (`overrust_workshop::rule_size`): the text lists the ten largest
-  (`largest rules, estimated KB ...`, the flagship's `lay_out_round` 15.0),
-  and `--json` gains `rule_sizes` (`{"limit_kb":98,"provisional":true,
+  names evaluated again in its creator's context (`Evaluate Once` kept, `Local
+  Player` the viewer), the others as created, so a test checks that a value
+  updates live, or that it does not. They are values of tests only
+  (`catalog/testing.def`, tagged `test`): anywhere else they are E0474, as in
+  Workshop text given as a program, and `compile --test` warns that the game
+  refuses a build that reads one. `std::entity`'s `Pool` gains `raw_at(i)` and
+  `raw_of(player)` to reach the ids it keeps. The flagship gains seven tests
+  of its HUD: the team lines' scores and rounds, the clock line in each phase,
+  the surge bars' sides, the board's ranks, every sort order, each panel's
+  player, and a beacon's ring and label following its owner (docs/testing.md,
+  "What a text or effect shows"; fidelity entry `entity.shown`).
+* **`overrust stats` gives each rule's estimated size** against the game's 98
+  KB per rule (flagship friction T6), from the provisional model W0503 uses
+  (`overrust_workshop::rule_size`): the text lists the ten largest (`largest
+  rules, estimated KB ...`, the flagship's `lay_out_round` 15.0), and `--json`
+  gains `rule_sizes` (`{"limit_kb":98,"provisional":true,
   "rules":[{"name":"lay_out_round","kb":15.00},...]}`, every rule, largest
   first; the JSON `schema` stays 1, as only a key is added). Source and the
   Workshop text it compiles to give the same sizes.
 
-* **`--goal size` writes a subroutine called once in place of its call,
-  and compiles a function called twice or more as a subroutine where that
-  is smaller** (M3-a). The first frees subroutine slots for outlining;
-  the second (F2) applies only to OverRust functions with no call in a
-  loop, no wait, no control action of their own and no `Last ...` value
-  across the call, and keeps a set of them only if the whole program,
-  compiled again, is smaller and says nothing new (one more lowering and
-  at most 13 more compilations: the program as it is, then at most 12
-  sets). On the 48 corpus
-  programs OverRust compiles the size goal is 3.92% smaller than the default
-  goal (3.74% before; inline-subs saves 1,015 elements in 29 programs, F2
-  none); on the 32 in-repo programs that compile alone 4.28% (3.98%). Compile time of the size
-  goal on the corpus, summed: 4.70 s against 4.45 s. The default and speed
-  goals' output is byte for byte what it was. Both passes keep the
-  Workshop's limits (tests/size_limits.rs) and the behaviour
-  (tests/inline_subs.rs, tests/auto_subs.rs, tests/subs_random.rs); F2
-  checks each subroutine made of a function, the copies `left` rules and
-  the initial values of globals call included, with their callers.
+### Added and changed: warnings
 
-* **`--goal speed` filters by the first operand of a predicate**
-  (filter-split, M3): `Filtered Array(X, A && B)` is
-  `Filtered Array(Filtered Array(X, A), B)`, and `Is True For Any` alike,
-  so `B` is evaluated only for the elements `A` keeps. Refused for an
-  operand that draws a random value or is not known to be a Bool,
-  `Current Array Index` after the first operand, `Is True For All` and
-  `Or`. On the corpus the speed goal does 0.75% less work at 60 s and
-  300 s (0.78% at 130 s), up to 14.1% less in one program; 8 programs do
-  more, at most 0.16% (an element `A` keeps is visited twice). Elements
-  27 fewer. The default goal's output is byte for byte what it was
-  (docs/optimisation.md, "Filters and conditions").
-* **`--goal size` writes a condition `!(a || b)` as one condition per
-  operand** (De Morgan, M3), each negated as `Skip If` negates it. Refused
-  for an operand that draws a random value or is not known to be a Bool.
-  On the corpus: 235 elements fewer in 9 programs, and +0.025% work summed
-  at 60 s (+0.028% at 300 s), 6 of the 7 rated programs it changes doing
-  more (at most +0.33%): each piece the game checks is a `Compare` and a
-  `False` of its own. That is why the default and speed goals do not run
-  it, nor a numeric `--goal` (a rate, not the goal `size`), with one
-  exception: a program those goals make larger than the element limit is
-  optimised again for size (W0502), and that fallback splits too, so its
-  output changes and it may now fit where it gave E0501. `Is Alive` and
-  `Is Dead` are not taken for each other's negation (not read in game for
-  an array or a player who left while dead): such a piece is
-  `Is Alive(p) == False`, at no element cost. `--no-opt=de-morgan` turns
-  it off, and `--no-opt=filter-split` the speed goal's filter-split. None
-  of the 159 in-repo programs changes.
+* **W0110 counts the runs that can overlap, not the callers.** It warns of
+  recursion that waits while values are on the shared stack, and now uses the
+  runs W0109 uses. Values mixed in the simulator and nothing was said for: one
+  each-player rule on the global stack, also through `start_rule` or another
+  subroutine; two rules that reach the recursion through one subroutine; and a
+  rule that both starts and calls it. It warned though nothing could mix for:
+  a disabled second rule; one rule that reaches it through two subroutines in
+  turn; and rules no player passes both of, on a stack for each player. The
+  message names the runs, also those of other recursion on the same stack, and
+  the help says what to do in each case: it joins only recursion that clashes,
+  and leaves out what cannot be done or cannot help with the rules that call
+  it. `#[allow(W0110)]` on the recursive subroutine silences it, for callers
+  that take turns by a flag, which is not followed; it was refused (E0117).
+  Compiled output does not change.
+* **The help of W0109 says to call the subroutine from one rule only, without
+  `start_rule`**: one rule that starts and calls it overlaps itself. For one
+  set for the whole game it says a global rule, as an each-player rule is a
+  run for every player. It no longer offers `#[subroutine(player)]` for what a
+  `left` rule runs, nor one rule for what both a global rule and a player's
+  rule run.
+* **W0106, W0109, W0110 and W0112 name a method with its type** (`A::walk`),
+  as two types may have methods of one name.
+* **W0106 and W0112 name only what the source names**, not `__iter`, `__i` or
+  `_arg`, and say "a value it works out" when nothing else is left.
+* **W0115: a subroutine that a global rule runs uses the event player.** A
+  global rule has none, so `event_player()`, `victim()` and the other event
+  values read 0 in the subroutine, a `player` variable by its bare name too,
+  and a write to one is lost (in the simulator; not read in game). Nothing
+  said so. One warning for each subroutine now names what it uses and the
+  global rules that run it, directly, with `start_rule` or through others. A
+  use under a test for a player, such as `if entity_exists(event_player())` or
+  after `let p = event_player(); if p == null { return; }`, gives none
+  (docs/diagnostics.md lists the tests known), nor does a subroutine with
+  `#[allow(W0115)]`. Every goal and `--no-opt` give the same warnings for a
+  program that compiles, except that `--goal size` gives none where it has
+  removed every such use. Compiled programs are unchanged.
+* **W0109 covers a subroutine's locals, not only its parameters.** A `let`, a
+  `for` counter or a struct kept across a `wait` is a variable of the
+  subroutine, so a run that starts during the wait overwrites it, and `check`
+  said nothing. One warning for each subroutine now names every parameter and
+  local read after such a wait, the runs that overlap and a way out for them.
+  Two situations are told apart:
+  * *different players*: `#[subroutine(global)] fn mark() { let who =
+    event_player(); wait(1); kill(who); }` run by a single each-player rule
+    has one set of locals for all players. This was missed for parameters too.
+    `#[subroutine(player)]` is the cure;
+  * *the same player twice*: `#[subroutine(player)] fn pay(n: Number) {
+    wait(1); event_player().coins += n; }` run by a `died` and an
+    `elimination` rule still clashes. Read `n` before the wait, or make the
+    rules take turns.
+
+  `start_rule` beside a call, and one caller that two rules run, count too. So
+  does a local the game reads during the wait: in a `wait_until` condition, or
+  for an action that goes on reading its arguments by its re-evaluation option
+  (chases, texts, effects, facing, throttle, acceleration, scaling, damage and
+  healing modification and others). No longer reported: a parameter the wait
+  itself reads (`wait(t)`), one written again before it is read, one that is
+  the same constant or the event player in every call, and callers that are
+  disabled, never run, or whose filters exclude each other. `#[allow(W0109)]`
+  on the subroutine works now: it was refused (E0117). Limits: what such an
+  action reads after the subroutine has ended is not reported, also where a
+  helper starts it and its caller waits; one stopped before the wait still
+  warns; and that `start_rule` keeps one run for each player is assumed, not
+  measured. Compiled output does not change (docs/language.md, Subroutines,
+  Waits).
+* **`overrust --explain` shows a note's list as a list**, not run together in
+  one paragraph.
+
+### Compiled output: every goal
+
 * **Every goal drops temporaries a program does not need** (M3): `dead-temp`
   removes the assignments of a local nothing reads (the id `let _ = top(..)`
-  keeps), `copy-coalesce` writes a value straight to the variable a
-  temporary was copied to, and `tmp-forward` writes a temporary's value
-  where the next statement reads it once (the shape hoisting leaves). Each
-  refuses what could change behaviour: a random draw, a wait, call, loop or
-  jump in the way, a read on any later path, a subroutine's rule, a rule
-  that jumps by counting, a user's variable (even one named `_tmp0`), and a
-  variable that a rule's condition or a `Wait Until` reads, if it would be
-  written twice, or before another such variable (a precaution; not read in
-  game).
-  In-repo, 21 outputs change at the default goal, 549 elements and 3.4% of
-  the work fewer, and 18 at the speed goal (534 and 3.9%); none grows or
-  does more work, and each ends the same in the simulator (but for
-  `verify.ovr`, which prints its own element count). Under
-  `--goal size`, which had the passes already, three grow by 11 elements
-  in all for the last of those rules. No corpus program changes.
-  Each turns off with `--no-opt=<name>` (docs/optimisation.md, "Needless
-  temporaries").
-  The debugger shows such a local in the variable that now holds it, or as
-  inlined; a breakpoint on a removed line moves to the next. A name shown
-  in another variable (`let t = g;`, or a parameter given `g`) now shows
-  as not live once that variable may have changed, where it showed the new
-  value: for a parameter, at every goal and before this too. W0605 is new
-  for a text made in an endless loop whose id nobody keeps (`let _ =
-  top(..)`), which the leftover id hid, and W0616 where such a loop also
-  destroys the texts: `analyze --deny possible` can now fail on them. W0608 and
-  W0115 say nothing of a read that was removed.
+  keeps), `copy-coalesce` writes a value straight to the variable a temporary
+  was copied to, and `tmp-forward` writes a temporary's value where the next
+  statement reads it once (the shape hoisting leaves). Each refuses what could
+  change behaviour: a random draw, a wait, call, loop or jump in the way, a
+  read on any later path, a subroutine's rule, a rule that jumps by counting,
+  a user's variable (even one named `_tmp0`), and a variable that a rule's
+  condition or a `Wait Until` reads, if it would be written twice, or before
+  another such variable (a precaution; not read in game). In-repo, 21 outputs
+  change at the default goal, 549 elements and 3.4% of the work fewer, and 18
+  at the speed goal (534 and 3.9%); none grows or does more work, and each
+  ends the same in the simulator (but for `verify.ovr`, which prints its own
+  element count). Under `--goal size`, which had the passes already, three
+  grow by 11 elements in all for the last of those rules. No corpus program
+  changes. Each turns off with `--no-opt=<name>` (docs/optimisation.md,
+  "Needless temporaries"). The debugger shows such a local in the variable
+  that now holds it, or as inlined; a breakpoint on a removed line moves to
+  the next. A name shown in another variable (`let t = g;`, or a parameter
+  given `g`) now shows as not live once that variable may have changed, where
+  it showed the new value: for a parameter, at every goal and before this too.
+  W0605 is new for a text made in an endless loop whose id nobody keeps (`let
+  _ = top(..)`), which the leftover id hid, and W0616 where such a loop also
+  destroys the texts: `analyze --deny possible` can now fail on them. W0608
+  and W0115 say nothing of a read that was removed.
 * **Every goal writes a 0 or 1 as `False` or `True` where the game was seen to
-  read it as the number** (`short-numbers`), one element less each, as
-  `--goal size` did already: `Wait(True, Ignore Condition)`, the 0 as y of a
-  `Vector`, an array index, the step 1 of a `For Global Variable` over proven
-  numbers (the list is `read_slots::READ`). On the 48 corpus programs 1.14%
-  fewer elements at the default and speed goals, none larger, each behaving as
+  read it as the number** (`short-numbers`), one element less each, as `--goal
+  size` did already: `Wait(True, Ignore Condition)`, the 0 as y of a `Vector`,
+  an array index, the step 1 of a `For Global Variable` over proven numbers
+  (the list is `read_slots::READ`). On the 48 corpus programs 1.14% fewer
+  elements at the default and speed goals, none larger, each behaving as
   before in `overrust compare`; no more work is run. The text is harder to
   read, and `overrust decompile` of it gives `wait(true as Any)`:
-  `--no-opt=short-numbers` keeps the numbers (but for the count of a
-  `Skip If` that `--goal size` itself writes).
-* **A `For` whose step is `True` no longer hides that its loop waits** (W0601,
-  `possible`): the step was not read as the 1 it is.
+  `--no-opt=short-numbers` keeps the numbers (but for the count of a `Skip If`
+  that `--goal size` itself writes).
 * **A `Vector` whose x or z may be a Bool or a `Null` keeps its 0 as y**,
   `--goal size` included: two Bools in one vector were not read in game. A
-  variable counts if any write in the program may store one in it, directly
-  or through another variable, and so do a player, who may be `Null`, and any
+  variable counts if any write in the program may store one in it, directly or
+  through another variable, and so do a player, who may be `Null`, and any
   element of an array: whether one read past the end is a 0 or a `Null` was
   not read.
-* **Simulator: a Set on several players draws a random value for each.**
-  In game a `Random Integer` set on three players gave each a different
-  number (read 2026-12-23, game 2.26.0.1); the simulator gave all three the
-  same. A test that relied on that can now fail: keep the number in a `let`
-  to give all players the same one. Other random values are taken to do as
-  `Random Integer` does and are marked as not read (docs/fidelity.md).
-* **`--goal size` takes the third call level G11 read in game**
-  (2026-12-17): outlining and automatic subroutines may now put a
-  sequence reading `Event Player` alone three calls deep where every
-  chain of calls starts at an `Ongoing - Each Player` or `Player Took
-  Damage` rule (the events G11 and G9 read it from; nothing a `Start
-  Rule` reaches, which no sitting read), and one touching
-  `Last Created Entity` alone (made by `Create Effect`) where every chain
-  starts at an `Ongoing - Global` rule (G11d's). On the corpus 3,163
-  elements fewer in 25 of 48 programs (-0.56%, none larger); limiting
-  the roots so cost 512 of the 3,688 a lift from any player or subroutine
-  rule took, and leaving out what a `Start Rule` reaches 13 more. Work, measured for that wider lift: -0.007% summed at 60,
-  130 and 300 s, 9 programs doing more, the most +0.64% (in a program the
-  limit now leaves as it was). No in-repo output changes. The default
-  and speed goals' outputs are unchanged. Every changed corpus output
+* Hoisting and `--experimental outline` price code that first runs after the
+  optimiser's 5-second profile from a longer one
+  (docs/design/late-profile.md). A payload loop behind a `wait(8)`, or a mode
+  with a setup phase, counted zero runs there and looked cold: a move out of
+  it that costs elements was declined, and the outline pass called it free
+  (`--experimental outline` added 18.4% work for 14 elements on a hot loop
+  starting at 8 s). When such a move that costs elements depends on code that
+  a rule parked in a timed `wait` will start, the program is profiled for 60 s
+  and decided again, and the new decision is kept only if it is measured to do
+  no more work (and, for the same work, no more elements). What the first
+  profile ran keeps its counts; the search for moves is greedy, so its
+  decisions can still change through the late ones. Programs with no such code
+  are untouched and compile as fast, and the longer profile simulates only the
+  rules the late rules depend on, and not at all above about 270 rules of
+  them, so a program of 2,000 rules compiles in 1.1 times the time it did (3.5
+  s with the whole program simulated). Of the in-repo programs one default
+  output changes (`verify/runtime/runtime.ow`, 6 more elements for 14.5% less
+  work), and no program tested does more work.
+
+### Compiled output: `--goal size`
+
+* `--goal size` puts elements first and may add work, with no bound for a
+  program (docs/optimisation.md, "What `--goal size` trades for elements").
+  Measured with `overrust cost` against the default goal on the corpus,
+  summed: +0.41% at 60 s, +0.43% at 130 s, +0.28% at 300 s (+0.39%, +0.40%,
+  +0.24% before M3-a); 6 of the 43 programs rated at 300 s do more than 0.6%
+  more, the most +1.34% (+3.80% at 60 s). On in-repo programs, up to +31.2%:
+  F2 alone takes tests/behaviour/checks.ovr from +8.1% to +31.2% for 308 fewer
+  elements (each call writes a text argument the inlined copy evaluated only
+  when a check failed). On probes written to make it add work, up to +20.3%.
+  That section of the document said the size goal moved work by under 0.03%;
+  it gave too short a run. The research example `size_work` prints two builds'
+  work at every 10 s of a long run; it is not part of the CLI or of any
+  compile, and is built only with the compiler's `research` feature.
+* **`--goal size` writes a subroutine called once in place of its call, and
+  compiles a function called twice or more as a subroutine where that is
+  smaller** (M3-a). The first frees subroutine slots for outlining; the second
+  (F2) applies only to OverRust functions with no call in a loop, no wait, no
+  control action of their own and no `Last ...` value across the call, and
+  keeps a set of them only if the whole program, compiled again, is smaller
+  and says nothing new (one more lowering and at most 13 more compilations:
+  the program as it is, then at most 12 sets). On the corpus the first saves
+  1,015 elements in 29 programs and the second none. No other goal does this.
+  Both passes keep the Workshop's limits (tests/size_limits.rs) and the
+  behaviour (tests/inline_subs.rs, tests/auto_subs.rs, tests/subs_random.rs);
+  F2 checks each subroutine made of a function, the copies `left` rules and
+  the initial values of globals call included, with their callers.
+* **`--goal size` writes a condition `!(a || b)` as one condition per
+  operand** (De Morgan, M3), each negated as `Skip If` negates it. Refused for
+  an operand that draws a random value or is not known to be a Bool. On the
+  corpus: 235 elements fewer in 9 programs, and +0.025% work summed at 60 s
+  (+0.028% at 300 s), 6 of the 7 rated programs it changes doing more (at most
+  +0.33%): each piece the game checks is a `Compare` and a `False` of its own.
+  That is why the default and speed goals do not run it, nor a numeric
+  `--goal` (a rate, not the goal `size`), with one exception: a program those
+  goals make larger than the element limit is optimised again for size
+  (W0502), and that fallback splits too, so its output changes and it may now
+  fit where it gave E0501. `Is Alive` and `Is Dead` are not taken for each
+  other's negation (not read in game for an array or a player who left while
+  dead): such a piece is `Is Alive(p) == False`, at no element cost.
+  `--no-opt=de-morgan` turns it off, and `--no-opt=filter-split` the speed
+  goal's filter-split. None of the 159 in-repo programs changes.
+* **`--goal size` takes the third call level G11 read in game** (2026-12-17):
+  outlining and automatic subroutines may now put a sequence reading `Event
+  Player` alone three calls deep where every chain of calls starts at an
+  `Ongoing - Each Player` or `Player Took Damage` rule (the events G11 and G9
+  read it from; nothing a `Start Rule` reaches, which no sitting read), and
+  one touching `Last Created Entity` alone (made by `Create Effect`) where
+  every chain starts at an `Ongoing - Global` rule (G11d's). On the corpus
+  3,163 elements fewer in 25 of 48 programs (-0.56%, none larger); limiting
+  the roots so cost 512 of the 3,688 a lift from any player or subroutine rule
+  took, and leaving out what a `Start Rule` reaches 13 more. Work, measured
+  for that wider lift: -0.007% summed at 60, 130 and 300 s, 9 programs doing
+  more, the most +0.64% (in a program the limit now leaves as it was). No
+  in-repo output changes. No other goal does this. Every changed corpus output
   behaves as before in `overrust compare` (60 s, all scenarios and bots).
+* `--goal size` alone writes an `If` of one action as `Skip If` (below), and
+  was the first to write a few 0s and 1s as `False` and `True` in Number slots
+  that were read in game with those values (`Wait(True)`, the y of a `Vector`
+  as `False`, an array index, `Skip If(c, True)`, `Set Match Time(True)`, ...;
+  the list is `read_slots::READ`, each with its run), the `Skip If` (negating
+  only `!x`, `==`/`!=`, `Is Alive`/`Is Dead` and `<`/`>=` between two numbers
+  by what they are). `--goal size` does not pack string tables: whether the
+  game's profanity filter sees a word formed across the `0` that joins the
+  packed pieces was not read. `--experimental pack-strings` still packs them,
+  in any goal. No corpus program gets larger, and each behaves the same in the
+  simulator. Everything else that `--experimental const-forms` writes, and
+  every other Number slot, stays as written under `--goal size`: nobody read
+  it.
 * **`--goal size` writes more 0s and 1s short, as E01 read them in game**
   (2026-12-21): the index 0 or 1 of `Set` and `Modify Player Variable At
   Index`, and the step 1 of a `For Global Variable`, one element less each.
@@ -172,381 +422,359 @@ version may change the language.
   (E01 used the components in arithmetic only, so they may be stored as Bools
   that order differently; the 0 as y is written as before). On the corpus
   2,431 elements fewer in 33 of 48 programs (-0.44%, none larger), each
-  behaving as before in `overrust compare`. The default and speed goals'
-  outputs are unchanged. A value `--goal size` kept in a variable may now be
-  written out where it is used, if only then a step is proven and the whole is
-  smaller. `analyze` and the compiler's warnings now read a step `True` as 1,
-  so a program that writes one itself can get a W0601 (a loop that never ends)
-  it did not get before, at every goal.
+  behaving as before in `overrust compare`. A value `--goal size` kept in a
+  variable may now be written out where it is used, if only then a step is
+  proven and the whole is smaller. `analyze` and the compiler's warnings now
+  read a step `True` as 1, so a program that writes one itself can get a W0601
+  (a loop that never ends) it did not get before, at every goal.
+* **Under `--goal size`, hoisting no longer makes a program larger.** Hoisting
+  ran before outlining and priced its moves rule by rule; a value hoisted in
+  some copies of a repeated sequence only kept outlining from merging them,
+  and 4 corpus programs (and `examples/flagship`, by 29 elements) were larger
+  hoisted than with `--no-opt=hoist`. The size goal now also finishes the
+  program without hoisting, and with hoisting after outlining, and keeps the
+  smallest, unless it cannot be finished, is over a hard limit, or brings one
+  more rule near the size limit for a rule (W0503). For a given set of
+  subroutines it is never larger hoisted than not; F2 still chooses its set
+  from trials hoisted first, and only the build given out weighs the three (on
+  600 random programs with functions that left 80 up to 15 elements larger
+  than weighing in every trial would, none larger than before). The static
+  analysis reads the program hoisted first, as before, and says the same. On
+  the 42 corpus programs with rules the size goal is 1,181 elements smaller
+  (557,199 to 556,018), 29 programs change and none grows, none is larger than
+  without hoisting, and the work summed over 40 programs falls 0.165% (two
+  programs do about 0.5% more, from more outlined calls). The flagship goes
+  from 2,966 to 2,902 elements. Compiling at size costs, once per build where
+  hoisting moved anything, an outlining run, a hoisting run and three finishes
+  more (F2's trials add nothing): 5.4 s to 8.7 s of CPU summed over the corpus
+  programs, not from an idle machine. Default and speed outputs are unchanged
+  (docs/optimisation.md, "Hoisting is weighed after outlining").
+* `--goal size` and `--experimental outline` compile long programs faster,
+  with the same output. Each round of sharing repeated statements also counted
+  the runs of statements that hold one, or two in a row, found nowhere else. A
+  program of 1,200 assignments in 6 rules, half of them shared, took 1.4 s and
+  takes 0.06 s at the size goal.
 
-### Changed
+### Compiled output: `--goal speed` and experiments
 
-- `--goal size` and `--experimental outline` compile long programs faster,
-  with the same output. Each round of sharing repeated statements also
-  counted the runs of statements that hold one, or two in a row, found
-  nowhere else. A program of 1,200 assignments in 6 rules, half of them
-  shared, took 1.4 s and takes 0.06 s at the size goal.
-- `--experimental condition-order` compiles faster and decides the same:
-  its 60 s profile is taken without the per-action counts, work classes
-  and re-evaluated texts it does not read, only for the rules it may
-  reorder, and observes a check in full only when the strict on-change
-  model makes it; a program with no rule to reorder is not simulated. The
-  output is byte for byte the same at every goal, with the flag and
-  without, on the corpus and in-repo. Corpus compile CPU with the flag,
-  summed, median of 5: 18.05 s to 15.03 s (3.48 s without it), so the
-  flag still costs 4.3 times the default goal's compile (5.0 times on an
-  idle machine, from 6.1); 9.45 s of that
-  is the 60 s simulation itself (docs/optimisation.md, "condition-order
-  decides over 60 s").
-- `--goal size` puts elements first and may add work, with no bound for a
-  program (docs/optimisation.md, "What `--goal size` trades for elements").
-  Measured with `overrust cost` against the default goal on the corpus,
-  summed: +0.41% at 60 s, +0.43% at 130 s, +0.28% at 300 s (+0.39%,
-  +0.40%, +0.24% before M3-a); 6 of the 43 programs rated at 300 s do more
-  than 0.6% more, the most +1.34% (+3.80% at 60 s). On in-repo programs,
-  up to +31.2%: F2 alone takes tests/behaviour/checks.ovr from +8.1% to
-  +31.2% for 308 fewer elements (each call writes a text argument the
-  inlined copy evaluated only when a check failed). On probes written to
-  make it add work, up to +20.3%. That section of the
-  document said the size goal moved work by under 0.03%; it gave too short
-  a run. The research example `size_work` prints two builds' work at every
-  10 s of a long run; it is not part of the CLI or of any compile, and is
-  built only with the compiler's `research` feature.
-- Hoisting and `--experimental outline` price code that first runs after
-  the optimiser's 5-second profile from a longer one (docs/design/late-profile.md).
-  A payload loop behind a `wait(8)`, or a mode with a setup phase, counted
-  zero runs there and looked cold: a move out of it that costs elements was
-  declined, and the outline pass called it free (`--experimental outline`
-  added 18.4% work for 14 elements on a hot loop starting at 8 s). When such
-  a move that costs elements depends on code that a rule parked in a timed
-  `wait` will start, the program is profiled for 60 s and decided again, and
-  the new decision is kept only if it is measured to do no more work (and,
-  for the same work, no more elements). What the first profile ran keeps its
-  counts; the search for moves is greedy, so its decisions can still change
-  through the late ones. Programs with no such code are untouched and compile
-  as fast, and the longer profile simulates only the rules the late rules
-  depend on, and not at all above about 270 rules of them, so a program of
-  2,000 rules compiles in 1.1 times the time it did (3.5 s with the whole
-  program simulated). Of the in-repo programs one default output changes
-  (`verify/runtime/runtime.ow`, 6 more elements for 14.5% less work), and no
-  program tested does more work.
-- `overrust trace` and `overrust debug` take `--goal` and `--experimental`,
-  as `compile` does, and run that build (`trace game.ovr --goal size` lists
-  the `Skip If` the size goal writes for a one-action `If`). They took only
-  `--no-opt` before, so a trace of a size build was not possible.
-- `overrust help stats`, `help cost`, the command list and
-  docs/reference/README.md say why Workshop text is measured as written by
-  default (rc.5): the figures are those of the text the game will count when
-  pasted, and `--optimise` measures the text `compile` would write from it.
-  `help cost` lists `--optimise`, which it lacked. The default is unchanged.
-- `overrust cost` runs each scenario for 60 s unless `--seconds` says
-  otherwise (it was 10 s, the default of `simulate` and `test`, which stay
-  10 s): the flagship's 15 s warmup took the whole default run, which then
-  measured setup alone (flagship friction T1; condition values 3,367/s at
-  10 s against 30,331/s over 120 s). A run that ends while a rule is in a
-  wait it began in the first two seconds, as a warmup's is, says so (`note:
-  the run ended at 10.0 s with rule "Warmup" in a wait begun at the start
-  that ends at 15.0 s; ...`) and names a `--seconds` that runs past it; the
-  JSON gains a `waiting` list per scenario (`[{"rule":"Warmup",
-  "until":15.008}]`, empty when none). Nothing else in the text or the JSON
-  changes; a script that relies on the old length passes `--seconds 10`.
-- `--goal size` now also writes a few 0s and 1s as `False` and `True` in
-  Number slots that were read in game with those values (`Wait(True)`, the y of
-  a `Vector` as `False`, an array index, `Skip If(c, True)`, `Set Match
-  Time(True)`, ...; the list is
-  `read_slots::READ`, each with its run), an `If` of one action as `Skip If`
-  (negating only `!x`, `==`/`!=`, `Is Alive`/`Is Dead` and `<`/`>=` between two
-  numbers by what they are). `--goal size` does not pack string tables (see
-  Open). On the 48 corpus programs
-  OverRust compiles, `--goal size` is 3.74% smaller than the default goal (3.00%
-  in rc.5), with no program larger and the same behaviour in the simulator. The
-  default goal's output is unchanged (byte for byte on every program measured).
-  Everything else that `--experimental const-forms` writes, and every other
-  Number slot, stays as written under `--goal size`: nobody read it.
-- The simulator reads a True, False or Null in the Number slots that were read
-  in game as 1, 0 and 0 before an action records it or a value draws from it;
-  in any other Number slot the argument stays as written and the run records
-  `num.bool-argument-other`, now assumed (reported by `compare` and `test`). The
-  fidelity ledger gains `num.bool-argument` (measured), `num.bool-operand` and
-  `text.split-literal`. Run 17 of the 2026-12-13 sitting moved a dummy bot, not
-  the host; the ledger said the host.
-- `--experimental skip-if` also negates `Is Alive`/`Is Dead` and a `<`/`>=`
+* **`--goal speed` filters by the first operand of a predicate**
+  (filter-split, M3): `Filtered Array(X, A && B)` is `Filtered Array(Filtered
+  Array(X, A), B)`, and `Is True For Any` alike, so `B` is evaluated only for
+  the elements `A` keeps. Refused for an operand that draws a random value or
+  is not known to be a Bool, `Current Array Index` after the first operand,
+  `Is True For All` and `Or`. On the corpus the speed goal does 0.75% less
+  work at 60 s and 300 s (0.78% at 130 s), up to 14.1% less in one program; 8
+  programs do more, at most 0.16% (an element `A` keeps is visited twice).
+  Elements 27 fewer. No other goal does this (docs/optimisation.md, "Filters
+  and conditions").
+* **`--experimental condition-order` changes no element and no longer makes
+  `h11_arena` do more work.** It handed its 5 s profile to hoisting, which
+  then took its profile-guided path even where no condition moved (`streaks`
+  +1 element, each calibration paste +5), and a 5 s profile ordered
+  `h11_arena`'s "Lobby" rule for the first seconds only (+14.9% work over 60
+  s). It now decides over 60 s (a program over the late profile's cap keeps
+  its order) and hoisting decides as without the flag: `h11_arena` does 18.4%
+  less work with it, and no corpus or in-repo program changes its element
+  count. The flag now saves 14.1% of the corpus's work at 60 s, against 20.7%
+  before: the rest came from the profile-guided hoisting, not from any order
+  (+37 elements). Its compile CPU on the corpus, summed, is 18.3 s against 5.7
+  s before (3.6 s without the flag). See docs/optimisation.md,
+  "condition-order decides over 60 s", and tests/condition_order.rs.
+* `--experimental condition-order` compiles faster and decides the same: its
+  60 s profile is taken without the per-action counts, work classes and
+  re-evaluated texts it does not read, only for the rules it may reorder, and
+  observes a check in full only when the strict on-change model makes it; a
+  program with no rule to reorder is not simulated. The output is byte for
+  byte the same at every goal, with the flag and without, on the corpus and
+  in-repo. Corpus compile CPU with the flag, summed, median of 5: 18.05 s to
+  15.03 s (3.48 s without it), so the flag still costs 4.3 times the default
+  goal's compile (5.0 times on an idle machine, from 6.1); 9.45 s of that is
+  the 60 s simulation itself (docs/optimisation.md, "condition-order decides
+  over 60 s").
+* `--experimental skip-if` also negates `Is Alive`/`Is Dead` and a `<`/`>=`
   between two numbers by what they are (not `Min`, `Max`, `Number(x)`);
   `--experimental const-forms` no longer leaves `String Slice` alone and
-  leaves `Number(..)` and `Set Player Score` alone; `--experimental pack-strings`
-  leaves an array with a text of spaces only.
+  leaves `Number(..)` and `Set Player Score` alone; `--experimental
+  pack-strings` leaves an array with a text of spaces only.
 
-### Fixed
+### Simulator
 
-* **The simulator counts a living text's re-evaluations right when a choice
-  in it reads where a player stands, or `Local Player`.** The work of such a
-  text was remembered while its variables were unchanged, but two other
-  things can change the choice: a player used as a point moves
-  (`Distance Between(Event Player, p) < 5`, also with the player in a
-  variable), and the player the simulator answers for `Local Player` may be
-  another once someone joins. Since 1.0.0-rc.4 `overrust cost` could
-  therefore give a wrong `reevaluation` and, inside it, a wrong count of
-  custom strings, array elements and other surcharges, and with them a wrong
-  estimate of the load: the first in every world, the second in the bot
-  world. What a program does and what is compiled do not depend on those
-  counts. Builds with debug assertions stopped at the check of the
-  remembered count.
+* **An assignment to several players does what the game was seen to do.** A
+  Set whose value reads the variable it writes is worked out again for each
+  player in turn, after the write to the one before: `gs.n = (gs as Any).n +
+  5`, from 100, 200 and 400 with the player at 400 first, gives 410, 410 and
+  405, as in game (2026-12-23, game 2.26.0.1). A read of a variable of several
+  players is the first player's. rc.8 and earlier gave all of them one value
+  (docs/fidelity.md).
+* **`overrust cost --prices fitted-2026-12-13` charges every check of a
+  condition that gives a player as a point** (`Distance Between(Event Player,
+  p)`). The registered counts, which stay the default, miss those checks.
+* **Simulator: a Set on several players draws a random value for each.** In
+  game a `Random Integer` set on three players gave each a different number
+  (read 2026-12-23, game 2.26.0.1); the simulator gave all three the same. A
+  test that relied on that can now fail: keep the number in a `let` to give
+  all players the same one. Other random values are taken to do as `Random
+  Integer` does and are marked as not read (docs/fidelity.md).
+* **The simulator counts a living text's re-evaluations right when a choice in
+  it reads where a player stands, or `Local Player`.** The work of such a text
+  was remembered while its variables were unchanged, but two other things can
+  change the choice: a player used as a point moves (`Distance Between(Event
+  Player, p) < 5`, also with the player in a variable), and the player the
+  simulator answers for `Local Player` may be another once someone joins.
+  Since 1.0.0-rc.4 `overrust cost` could therefore give a wrong `reevaluation`
+  and, inside it, a wrong count of custom strings, array elements and other
+  surcharges, and with them a wrong estimate of the load: the first in every
+  world, the second in the bot world. What a program does and what is compiled
+  do not depend on those counts. Builds with debug assertions stopped at the
+  check of the remembered count.
 * **Simulator: a condition that reads a player as a point follows the
   player.** `Distance Between(Event Player, p)` was taken as unchanged while
   the player walked. `Has Spawned` of a player who left is False.
 * **`overrust simulate` and `overrust compare` name the rules whose event
   never happened**, so a run that agrees because nothing ran says so (over
-  MCP, beside the JSON as a text of its own). The
-  ledger of what the simulator assumes (docs/fidelity.md) gains 30 rows.
-  `overrust test --fidelity strict` can therefore fail a test that passed
-  it before. Seven rows are newly recorded by a run, each something the
-  game does otherwise or that has not been read: `Move Player To Team`
-  (`world.move-to-team`), `Set Team Score` and `Modify Team Score`
-  (`world.team-score-actions`), `Is In Spawn Room` (`world.hero-select`), a
-  rule started by drawing a random value in its conditions again
-  (`cond.random`), appending to an element read past the end of an array
-  (`array.append-past-end`), an array that is not empty compared with a
-  number, Bool or Null (`compare.array-number`), and a number or other value
-  given where a position is expected (`num.vector-argument`).
-* **Under `--goal size`, hoisting no longer makes a program larger.**
-  Hoisting ran before outlining and priced its moves rule by rule; a value
-  hoisted in some copies of a repeated sequence only kept outlining from
-  merging them, and 4 corpus programs (and `examples/flagship`, by 29
-  elements) were larger hoisted than with `--no-opt=hoist`. The size goal
-  now also finishes the program without hoisting, and with hoisting after
-  outlining, and keeps the smallest, unless it cannot be finished, is
-  over a hard limit, or brings one more rule near the size limit for a
-  rule (W0503). For a given set of subroutines it is never larger hoisted
-  than not; F2 still chooses its set from trials hoisted first, and only
-  the build given out weighs the three (on 600 random programs with
-  functions that left 80 up to 15 elements larger than weighing in every
-  trial would, none larger than before). The static analysis reads the
-  program hoisted first, as before, and says the same. On the 42 corpus
-  programs with rules the size
-  goal is 1,181 elements smaller (557,199 to 556,018), 29 programs change
-  and none grows, none is larger than without hoisting, and the work
-  summed over 40 programs falls 0.165% (two programs do about 0.5% more,
-  from more outlined calls). The flagship goes from 2,966 to 2,902
-  elements. Compiling at size costs, once per build where hoisting moved
-  anything, an outlining run, a hoisting run and three finishes more
-  (F2's trials add nothing): 5.4 s to 8.7 s of CPU summed over the corpus
-  programs, not from an idle machine. Default and
-  speed outputs are unchanged (docs/optimisation.md, "Hoisting is weighed
-  after outlining").
-* **`analyze --deny possible` and `--deny heuristic` fail on surer findings
-  too.** The levels were compared the wrong way round, so a program with a
-  proven finding, such as a loop that never ends, exited 0 under
-  `--deny possible`, `--deny simulated` and `--deny heuristic`, and a CI
-  check with one of them passed. `--deny proven` also failed on findings
-  less sure than proven. rc.1 to rc.6 do this. If you used `--deny proven`
-  to work around it, change it to `--deny possible`: `--deny proven` now
-  passes findings that are only possible or simulated.
-* **A team compared in a function or a condition reads back** (E0700).
-  `fn f(t: Team) { if t == Team::Team1 { .. } }` folded to
-  `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and
-  every reading of Workshop text refused ("unknown value `Team 1`"): a
-  bare constant in a Bool place was looked up only among Bool constants.
-  A place that expects a kind of constant still takes only that kind;
-  elsewhere a name of one kind is read as that kind. The four names of two
-  kinds (`Team 1` and `Team 2`, a team or a colour; `Practice Range` and
-  `Junkenstein's Revenge`, a map or a game mode) take the kind of what
-  they are compared with where that is known
-  (`Practice Range == Current Game Mode` is a game mode,
-  `Team 1 == Color(Red)` a colour, with W0707), else a team name is a
-  team, as the game and the compiler write it; a map or mode name nothing
-  decides is still E0700 where a Bool is expected. Teams were the only
-  constants the compiler writes bare; Workshop text in a marked language
-  reads back too (tests/read_back_teams.rs).
+  MCP, beside the JSON as a text of its own). The ledger of what the simulator
+  assumes (docs/fidelity.md) has 164 rows, from 117 in rc.8. `overrust test
+  --fidelity strict` can therefore fail a test that passed it before. Among
+  the rows a run newly records, each something the game does otherwise or that
+  has not been read: `Move Player To Team` (`world.move-to-team`), `Set Team
+  Score` and `Modify Team Score` (`world.team-score-actions`), `Is In Spawn
+  Room` (`world.hero-select`), a rule started by drawing a random value in its
+  conditions again (`cond.random`), appending to an element read past the end
+  of an array (`array.append-past-end`), an array that is not empty compared
+  with a number, Bool or Null (`compare.array-number`), and a number or other
+  value given where a position is expected (`num.vector-argument`).
+* The simulator reads a True, False or Null in the Number slots that were read
+  in game as 1, 0 and 0 before an action records it or a value draws from it;
+  in any other Number slot the argument stays as written and the run records
+  `num.bool-argument-other`, now assumed (reported by `compare` and `test`).
+  The fidelity ledger gains `num.bool-argument` (measured), `num.bool-operand`
+  and `text.split-literal`. Run 17 of the 2026-12-13 sitting moved a dummy
+  bot, not the host; the ledger said the host.
+
+### Static analysis
+
+* **A `For` whose step is `True` no longer hides that its loop waits** (W0601,
+  `possible`): the step was not read as the 1 it is.
 * **W0102 no longer reports a call that runs actions and returns a value**
   (`s.hit();` where `hit` changes `s` and returns the count). A call whose
   result is dropped and that has no effect is still reported, also of a
-  function that takes `let`s or `return`s to compute its result
-  (`fn f(n: Number) -> Number { return n * 2; }`): its temporaries and
-  the `Set` of its `return` are not effects.
+  function that takes `let`s or `return`s to compute its result (`fn f(n:
+  Number) -> Number { return n * 2; }`): its temporaries and the `Set` of its
+  `return` are not effects.
 * **W0609 takes the writes of `#[test]` code**: a rule waiting for a value
-  only a test sets (directly or through a function it calls) was
-  reported as never able to fire.
-* **W0602 follows `Skip` and `Skip If` in Workshop text.** The measure of
-  the work between two waits took both for ordinary actions, so a `Wait`
-  they go past counted as always run and a heavy loop round it was not
-  reported: a loop of 1,100 turns with `Skip If(.., 1); Wait(..);` read 7
-  units and gave no warning, where the same loop with
-  `If(..); Wait(..); End;` gives 6,052 and W0602. The jumps are now
-  followed where they land, also out of and into `If`s and loops and past
-  the end of the rule. A count known only when the rule runs may land on any
-  later action, and the heaviest case is reported, so such a rule can now
-  get a W0602 for a wait it never skips. A second `Else` in an `If` (OverPy's
-  `switch`) is followed too. Wrong in every release candidate from rc.1 to
-  rc.6, for text that has a `Skip` in it.
-* **W0602 follows every action that moves control, in OverRust and in
-  Workshop text:** also `Loop`, `Loop If`, `Break`, `Continue` and `Abort`.
-  * `Loop` is a jump to the start of the rule or subroutine. The work from
-    the last wait to it joins the work from the start to the first wait,
-    wherever it stands. The work is unbounded only where a path without a
-    wait goes round through a `Loop` again, which W0601 reports; where only
-    further turns of a `For` allow that, they bound it. rc.1 to rc.6 read
-    only a `Loop` that stood in no block.
+  only a test sets (directly or through a function it calls) was reported as
+  never able to fire.
+* **W0602 follows `Skip` and `Skip If` in Workshop text.** The measure of the
+  work between two waits took both for ordinary actions, so a `Wait` they go
+  past counted as always run and a heavy loop round it was not reported: a
+  loop of 1,100 turns with `Skip If(.., 1); Wait(..);` read 7 units and gave
+  no warning, where the same loop with `If(..); Wait(..); End;` gives 6,052
+  and W0602. The jumps are now followed where they land, also out of and into
+  `If`s and loops and past the end of the rule. A count known only when the
+  rule runs may land on any later action, and the heaviest case is reported,
+  so such a rule can now get a W0602 for a wait it never skips. A second
+  `Else` in an `If` (OverPy's `switch`) is followed too. Wrong in every
+  release candidate from rc.1 to rc.8, for text that has a `Skip` in it.
+* **W0602 follows every action that moves control, in OverRust and in Workshop
+  text:** also `Loop`, `Loop If`, `Break`, `Continue` and `Abort`.
+  * `Loop` is a jump to the start of the rule or subroutine. The work from the
+    last wait to it joins the work from the start to the first wait, wherever
+    it stands. The work is unbounded only where a path without a wait goes
+    round through a `Loop` again, which W0601 reports; where only further
+    turns of a `For` allow that, they bound it. rc.1 to rc.8 read only a
+    `Loop` that stood in no block.
   * `Break` and `Continue` go to the end of their loop or its next turn.
-    `Abort` in a subroutine returns to the caller, so the work before it
-    runs on into the caller's: a `Wait` after the `Abort` no longer hides
-    it.
+    `Abort` in a subroutine returns to the caller, so the work before it runs
+    on into the caller's: a `Wait` after the `Abort` no longer hides it.
   * Paths that a `Break` or an `Abort` keeps apart are no longer added
     together, so the figure for a rule can be lower than it was. A function
     that returns early is no longer listed as unbounded for that.
-  * A `While` with a constant condition is never entered or never ends by
-    its test, and code that no path reaches behind an unconditional jump is
-    no longer counted. A rule can so lose a warning it had for work it
-    never does.
+  * A `While` with a constant condition is never entered or never ends by its
+    test, and code that no path reaches behind an unconditional jump is no
+    longer counted. A rule can so lose a warning it had for work it never
+    does.
   * A loop of unknown length (a `For` to a variable) that leaves a rule
     without a bound, and without a W0601, no longer hides the rest: the rule
     is listed as unbounded, and W0602 says it does at least so much with one
     turn of each such loop, where that is over the budget.
 * **A rule without conditions never takes `Loop If Condition Is False`** or
-  `Abort If Condition Is False`, and always takes their `True` forms, also
-  in a rule that waits: W0601 and W0602 read them so. Not inside a
-  subroutine, whose conditions are its caller's.
-* **A `For` with a step of 0 and the start before the stop has no known
-  end:** it counts up and never arrives (check F1). W0602 took it for no
-  turns at all. With the start at or past the stop it has no turn, and W0601
-  no longer reports it.
-* **W0601 reports a `For` that a `Skip` enters past its head while
-  something else writes its variable again** between its turns: such a loop
-  can run without end. It was taken for bounded.
+  `Abort If Condition Is False`, and always takes their `True` forms, also in
+  a rule that waits: W0601 and W0602 read them so. Not inside a subroutine,
+  whose conditions are its caller's.
+* **A `For` with a step of 0 and the start before the stop has no known end:**
+  it counts up and never arrives (check F1). W0602 took it for no turns at
+  all. With the start at or past the stop it has no turn, and W0601 no longer
+  reports it.
+* **W0601 reports a `For` that a `Skip` enters past its head while something
+  else writes its variable again** between its turns: such a loop can run
+  without end. It was taken for bounded.
 * **`Skip If(.., True)` and `Wait(True)` in Workshop text are read as 1 by
   every check.** The other checks did follow skips, but took a count written
   `True` for an unknown one that may land anywhere. They reported loops that
   never wait (W0601) and values read after a wait (W0608) on paths no run
-  takes, or pointed W0608 at the wrong read. A text remade once a second
-  after `Wait(True)` (W0616) was only a heuristic finding. Wrong from rc.1
-  to rc.6, for text with such a count.
-* **`--goal size` no longer loses or invents warnings over its `Skip If`.**
-  After rc.6 the size goal came to write an `If` of one action as
-  `Skip If(.., True)`, so both mistakes above reached compiled programs:
-  W0602 was lost, and W0601 and W0608 were reported where the default goal
-  reports nothing (136 such findings on the 511 in-repo files, all gone).
-  **No release has this**: rc.6 and earlier do not write the `Skip If`. A
-  size build can still differ where its output does: a subroutine written
-  in place of its only call moves a finding to the action inside it, or
-  removes one that was about the call. No compiled output changes
-  (tests/analysis_skips.rs).
-* **`--experimental condition-order` changes no element and no longer
-  makes `h11_arena` do more work.** It handed its 5 s profile to hoisting,
-  which then took its profile-guided path even where no condition moved
-  (`streaks` +1 element, each calibration paste +5), and a 5 s profile
-  ordered `h11_arena`'s "Lobby" rule for the first seconds only (+14.9%
-  work over 60 s). It now decides over 60 s (a program over the late
-  profile's cap keeps its order) and hoisting decides as without the
-  flag: `h11_arena` does 18.4% less work with it, and no corpus or in-repo
-  program changes its element count. The flag now saves 14.1% of the
-  corpus's work at 60 s, against 20.7% before: the rest came from the
-  profile-guided hoisting, not from any order (+37 elements). Its compile
-  CPU on the corpus, summed, is 18.3 s against 5.7 s before (3.6 s
-  without the flag). See docs/optimisation.md, "condition-order decides
-  over 60 s", and tests/condition_order.rs.
+  takes, or pointed W0608 at the wrong read. A text remade once a second after
+  `Wait(True)` (W0616) was only a heuristic finding. Wrong from rc.1 to rc.8,
+  for text with such a count.
+
+### Commands
+
+* `overrust trace` and `overrust debug` take `--goal` and `--experimental`, as
+  `compile` does, and run that build (`trace game.ovr --goal size` lists the
+  `Skip If` the size goal writes for a one-action `If`). They took only
+  `--no-opt` before, so a trace of a size build was not possible.
+* `overrust help stats`, `help cost`, the command list and
+  docs/reference/README.md say why Workshop text is measured as written by
+  default (rc.5): the figures are those of the text the game will count when
+  pasted, and `--optimise` measures the text `compile` would write from it.
+  `help cost` lists `--optimise`, which it lacked. The default is unchanged.
+* `overrust cost` runs each scenario for 60 s unless `--seconds` says
+  otherwise (it was 10 s, the default of `simulate` and `test`, which stay 10
+  s): the flagship's 15 s warmup took the whole default run, which then
+  measured setup alone (flagship friction T1; condition values 3,367/s at 10 s
+  against 30,331/s over 120 s). A run that ends while a rule is in a wait it
+  began in the first two seconds, as a warmup's is, says so (`note: the run
+  ended at 10.0 s with rule "Warmup" in a wait begun at the start that ends at
+  15.0 s; ...`) and names a `--seconds` that runs past it; the JSON gains a
+  `waiting` list per scenario (`[{"rule":"Warmup", "until":15.008}]`, empty
+  when none). Nothing else in the text or the JSON changes; a script that
+  relies on the old length passes `--seconds 10`.
+
+### Other fixes
 
 * **Every name the compiler writes is a Workshop name, and each is written
-  once for its kind.** Names made of identifiers that are not ASCII keep
-  only ASCII letters, digits and `_`: the subroutines `--goal size` makes
-  of functions (`fn café` gave `café`, now `caf`) and the variables of
-  struct fields (`box_größe`, now `box_gre`); a name left empty or led by
-  a digit, or by an `_` it did not have, is led by `f` (`ß` is `f`). A
-  `#[subroutine]` method of a struct whose name is not ASCII is refused
-  (E0302), as such a function already was. Two fields whose paths give
-  one name (`v.a_b` and `v_a.b`) were written twice; the later declared
-  is now numbered (`v_a_b_2`). A method's `#[subroutine]` named as another
-  subroutine (`S.m` and `fn S_m`, or two structs `S` of different
-  packages) was written twice, with every call `Call Subroutine(S_m)`; it
-  is now numbered (`S_m_2`) and a name you wrote keeps its own. A package
-  variable or function whose long name is not ASCII crashed the compiler
-  instead of giving E0302. A field whose variable would take a name you
-  wrote is refused (E0303) as before, the message naming the field as you
-  wrote it. Programs whose names are ASCII and meet nowhere compile to the
-  same text (docs/language.md, Structs and Subroutines). Workshop text
-  and OverPy that name a variable or subroutine with a name the Workshop
-  does not take (`globalvar café`, a 40-character name) are refused
-  (E0302) as OverRust source is: they were written as given.
-
-* **An item named as a package wins in paths.** A program
-  that depends on `s` and declares an `enum s` or a `struct s` could not
-  write `s::A` or `s::new()`: E0510 said there was no package `s` and
-  that the program depended on it. Such paths now reach the item; a path
-  that names nothing of it is E0510 saying that the item hides the
-  package, with the item's kind (for a value path of an enum, E0412 with
-  that note). Where the package that writes the path does not depend on
-  `s`, E0510 says so and who does, as before.
-
+  once for its kind.** Names made of identifiers that are not ASCII keep only
+  ASCII letters, digits and `_`: the subroutines `--goal size` makes of
+  functions (`fn café` gave `café`, now `caf`) and the variables of struct
+  fields (`box_größe`, now `box_gre`); a name left empty or led by a digit, or
+  by an `_` it did not have, is led by `f` (`ß` is `f`). A `#[subroutine]`
+  method of a struct whose name is not ASCII is refused (E0302), as such a
+  function already was. The later declared of two fields whose paths give one
+  name is numbered (`v_a_b_2`). A method's `#[subroutine]` named as another
+  subroutine (`S.m` and `fn S_m`, or two structs `S` of different packages)
+  was written twice, with every call `Call Subroutine(S_m)`, which the game
+  refuses at import (E0506's reading); it is now numbered (`S_m_2`) and a name
+  you wrote keeps its own. A package variable or function whose long name is
+  not ASCII crashed the compiler instead of giving E0302. A field whose
+  variable would take a name you wrote is refused (E0303) as before, the
+  message naming the field as you wrote it. Programs whose names are ASCII and
+  meet nowhere compile to the same text (docs/language.md, Structs and
+  Subroutines). Workshop text and OverPy that name a variable or subroutine
+  with a name the Workshop does not take (`globalvar café`, a 40-character
+  name) are refused (E0302) as OverRust source is: they were written as given.
+* **`overrust watch` never shows a result for files that changed while it
+  compiled.** It drops that round and compiles again.
+* **`overrust fmt` keeps two comments apart** where only a carriage return,
+  without a line feed, stood between them.
+* **A team compared in a function or a condition reads back** (E0700). `fn
+  f(t: Team) { if t == Team::Team1 { .. } }` folded to `If(Team 1 == Team 1)`,
+  which `check` took but `simulate`, `cost` and every reading of Workshop text
+  refused ("unknown value `Team 1`"): a bare constant in a Bool place was
+  looked up only among Bool constants. A place that expects a kind of constant
+  still takes only that kind; elsewhere a name of one kind is read as that
+  kind. The four names of two kinds (`Team 1` and `Team 2`, a team or a
+  colour; `Practice Range` and `Junkenstein's Revenge`, a map or a game mode)
+  take the kind of what they are compared with where that is known (`Practice
+  Range == Current Game Mode` is a game mode, `Team 1 == Color(Red)` a colour,
+  with W0707), else a team name is a team, as the game and the compiler write
+  it; a map or mode name nothing decides is still E0700 where a Bool is
+  expected. Teams were the only constants the compiler writes bare; Workshop
+  text in a marked language reads back too (tests/read_back_teams.rs).
+* **An item named as a package wins in paths.** A program that depends on `s`
+  and declares an `enum s` or a `struct s` could not write `s::A` or
+  `s::new()`: E0510 said there was no package `s` and that the program
+  depended on it. Such paths now reach the item; a path that names nothing of
+  it is E0510 saying that the item hides the package, with the item's kind
+  (for a value path of an enum, E0412 with that note). Where the package that
+  writes the path does not depend on `s`, E0510 says so and who does, as
+  before.
 * **`overrust stats` of OverPy source counts its player variables and
   subroutines.** It reported 0 player variables and no subroutines (rc.5):
-  compiling OverPy tracks no variables of its own, so `stats` now counts
-  the Workshop text the source compiles to, as written, as it does for
-  Workshop text after `--optimise` (variables used and unused, subroutines
-  declared and used, strings and disabled code too). The `mode` line still
-  says `compiled`. `--by-function` and `--variables`, which report on the
-  functions and allocator OverPy is compiled without, are refused for it
-  (they printed tables of zeros), as for Workshop text.
-
+  compiling OverPy tracks no variables of its own, so `stats` now counts the
+  Workshop text the source compiles to, as written, as it does for Workshop
+  text after `--optimise` (variables used and unused, subroutines declared and
+  used, strings and disabled code too). The `mode` line still says `compiled`.
+  `--by-function` and `--variables`, which report on the functions and
+  allocator OverPy is compiled without, are refused for it (they printed
+  tables of zeros), as for Workshop text.
 * **Several compiles at once in a package folder could stop with "missing
   `version = 1`"** where `overrust.lock` was missing or out of date: one read
   the file while another was still writing it. It is now written beside its
-  place and renamed. Where it cannot be replaced it is still written in
-  place, and a reader can then see part of it: through a link, in a folder
-  that takes no new file, a file of another owner (Unix), and on Windows while
-  some programs hold it open. rc.6 and rc.7 do this.
+  place and renamed. Where it cannot be replaced it is still written in place,
+  and a reader can then see part of it: through a link, in a folder that takes
+  no new file, a file of another owner (Unix), and on Windows while some
+  programs hold it open. rc.6 to rc.8 do this.
 
-### Open
+## [1.0.0-rc.8] - 2026-12-24
 
-- Q-P1: whether the game's profanity filter sees a word formed across the `0`
-  that joins the pieces of a packed string table (`c0ck`), and whether masking
-  changes the value of a split piece, is not measured. `--goal size` therefore
-  does not pack string tables (it was worth 24 corpus elements);
-  `--experimental pack-strings` still does, in any goal.
+A corrective release for 1.0.0-rc.7: one kind of program that gave a wrong
+result without a warning. It is built from 1.0.0-rc.7 (`v1.0.0-rc.7`) with
+this correction only; no other Phase III development is in it. Compile and
+paste a mode again if it works a value out from a player variable first and
+then assigns it to that variable of several players. How this release was
+checked:
+[docs/qualification/v1.0.0-rc.8.md](docs/qualification/v1.0.0-rc.8.md).
 
 ### Fixed: wrong in game
 
 * **Fixed: a value kept in a local and then assigned to several players
   could come out different for each of them.** `let v = (gs as Any).n + 5;
-  gs.n = v;`, with `gs` an array of players, became `gs.n = gs.n + 5`, at
-  every goal. With 400 on the first player of the group and 200 and 100 on
-  the others, rc.7's output left 405, 410 and 410, and the corrected output
-  405 on all three (both seen in game 2026-12-23, at the default goal). That
-  fits the value of a Set being worked out again for each player in turn,
-  after the write to the one before. `inline-locals`, and `tmp-forward`,
-  now leave the value in its variable when it reads the
+  gs.n = v;`, with `gs` an array of players, was compiled as `gs.n = gs.n +
+  5`, at every goal. With 400 on the first player of the group and 200 and
+  100 on the others, rc.7's output left 405, 410 and 410, and the corrected
+  output 405 on all three, as the program says (both seen in game
+  2026-12-23, at the default goal). That fits the value of a Set being
+  worked out again for each player in turn, after the write to the one
+  before.
+  `inline-locals` now leaves the value in its variable when it reads the
   variable written and the target may be several players. That it is one
   player is proved from what the program writes to its variables; a declared
   `Player` does not count, since `gs as Any` may be passed there. A value
   naming one of the players (`host_player().n * 2`) changes on the way too
-  (seen in game, with hand-written Workshop code). An index was
-  not read, and the one `+=` that was read did not see its own writes; both
-  are kept in their variable as well. No program of this repository changes. rc.1 to rc.7 do this, also with a
-  function's arguments, `give(gs, host_player().n + 5)`. There, compile with
-  `--no-opt=inline-locals` (the `let` program then gave 405 for all in
-  game), keep the value in a declared `global`, or write the players one at
-  a time (`for p in gs { p.n = v; }`); the last two were checked in the
-  compiled text and the simulator. `gs.n = (gs as Any).n + 5` written
-  directly stays one Set, which does not give all of them one value: use a
-  `let` for that (docs/language.md). (A search nested in another's condition
-  is still taken out of it, and worked out once.)
-* **Fixed: the result of a function assigned to several players could come
-  out different for each of them.** A function whose result is one expression
-  was written into the assignment, so `gs.n = f(gs[0].n)` became
-  `gs.n = gs[0].n + 5`, and `gs.n = roll()` one random value that the game
-  works out for each player. This was so at every goal and with `--no-opt`.
-  The result of a function or a closure is now kept in a variable first when
-  it reads the variable written or is random, also in `+=`, in an index, in
-  `push` and in a struct's fields. It costs that variable and one action,
-  and only where the target is not known from its type to be one player. That
-  a compiled program goes wrong this way was seen in the compiled text and
-  the simulator, not in game; that the game works such a value out again for
-  each player was read there (above). What you write in the assignment itself
-  stays there: `gs.n = (gs as Any).n + 5` and `gs.n = random_integer(1, 6)`.
-  A call inside the closure of an array method (`xs.map(|x| roll())`) stays
-  there too: use a `let`. A group is still taken for one player wherever the
-  source calls it `Player`: in a cast (`(group as Player).n = f()`), in a
-  variable, parameter, field or function result declared so, or in an array
-  whose first element is one. `.opy` programs and `migrate` are not affected. No program of this
-  repository changes. rc.6 to rc.8 do this (earlier ones were not checked);
-  there, keep the result in a declared `global` first.
+  (seen in game, with hand-written Workshop code). That an index and the
+  value of `+=` do was not seen; they are kept in their variable as well.
+  rc.1 to rc.7 do this, also with a function's arguments, `give(gs,
+  host_player().n + 5)`. There, compile with `--no-opt=inline-locals` (the
+  `let` program then gave 405 for all in game), keep the value in a declared
+  `global`, or write the players one at a time (`for p in gs { p.n = v; }`);
+  the last two were checked in the compiled text and the simulator.
+  Not changed: the result of a function that is one expression, or an
+  argument it returns, is still written into the assignment, as if you had
+  written it there (`gs.n = f(gs[0].n)`), with `--no-opt` too. Use a `let`.
+
+### Documentation
+
+* `gs.n = (gs as Any).n + 5` written directly stays one Set, as in 1.0.0-rc.7
+  and as `overrust migrate` writes it. In game it does not give all players
+  one value, as the texts of rc.7 said; the results fit working it out again
+  for each player in turn. Put the value in a `let` first to give all of
+  them one value (docs/language.md).
+* The simulator is as in rc.7: it gives all players of such a Set one value,
+  so `simulate`, `test` and `compare` do not show the difference.
+
+## [1.0.0-rc.7] - 2026-12-22
+
+A corrective release for 1.0.0-rc.6: four kinds of program that gave a wrong
+result without a warning, `#!disableOptimizations` followed in `.opy`
+programs as OverPy follows it, and `analyze --deny`. It is built from
+1.0.0-rc.6 (`v1.0.0-rc.6`) with these corrections only; no other Phase III
+development is in it. Compile and paste a mode again if it
+
+* updates an array element whose index can be -1 (often from `index_of`
+  finding nothing),
+* calls a function with a default parameter that writes a variable or waits,
+* has a `for x in arr` whose body waits with `(1).wait()` or calls
+  `call_subroutine(..)`,
+* assigns to a variable of a group of players from its own old value,
+* has a global rule that runs a `#[subroutine(player)]` (it may now be
+  refused, with E0504), or
+* is an `.opy` program with `#!disableOptimizations`.
+
+A CI check that uses `analyze --deny` may start to fail: read its entry
+below. How this release was checked:
+[docs/qualification/v1.0.0-rc.7.md](docs/qualification/v1.0.0-rc.7.md).
+
+### Fixed: wrong in game
+
 * **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
   `Modify ... At Index`, which at -1 reads and writes element 0 (seen in
   game 2026-12-21: [10, 20, 30] became [15, 20, 30]). As written, the read
@@ -574,6 +802,7 @@ version may change the language.
   in the same way. (A body with `call_subroutine(s)` now copies the array
   also when `s` never waits.) rc.1 to rc.6 do this in `for x in arr`, rc.4 to
   rc.6 in `if let` and `let .. else`.
+
 * **Fixed: an assignment to a group of players added to each player's own
   value.** `gs.n = (gs as Any).n + 5`, with `gs` an array of players, is a
   Set, not an addition to each player's own value. It compiled to one
@@ -585,12 +814,36 @@ version may change the language.
   same and costs the elements of the read: declare it `Player`. A group put
   into a name declared `Player` is still taken for one player. rc.1 to rc.6
   do this. The written `gs.n += 5` stays a Modify and adds to each player's
-  own. (rc.7's text said that the Set works out one value and gives it to
-  all of them, as the simulator did. The game was read since, on
-  2026-12-23: from 100 / 200 / 400, the last being first in the group, the
-  players got 410 / 410 / 405. That fits working the value out again for
-  each player in turn, after the write to the one before, and the simulator
-  now does so. That a Set and a Modify differ on a group is confirmed.)
+  own. (Corrected in 1.0.0-rc.8: this entry said that the Set works out one
+  value and gives it to all of them, as the simulator does. The game, read
+  on 2026-12-23, gave results that fit working it out again for each player
+  in turn.)
+
+* **Fixed: a global rule that runs a `#[subroutine(player)]` read 0 for what
+  the subroutine keeps.** Such a subroutine keeps its parameters, result and
+  locals on the event player, and a global rule has none. With `feed` at 5,
+  `#[subroutine(player)] fn show() { let k = feed; feed = 9; seen = k; }` run
+  by a global rule set `seen` to 0, and nothing said so. This is now an
+  error (E0504), whether the rule calls the subroutine, starts it with
+  `start_rule` or reaches it through others. Before, only a parameter or a
+  result passed by the rule itself was refused.
+  **The help of W0106 led there**: for a subroutine that both player and
+  global rules run, it said to mark it `#[subroutine(player)]`. It now says
+  to finish with the values before the wait, or to give the global rules a
+  subroutine of their own. If you followed the old advice, check that mode.
+  *Programs refused from now on:* those where a global rule can reach a
+  `#[subroutine(player)]` that keeps a value there, also where the call is
+  never reached at run time or the value changes nothing. *Ways out:* write `#[subroutine]`, which keeps
+  the values in global variables; or give the global rules a subroutine of
+  their own; or run it from player rules only. One that keeps nothing on the
+  player still compiles, and disabled rules and calls do not count. A
+  `player` variable that such a subroutine reads by its bare name, or
+  `event_player()` or another event value in it, still reads 0 without a
+  message. rc.1 to rc.6 do this. (That the values read 0 is what the
+  simulator does; it was not read in game. docs/language.md, Functions.)
+
+### Fixed: OverPy
+
 * **Fixed: OverPy's `#!disableOptimizations` was ignored for an update at
   an array index or of a group of players.** Under it OverPy writes `xs[i] += 5` (and
   `xs[i] = xs[i] + 5`, `++`, `min=`, `.append(5)`, `.remove(5)`, ...) as a
@@ -599,11 +852,40 @@ version may change the language.
   Modify; it now writes the Set wherever the directive holds in OverPy (the
   guide has the details). Such programs get larger. An update of a group
   of players, `getPlayers(Team.ALL).n += 5` or `.ps[i] += 5`, is a Set there
-  too, as OverPy's is. `.opy` programs
+  too, which gives all of them one value, as OverPy's does. `.opy` programs
   without the directive compile to the same text as before: at -1 they keep the
   Modify, as OverPy writes it. [The OverPy guide](docs/overpy.md#array-index--1)
   says what `.opy`, `.ovr` and Workshop text each do there, and what to
   check when moving a program to `.ovr`.
+
+### Fixed: tools
+
+* **`analyze --deny possible` and `--deny heuristic` fail on surer findings
+  too.** The levels were compared the wrong way round, so a program with a
+  proven finding, such as a loop that never ends, exited 0 under
+  `--deny possible`, `--deny simulated` and `--deny heuristic`, and a CI
+  check with one of them passed. `--deny proven` also failed on findings
+  less sure than proven. rc.1 to rc.6 do this. If you used `--deny proven`
+  to work around it, change it to `--deny possible`: `--deny proven` now
+  passes findings that are only possible or simulated.
+
+## [1.0.0-rc.6] - 2026-12-18
+
+A corrective release for 1.0.0-rc.5: three fixes of programs that were
+wrong in game, a fourth found while reviewing one of them, and the
+warning W0114. It is built from 1.0.0-rc.5 (`v1.0.0-rc.5`) with these
+fixes only; no other Phase III development is in it. Compile and paste a
+mode again if it calls a function in a HUD or in-world text, an effect,
+a chase, a `start_*` action or a `wait_until` condition, builds an array
+of structs whose later element calls a function, or has a value
+`match`, `if`, `&&` or `||` whose branch calls a function with a loop.
+A helper that ends with an `if let`, or with a `match` nested in its
+tail, is now accepted in an argument the game keeps evaluating, and is
+still refused elsewhere (E0462). How this release was checked:
+[docs/qualification/v1.0.0-rc.6.md](docs/qualification/v1.0.0-rc.6.md).
+
+### Fixed: wrong in game
+
 * **Fixed: an array literal of structs read an earlier element after a
   later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
   where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An
@@ -625,187 +907,39 @@ version may change the language.
   `owner_name` a `match` on its parameter (or an `if` with an early
   `return`), copied `owner` into a variable once, before the action, so the
   text never followed `owner`. A function whose body can be written as one
-  expression (`let`s of values, `if c { return a; }`, a final value, `if`,
-  `match` or `if let` of values, struct values included) is now inlined
-  there as one, reading its arguments in place; a `match` or `if let` in
-  such an argument reads its scrutinee in place too. A helper that runs
+  expression (`let`s of values, `if c { return a; }`, a final value, an
+  `if`/`else` of values or of structs, a `match` or `if let` of values) is
+  now inlined there as one, reading its arguments in place; a `match` or
+  `if let` in such an argument reads its scrutinee in place too. So a
+  helper that ends with an `if let`, or with a `match` nested in its tail
+  (`if c { return a; } match o { .. }`), is now accepted in an argument
+  the game keeps evaluating; elsewhere it is still refused, as before
+  (E0462: it must end with a value). A helper that gives a struct or an
+  enum through a `match` or an `if let` is refused there too (E0335, with
+  no further error for the value). A helper that runs
   an action (a call with side effects, a `?`) keeps its statements, so a
   `let` read after such a call keeps the value from before it. A
   parameter or `let` that is not a plain read (a variable, a constant)
   and is read more than once, or is random, is still computed once, so
   the inlined expression never repeats a computation (a field of a
-  struct counts its own reads; a random field read twice is drawn once
-  everywhere now, not only in live arguments). Programs with such a
+  struct counts its own reads). Programs with such a
   helper in a HUD text, an effect, a chase, a `start_*` action or a
   `wait_until` condition compile differently there; others are
   unchanged. tests/behaviour/live_helpers.ovr and live_order.ovr check 13
   cases in every mode, and tests/live_args.rs every argument of every
   such action.
-
-* **A global rule that runs a `#[subroutine(player)]` is refused** where the
-  subroutine keeps a parameter, its result or a local (E0504). A global rule
-  has no event player to keep them on, so they read 0, and nothing said so:
-  `#[subroutine(player)] fn show() { let k = feed; feed = 9; seen = k; }` run
-  by a global rule set `seen` to 0. Only a parameter or result passed by the
-  rule itself was refused, not one passed through another subroutine. Write
-  `#[subroutine]`, which keeps them in global variables there. In every
-  release candidate so far (seen in the simulator; docs/language.md). The
-  help of W0106, for a subroutine that player and global rules run, said to
-  mark it so; it now says to give the global rules one of their own.
-
-### Fixed: debugger
-
-* **Fixed: the debugger could show a local with another local's value.** A
-  local that is not needed any more gives its Workshop variable to a later
-  one. A local that had ended was shown with that one's value where the
-  source comes before the change but runs after it: in a caller's frame
-  during and after an inlined call or a `#[subroutine]` that takes the
-  variable, at the head and first lines of a loop from its second pass on,
-  and at a watchpoint that stops on the `End` of an `if`. `--no-opt` did the
-  same. The debugger now follows which statement wrote each variable last,
-  and shows such a local as `not live here`. Compiled programs do not change.
-* **Fixed: at `--goal size`, code the compiler shares between places
-  (`_outline`) was shown in the debugger and in `trace` as the first of
-  them:** its line, its callers and its locals, sometimes on top of the real
-  ones. It is now shown as the place that runs it, and a breakpoint on one
-  place no longer stops at the others.
-* **Fixed: a local given a function's result could show an earlier local's
-  value** in the debugger (`let v = f(); a = v + 2; b = v + 2;`), where the
-  optimizer drops its assignment. It shows as `<inlined>`, and the earlier
-  local is no longer shown so by mistake.
-* **Fixed: a `#[subroutine]`'s parameter that its body never reads showed
-  `null`** in the debugger. No call passes it, so it shows as `<never read>`.
-* **Fixed: at `--goal size`, a `#[subroutine]` written in place of its only
-  call hid its callers** in the debugger's stack. It is now a frame like any
-  inlined function.
-* **Fixed: at `--goal size`, the debugger could show a caller's wrong values**
-  for a step after a recursive call in another call's argument returned.
-* **VS Code debugs the build you paste:** debugging a program follows the
-  `overrust.goal` setting, and a launch configuration can give its own
-  `goal`. Before, it was always the `balanced` build. Tests are still
-  debugged at `balanced`, the goal they run at.
-* **Fixed: two dead links in the VS Code extension's readme.**
-* **Fixed: the debugger and `#[subroutine]`s that call themselves.** An outer
-  call's value that was saved for after the inner call was shown wrong when
-  that was not the first call of the body. A local or parameter that nothing
-  reads after the call showed the inner call's value; it is `not live here`.
-
-### Fixed: refused at import
-
-* **`check` and `compile` refuse two things the game refuses at import.**
-  Seen 2026-12-17 (game 2.26.0.1 - 156318.1), both passed by rc.5 `check`:
-  **E0506**, a subroutine defined by more than one rule ("Multiple rules
-  define the same subroutine"), and **E0507**, one Workshop setting (kind,
-  category and name) written at more than one place ("Each Workshop
-  Setting may only be referenced once and must have a unique Name
-  (ignoring case and spacing)"). Workshop
-  text is checked as read and as compiled, OverPy and OverRust as
-  compiled. OverRust could write a setting twice: a function that reads
-  one, called from two rules (or twice in one rule with `--no-opt`), or a
-  rule condition and an action that both read it; OverPy could too (a
-  macro used twice, a `def` written twice). They are now refused at the
-  place that repeats it; read the setting once into a global
-  (`global s: Number = workshop_setting_integer(..);`). A `const` cannot
-  hold a setting (E0312), the standard library reads none, and every
-  program that compiled before and has no such repeat compiles to the same
-  text (every tracked `.ovr` under `examples/`, `crates/*/tests/` and
-  `bench/size-examples/`, default goal and `--goal size`).
-  **W0512** warns of two different settings whose names are the same
-  ignoring case and spacing: the game's message says they are refused, but
-  a probe of 2026-12-05, on an earlier build, imported five settings of
-  different kinds named alike (`verify/locale/4-values.ow`, which passes
-  `check` with the warning), and one kind named alike but for case or
-  spacing was never tried. `#[allow(W0512)]` takes it.
-  Two forms with disabled code were seen on 2026-12-21: a subroutine's
-  disabled rule before its enabled one imports, and is not reported; a
-  setting repeated in a disabled action after an action of the same rule is
-  refused, and is E0507. Any other repeat with a disabled rule, action or
-  condition is **W0513**, a warning that says it was never tried
-  (`#[allow(W0513)]` takes it). OverPy projects define a subroutine again
-  with `@Disabled` (156 of the 1,972 OverPy corpus files): they compile as
-  before, and warn unless the disabled definition comes first.
-  Builds only looked at are not checked: a test's build, `explain`'s
-  baselines, the editor's unoptimised costs, and `simulate`, `debug`,
-  `trace` and the debug adapter with `--no-opt`; `compile --no-opt` is.
-  The editor checks OverPy programs as `check` does. In Workshop text the
-  report underlines the whole action.
-  `const-settings` (opportunity O7 of the size study: a setting written at
-  each read of the global that holds it) is impossible as specified.
-  Ledger: `import.subroutine-unique`, `import.setting-unique`,
-  `import.setting-name-unique`, `import.unique-disabled`.
+* **Fixed: a random field of a struct read twice in a helper was drawn
+  twice.** In `fn diff(p: P) -> Number { p.a - p.a }` called as
+  `diff(P { a: random_real(0, 1), b: 0 })`, each read of `p.a` was its own
+  `Random Real`, so the result was not 0. A random field of a struct
+  parameter or `let` that the helper reads more than once is now drawn
+  once into a variable, as a random scalar argument already was, in every
+  argument, not only in those the game keeps evaluating (found in the
+  review of the fix above). tests/behaviour/live_order.ovr checks it in
+  live arguments in every mode, and tests/live_args.rs in an assignment.
 
 ### Added: warnings
 
-* **W0110 counts the runs that can overlap, not the callers.** It warns of
-  recursion that waits while values are on the shared stack, and now uses
-  the runs W0109 uses. Values mixed in the simulator and nothing was said
-  for: one each-player rule on the global stack, also through `start_rule`
-  or another subroutine; two rules that reach the recursion through one
-  subroutine; and a rule that both starts and calls it. It warned though
-  nothing could mix for: a disabled second rule; one rule that reaches it
-  through two subroutines in turn; and rules no player passes both of, on a
-  stack for each player. The message names the runs, also those of other
-  recursion on the same stack, and the help says what to do in each case:
-  it joins only recursion that clashes, and leaves out what cannot be done
-  or cannot help with the rules that call it.
-  `#[allow(W0110)]` on the recursive subroutine silences it, for callers
-  that take turns by a flag, which is not followed; it was refused (E0117).
-  Compiled output does not change.
-* **The help of W0109 says to call the subroutine from one rule only,
-  without `start_rule`**: one rule that starts and calls it overlaps itself.
-  For one set for the whole game it says a global rule, as an each-player
-  rule is a run for every player. It no longer offers
-  `#[subroutine(player)]` for what a `left` rule runs, nor one rule for
-  what both a global rule and a player's rule run.
-* **W0106, W0109, W0110 and W0112 name a method with its type**
-  (`A::walk`), as two types may have methods of one name.
-* **W0106 and W0112 name only what the source names**, not `__iter`, `__i`
-  or `_arg`, and say "a value it works out" when nothing else is left.
-* **W0115: a subroutine that a global rule runs uses the event player.** A
-  global rule has none, so `event_player()`, `victim()` and the other event
-  values read 0 in the subroutine, a `player` variable by its bare name too,
-  and a write to one is lost (in the simulator; not read in game). Nothing
-  said so. One warning for each subroutine now names what it uses and the
-  global rules that run it, directly, with `start_rule` or through others.
-  A use under a test for a player, such as `if entity_exists(event_player())`
-  or after `let p = event_player(); if p == null { return; }`, gives none
-  (docs/diagnostics.md lists the tests known), nor does a subroutine with
-  `#[allow(W0115)]`. Every goal and `--no-opt` give the same
-  warnings for a program that compiles, except that `--goal size` gives none
-  where it has removed every such use.
-  Compiled programs are unchanged.
-* **W0109 covers a subroutine's locals, not only its parameters.** A
-  `let`, a `for` counter or a struct kept across a `wait` is a variable of
-  the subroutine, so a run that starts during the wait overwrites it, and
-  `check` said nothing. One warning for each subroutine now names every
-  parameter and local read after such a wait, the runs that overlap and a
-  way out for them. Two situations are told apart:
-  * *different players*: `#[subroutine(global)] fn mark() { let who =
-    event_player(); wait(1); kill(who); }` run by a single each-player rule
-    has one set of locals for all players. This was missed for parameters
-    too. `#[subroutine(player)]` is the cure;
-  * *the same player twice*: `#[subroutine(player)] fn pay(n: Number) {
-    wait(1); event_player().coins += n; }` run by a `died` and an
-    `elimination` rule still clashes. Read `n` before the wait, or make the
-    rules take turns.
-
-  `start_rule` beside a call, and one caller that two rules run, count too.
-  So does a local the game reads during the wait: in a `wait_until`
-  condition, or for an action that goes on reading its arguments by its
-  re-evaluation option (chases, texts, effects, facing, throttle,
-  acceleration, scaling, damage and healing modification and others).
-  No longer reported: a parameter the wait itself reads (`wait(t)`), one
-  written again before it is read, one that is the same constant or the
-  event player in every call, and callers that are disabled, never run, or
-  whose filters exclude each other. `#[allow(W0109)]` on the subroutine
-  works now: it was refused (E0117). Limits: what such an action
-  reads after the subroutine has ended is not reported, also where a helper
-  starts it and its caller waits; one stopped before the wait still warns;
-  and that `start_rule` keeps one run for each player is assumed,
-  not measured. Compiled output does not change (docs/language.md,
-  Subroutines, Waits).
-* **`overrust --explain` shows a note's list as a list**, not run together
-  in one paragraph.
 * **W0114: an argument the game keeps evaluating will not update.** Where
   the value needs actions first (a `#[subroutine]`, a loop, a `let mut`,
   a call that changes a variable), it is computed once, when the action
@@ -817,6 +951,26 @@ version may change the language.
   established), in `evaluate_once(..)`, for an argument the
   action's re-evaluation option leaves out, or under `#[allow(W0114)]`
   (which `#[allow]` now takes on rules and functions).
+
+### Known issues
+
+None of these gives wrong output. Those of 1.0.0-rc.5 remain, each with
+its workaround as given there: a struct named like a type parameter hides
+it (E0440); N9, an unused package's trait method for a type it does not
+declare is refused if it reads the package's globals (E0410); N10, two
+traits giving one type methods of the same name are refused (E0303);
+R8-3c, with `--goal size` a mode near the 128-subroutine limit can leave
+a test too few subroutines (E0476); the debugger runs a test compiled
+with the whole program; and a test's build is not counted against the
+Workshop's limits. New:
+
+* A function that gives an enum with payloads through a `match` or an
+  `if let` is refused in an argument the game keeps evaluating (E0335),
+  and when that value is passed on to another function, the parameter it
+  is bound to reports a second error, E0313 ("expected a struct, found
+  `St`"). The second error follows from the first and goes with it.
+  Outside such an argument the same program gives E0462 and follow-on
+  errors, as in 1.0.0-rc.5.
 
 ## [1.0.0-rc.5] - 2026-12-17
 
@@ -1226,7 +1380,7 @@ release was checked: [docs/qualification/v1.0.0-rc.5.md](docs/qualification/v1.0
   world (four players, an event every 47 ticks, no deaths) is not
   `skirmish`: `skirmish` has a death every 10 s. The other commands take it as before. With a named
   world the text header names it.
-* **`overrust cost --prices fitted-2026-12-13`**, a refit of the fitted load table, opt-in and experimental; **it has not been validated on independent data**, and the report and the JSON (`"validated":false`) say so. A pre-registered in-game validation (2026-12-13) falsified `fitted-2026-12` for effects and beams (measured +42.65 and +44.25 against +9.83 and +9.88), destroys that find nothing (+2.33 against +8.48) and `Destroy All` in place of 8 destroys (-2.00 against -8.48); it supported an action costing about 0 beyond its values, and the HUD text, in-world text and icon prices. The refit prices create and destroy pairs by kind (HUD text, in-world text, icon, effect, beam: measured; the two halves are not separated) and a destroy action beyond the pair; progress bars are counted and not priced; the report marks entity rates outside the measured doses as extrapolated. `fitted-2026-12` gives the same figures as before and is marked superseded (`superseded_by`, `falsified` in the JSON). This is revision 2 of the refit, corrected before any release after an independent review: revision 1 weighted the rows by their measured load, which gave rows that read low more weight (a value 0.0567 and a condition value 0.192 load per 1000 a second, now 0.0597 and 0.242), and called its intervals 95%; they are now 3.18 standard deviations, for four sittings, and with a whole sitting left out such intervals held about 90% of its readings (24 of 26). The report names a known underestimate: rules with a condition on `Distance Between` whose inputs count as unchanged are charged nothing, and the game charged for them. It charges every check of a condition that gives a player as a point (`Distance Between(Event Player, p)`), which the registered on-change counts miss; those stay as they are (`cond.unchanged` in docs/fidelity.md). The registered work units stay the default and the official measure, and T1's criterion is unchanged.
+* **`overrust cost --prices fitted-2026-12-13`**, a refit of the fitted load table, opt-in and experimental; **it has not been validated on independent data**, and the report and the JSON (`"validated":false`) say so. A pre-registered in-game validation (2026-12-13) falsified `fitted-2026-12` for effects and beams (measured +42.65 and +44.25 against +9.83 and +9.88), destroys that find nothing (+2.33 against +8.48) and `Destroy All` in place of 8 destroys (-2.00 against -8.48); it supported an action costing about 0 beyond its values, and the HUD text, in-world text and icon prices. The refit prices create and destroy pairs by kind (HUD text, in-world text, icon, effect, beam: measured; the two halves are not separated) and a destroy action beyond the pair; progress bars are counted and not priced; the report marks entity rates outside the measured doses as extrapolated. `fitted-2026-12` gives the same figures as before and is marked superseded (`superseded_by`, `falsified` in the JSON). This is revision 2 of the refit, corrected before any release after an independent review: revision 1 weighted the rows by their measured load, which gave rows that read low more weight (a value 0.0567 and a condition value 0.192 load per 1000 a second, now 0.0597 and 0.242), and called its intervals 95%; they are now 3.18 standard deviations, for four sittings, and with a whole sitting left out such intervals held about 90% of its readings (24 of 26). The report names a known underestimate: rules with a condition on `Distance Between` whose inputs count as unchanged are charged nothing, and the game charged for them. The registered work units stay the default and the official measure, and T1's criterion is unchanged.
 * `overrust cost --prices fitted-2026-12` prices the simulated work in load units (`Server Load Average`) from a fitted, versioned table (cost-model audit, 2026-12-13), with an interval from the fit's covariance and a session term; the JSON gains `load_estimate` only with the flag. Work the table cannot price is counted and reported as not priced, never as 0; actions, condition checks, calls, `Start Rule` and reevaluation are reported as assumed 0. `--prices registered` is the default and changes nothing; the tick budget stays in the registered units. Each class is marked measured (a direct probe), inferred (fitted from mixed rows, or derived) or unmeasured (assumed 0 or not priced), in the text and as `basis` in the JSON. The fitted load figure is an experimental secondary metric only: the registered work units stay the official measure for Phase III, T1's registered work criterion is unchanged, and nothing in the M1/T1 results changes.
 
 ### Other fixes
@@ -2903,6 +3057,11 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[1.0.0-rc.9]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.9
+[1.0.0-rc.8]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.8
+[1.0.0-rc.7]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.7
+[1.0.0-rc.6]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.6
+[1.0.0-rc.5]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.2
