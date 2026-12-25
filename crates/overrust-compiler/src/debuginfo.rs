@@ -37,6 +37,9 @@ pub struct DebugInfo {
     /// For an origin of a subroutine written in place of its only call: the
     /// origin of the call.
     pub in_place: FxHashMap<u32, u32>,
+    /// The subroutines outlining made, and what each place that runs one
+    /// had there. Their rules are numbered as in the output.
+    pub shared: overrust_workshop::ir::Shared,
     /// The program's enums: name, and each variant's name and value.
     pub enums: Vec<(String, Vec<(String, f64)>)>,
     /// Functions and rules of the source, with their spans, innermost
@@ -271,6 +274,7 @@ pub(crate) fn build(
         in_place: (prog.in_place.iter())
             .filter_map(|(from, to)| Some((from.index()? as u32, to.index()? as u32)))
             .collect(),
+        shared: prog.shared.clone().unwrap_or_default(),
         enums: vis.enums.clone(),
         items: items(ast, int),
         struct_vars: vis.struct_vars.clone(),

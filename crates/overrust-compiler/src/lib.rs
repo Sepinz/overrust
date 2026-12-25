@@ -1633,6 +1633,7 @@ fn optimize_ir(
     size_outlines: bool,
     weigh: bool,
 ) -> Option<overrust_workshop::Program> {
+    prog.shared = opts.debug_info.then(Default::default);
     let tail = match prog.mode_rules {
         Some(n) if n <= prog.rules.len() => prog.rules.split_off(n),
         _ => Vec::new(),

@@ -2664,3 +2664,159 @@ rule \"r\" {
         assert_eq!(d.stack(s.thread).len(), 1, "{goal:?}");
     }
 }
+
+const BUMPS: &str = "\
+global w: Number = 0;
+global t: Number = 0;
+fn bump(n: Number) {
+    w += n;
+    t += w % 7;
+    big_message(all_players(), w);
+    small_message(all_players(), t);
+    big_message(all_players(), t);
+    small_message(all_players(), w);
+}
+rule \"one\" {
+    for i in 0..2 {
+        bump(1);
+        wait(0.1);
+    }
+    bump(2);
+}
+rule \"two\" {
+    wait(1);
+    bump(3);
+    bump(4);
+}
+";
+
+/// Statements written once for several places (outlining, at the size goal)
+/// are shown where the place that runs them has them: the stack, the
+/// breakpoints and the parameter's value.
+#[test]
+fn shared_statements_are_those_of_the_place_that_runs() {
+    let build = |goal, optimize| Target {
+        optimize,
+        goal,
+        ..Target::default()
+    };
+    let mut shared = false;
+    for target in [
+        build(Goal::Balanced, false),
+        build(Goal::Balanced, true),
+        build(Goal::Size, true),
+    ] {
+        let goal = (target.goal, target.optimize);
+        let mut d = start(BUMPS, target, &[8]);
+        let calls = [
+            (13, "one"),
+            (13, "one"),
+            (16, "one"),
+            (20, "two"),
+            (21, "two"),
+        ];
+        for (line, rule) in calls {
+            let s = d.stop().expect("in bump");
+            let stack = d.stack(s.thread);
+            assert_eq!(stack.len(), 2, "{goal:?}: {stack:?}");
+            assert!(stack[0].0.contains("bump") && stack[0].1 == 8, "{stack:?}");
+            assert!(
+                stack[1].0.contains(rule) && stack[1].1 == line,
+                "{goal:?}: {stack:?}, not {rule}:{line}"
+            );
+            let s = d.go(Resume::Next).expect("the next line");
+            assert_eq!(d.stack(s.thread)[0].1, 9, "{goal:?}");
+            if line == 13 {
+                let s = d.go(Resume::StepOut).expect("after the call");
+                assert_eq!(d.stack(s.thread).len(), 1, "{goal:?}");
+            }
+            d.s.resume(Resume::Continue);
+        }
+        shared |= target_shares(BUMPS, goal);
+    }
+    assert!(shared, "the size goal should share the statements");
+}
+
+/// The lines and rules of every stop, at `--no-opt` and at the size goal,
+/// which must share statements.
+fn stops_alike(src: &str, bps: &[u32], how: Resume) -> Vec<(u32, String)> {
+    let run = |target: Target| {
+        let mut d = start(src, target, bps);
+        let mut out = Vec::new();
+        let mut at = d.stop();
+        while let Some(s) = at {
+            let stack = d.stack(s.thread);
+            out.push((stack[0].1, stack.last().unwrap().0.clone()));
+            assert!(out.len() < 100, "{out:?}");
+            at = d.go(how);
+        }
+        out
+    };
+    assert!(target_shares(src, (Goal::Size, true)), "nothing is shared");
+    let plain = run(Target::default());
+    let size = run(Target {
+        optimize: true,
+        goal: Goal::Size,
+        ..Target::default()
+    });
+    assert_eq!(size, plain, "breakpoints {bps:?}");
+    size
+}
+
+/// A breakpoint on a call binds to that call's copy of shared statements,
+/// and to no other's.
+#[test]
+fn a_breakpoint_on_a_call_is_not_hit_by_another_call() {
+    for (line, rule, times) in [(13, "one", 2), (16, "one", 1), (21, "two", 1)] {
+        let stops = stops_alike(BUMPS, &[line], Resume::Continue);
+        assert_eq!(stops.len(), times, "{line}: {stops:?}");
+        assert!(stops.iter().all(|s| s.1.contains(rule)), "{stops:?}");
+    }
+}
+
+/// The first of the shared statements is an arrival on its line: the call
+/// the compiler made for them has that line too, and is no action of the
+/// source.
+#[test]
+fn a_breakpoint_on_the_first_shared_statement_stops() {
+    let src = "\
+global w: Number = 0;
+rule \"r\" {
+    wait(0.1);
+    w += 1;
+    big_message(all_players(), w);
+    small_message(all_players(), w);
+    w += 2;
+    big_message(all_players(), w);
+    small_message(all_players(), w);
+    w += 3;
+}
+rule \"loops\" {
+    wait(1);
+    for i in 0..3 {
+        big_message(all_players(), w);
+        small_message(all_players(), w);
+    }
+}
+";
+    for (line, times) in [(5, 1), (6, 1), (8, 1), (9, 1), (15, 3), (16, 3)] {
+        let stops = stops_alike(src, &[line], Resume::Continue);
+        assert_eq!(stops.len(), times, "{line}: {stops:?}");
+    }
+    // Every line of `bump`, in each of its five runs.
+    for line in 4..=9 {
+        assert_eq!(stops_alike(BUMPS, &[line], Resume::Continue).len(), 5);
+    }
+}
+
+/// Whether the build of `src` has shared statements.
+fn target_shares(src: &str, (goal, optimize): (Goal, bool)) -> bool {
+    let opts = overrust_compiler::Options {
+        goal,
+        optimize,
+        unshipped: !optimize,
+        ..Default::default()
+    };
+    let (c, _) = overrust_compiler::compile_str("t.ovr", src, opts);
+    c.output.unwrap().contains("rule(\"_outline")
+}

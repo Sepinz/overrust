@@ -658,9 +658,12 @@ version may change the language.
   variable, at the head and first lines of a loop from its second pass on,
   and at a watchpoint that stops on the `End` of an `if`. `--no-opt` did the
   same. The debugger now follows which statement wrote each variable last,
-  and shows such a local as `not live here`. Still open: code that
-  `--goal size` shares between places (`_outline`) is shown as one of them.
-  Compiled programs do not change.
+  and shows such a local as `not live here`. Compiled programs do not change.
+* **Fixed: at `--goal size`, code the compiler shares between places
+  (`_outline`) was shown in the debugger and in `trace` as the first of
+  them:** its line, its callers and its locals, sometimes on top of the real
+  ones. It is now shown as the place that runs it, and a breakpoint on one
+  place no longer stops at the others.
 * **Fixed: a local given a function's result could show an earlier local's
   value** in the debugger (`let v = f(); a = v + 2; b = v + 2;`), where the
   optimizer drops its assignment. It shows as `<inlined>`, and the earlier
