@@ -181,6 +181,11 @@ version may change the language.
 
 ### Changed
 
+- `--goal size` and `--experimental outline` compile long programs faster,
+  with the same output. Each round of sharing repeated statements also
+  counted the runs of statements that hold one, or two in a row, found
+  nowhere else. A program of 1,200 assignments in 6 rules, half of them
+  shared, took 1.4 s and takes 0.06 s at the size goal.
 - `--experimental condition-order` compiles faster and decides the same:
   its 60 s profile is taken without the per-action counts, work classes
   and re-evaluated texts it does not read, only for the rules it may

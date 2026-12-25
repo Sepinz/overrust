@@ -229,6 +229,17 @@ fn best_candidate(
     seconds: f64,
     rate: f64,
 ) -> Option<Best> {
+    best_of(p, weights, kinds, (seconds, rate), Hashes::of)
+}
+
+/// [`best_candidate`], among the sequences `hashes` lets through.
+fn best_of(
+    p: &Program,
+    weights: &[Vec<W>],
+    kinds: &Kinds,
+    (seconds, rate): (f64, f64),
+    hashes: impl Fn(&Blocks) -> Hashes,
+) -> Option<Best> {
     let counter = Counter::new(p);
     let mut blocks: Blocks = Vec::new();
     let sp = overrust_workshop::Special::get();
@@ -249,10 +260,13 @@ fn best_candidate(
         }
         gather(&r.actions, w, info, &mut blocks);
     }
+    let hashes = hashes(&blocks);
     // Per sequence hash: occurrences, cost and where the first one is.
     let mut seen: FxHashMap<u64, Group> = FxHashMap::default();
     for id in 0..blocks.len() {
-        collect(id, p, &blocks, &counter, kinds, sub_reads, &mut seen);
+        collect(
+            id, p, &blocks, &hashes, &counter, kinds, sub_reads, &mut seen,
+        );
     }
     let mut best: Option<(f64, &Group)> = None;
     for g in seen.values() {
@@ -397,11 +411,61 @@ fn gather<'a>(block: &'a [Stmt], w: &'a [W], r: &'a RuleInfo<'a>, out: &mut Bloc
     }
 }
 
-/// Counts the sequences of `blocks[id]`.
+/// The statements of the blocks, hashed, and what occurs more than once.
+struct Hashes {
+    /// By block, the hash of each statement.
+    stmts: Vec<Vec<u64>>,
+    /// By block, what is known of each statement.
+    again: Vec<Vec<Again>>,
+}
+
+/// Whether a statement occurs more than once.
+#[derive(Clone, Copy)]
+struct Again {
+    /// Anywhere.
+    elsewhere: bool,
+    /// After the same statement as here.
+    in_pair: bool,
+}
+
+impl Hashes {
+    fn of(blocks: &Blocks) -> Hashes {
+        let stmts: Vec<Vec<u64>> = blocks
+            .iter()
+            .map(|b| b.0.iter().map(stmt_hash).collect())
+            .collect();
+        let (mut ones, mut pairs) = (FxHashMap::default(), FxHashMap::default());
+        for row in &stmts {
+            for h in row {
+                *ones.entry(*h).or_insert(0u32) += 1;
+            }
+            for w in row.windows(2) {
+                *pairs.entry((w[0], w[1])).or_insert(0u32) += 1;
+            }
+        }
+        let again = stmts
+            .iter()
+            .map(|row| {
+                let again = |(j, h): (usize, &u64)| Again {
+                    elsewhere: ones[h] > 1,
+                    in_pair: j > 0 && pairs[&(row[j - 1], *h)] > 1,
+                };
+                row.iter().enumerate().map(again).collect()
+            })
+            .collect();
+        Hashes { stmts, again }
+    }
+}
+
+/// Counts the sequences of `blocks[id]` that may occur more than once: every
+/// statement of one that does, and every two in a row, occur more than once
+/// too.
+#[allow(clippy::too_many_arguments)]
 fn collect(
     id: usize,
     p: &Program,
     blocks: &[(&[Stmt], &[W], &RuleInfo<'_>)],
+    all: &Hashes,
     counter: &Counter<'_>,
     kinds: &Kinds,
     sub_reads: u32,
@@ -410,8 +474,11 @@ fn collect(
     let (block, w, info) = blocks[id];
     let rule = info.rule;
     let runs = |i: usize| w.get(i).map_or(0, |x| x.runs);
-    let hashes: Vec<u64> = block.iter().map(stmt_hash).collect();
-    let movable: Vec<bool> = block.iter().map(|s| kinds.movable(p, s, false)).collect();
+    let (hashes, again) = (&all.stmts[id], &all.again[id]);
+    // May run in a subroutine, and occurs elsewhere.
+    let usable: Vec<bool> = (block.iter().zip(again))
+        .map(|(s, a)| a.elsewhere && kinds.movable(p, s, false))
+        .collect();
     let touches: Vec<touch::Touch> = block.iter().map(|s| kinds.touches.touch(p, s)).collect();
     let tops: Vec<Option<usize>> = block.iter().map(|s| kinds.touches.creates_top(s)).collect();
     let costs: Vec<u32> = block
@@ -425,7 +492,7 @@ fn collect(
         let (mut depth, mut waits, mut raw) = (0, 0, 0u32);
         let (mut created, mut touched, mut read_in) = (0u32, 0u32, [0u32; MAX_KINDS]);
         for j in i..block.len().min(i + MAX_LEN) {
-            if !movable[j] {
+            if !usable[j] || (j > i && !again[j].in_pair) {
                 break;
             }
             hashes[j].hash(&mut h);
@@ -821,6 +888,61 @@ mod tests {
             }
         }
         assert!(outlined_any, "the generator should produce repeats");
+    }
+
+    /// Leaving out what occurs once changes no choice: the same sequence is
+    /// found among all of them, at every rate, before the pass and after it.
+    #[test]
+    fn what_occurs_once_is_never_chosen() {
+        let k = Kinds::new();
+        let every = |b: &Blocks| {
+            let mut all = Hashes::of(b);
+            all.again.iter_mut().flatten().for_each(|x| {
+                *x = Again {
+                    elsewhere: true,
+                    in_pair: true,
+                }
+            });
+            all
+        };
+        let (mut found, mut none) = (0, 0);
+        for seed in 1..400u64 {
+            let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let mut p = Program::default();
+            let pool = Pool {
+                nums: [0.0, 1.0, 2.0].map(|n| p.add(Expr::Num(n))),
+                globals: [0, 1].map(|v| p.add(Expr::Global(VarIdx(v)))),
+            };
+            p.rules = (0..2 + r.below(5))
+                .map(|i| Rule {
+                    name: format!("r{i}"),
+                    event: EventHeader::Global(overrust_catalog::EventId(0)),
+                    conditions: Vec::new(),
+                    actions: block(&mut r, &pool, &k, 0, false),
+                    disabled: false,
+                    origin: None,
+                })
+                .collect();
+            for _ in 0..2 {
+                let kinds = Kinds::of(&p);
+                let mut weights: Vec<Vec<W>> =
+                    p.rules.iter().map(|x| weights::zero(&x.actions)).collect();
+                weights
+                    .iter_mut()
+                    .flatten()
+                    .for_each(|w| w.runs = u64::from(r.below(4) as u32));
+                for rate in [0.0, 0.25, 2.0] {
+                    let key = |b: Best| (b.seq, b.unseen, b.need, b.class, b.depth);
+                    let at = (1.0, rate);
+                    let few = best_of(&p, &weights, &kinds, at, Hashes::of).map(key);
+                    let all = best_of(&p, &weights, &kinds, at, every).map(key);
+                    assert_eq!(few, all, "seed {seed}, rate {rate}");
+                    if few.is_some() { found += 1 } else { none += 1 }
+                }
+                outline(&mut p, None, 0.0);
+            }
+        }
+        assert!(found > 300 && none > 300, "{found} found, {none} not");
     }
 
     /// Gives every statement an origin of its own, from `n` on.
