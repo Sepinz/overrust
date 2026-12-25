@@ -70,8 +70,21 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 </details>
 
 > [!NOTE]
-> **[1.0.0-rc.5](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.5)
-> is a release candidate (2026-12-17).** The first Phase III release:
+> **[1.0.0-rc.9](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.9)
+> is a release candidate (not released yet).** The second Phase III release:
+> smaller output at every goal, a debugger that shows the right values, a
+> simulator closer to the game and more warnings. 1.0.0-rc.8 (2026-12-24)
+> was a corrective release for 1.0.0-rc.7: a value
+> kept in a local and then assigned to several players is one value for all
+> of them again. 1.0.0-rc.7 (2026-12-22) corrected 1.0.0-rc.6: an update
+> at an array index that may be -1 and a write or wait in a parameter's
+> default now do what the source says, `.opy` follows OverPy's
+> `#!disableOptimizations` there, and `analyze --deny` fails on surer
+> findings too. 1.0.0-rc.6 (2026-12-18) corrected 1.0.0-rc.5:
+> a function called in a HUD text, an effect or a chase now follows the
+> values it reads, an array literal of structs and a branch not taken run
+> in the right order, and W0114 says where an argument cannot update.
+> 1.0.0-rc.5 (2026-12-17) was the first Phase III release:
 > fixes of programs that were wrong in game, tests that no longer change
 > the mode they test, `--goal size` outlining, and two unstable libraries,
 > `std::entity` and `std::ui`. It builds on 1.0.0-rc.4's Phase II
@@ -287,7 +300,11 @@ against what the game showed. How Phase II was qualified, with every
 accepted limitation and trade-off, is in
 [its report](docs/qualification/phase2-final.md); how 1.0.0-rc.5 was
 checked, in game included, is in
-[its qualification report](docs/qualification/v1.0.0-rc.5.md).
+[its qualification report](docs/qualification/v1.0.0-rc.5.md), and
+the corrections since in [1.0.0-rc.6's](docs/qualification/v1.0.0-rc.6.md),
+[1.0.0-rc.7's](docs/qualification/v1.0.0-rc.7.md) and
+[1.0.0-rc.8's](docs/qualification/v1.0.0-rc.8.md). What this version adds
+is in [1.0.0-rc.9's](docs/qualification/v1.0.0-rc.9.md).
 
 Things to know before you rely on it:
 
@@ -324,7 +341,8 @@ Things to know before you rely on it:
   compiles 32.5% faster than rc.4 on the corpus, and `--goal size`, which
   now outlines repeated code, 2.2 times slower.
 * **`--goal size` may add work:** it puts elements first and keeps no
-  bound on the work it adds. On the corpus, summed, +0.28% over 300 s;
+  bound on the work it adds. On the corpus, summed, +0.28% over 300 s (measured
+  2026-12-19, before later changes);
   one program +3.8% over 60 s; in-repo programs up to +31.2%
   (`tests/behaviour/checks.ovr`); probes written for it up to +20.3%.
   Measure a size build with `overrust cost --seconds 300` before shipping it
@@ -339,7 +357,8 @@ The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations).
 1.0.0-rc.4 on 2026-12-12 ([design](docs/design/phase2.md),
 [qualification](docs/qualification/phase2-final.md)), and the first
 Phase III work in 1.0.0-rc.5 on 2026-12-17
-([plan](docs/design/phase3.md)). The focus now is
+([plan](docs/design/phase3.md)), corrected in 1.0.0-rc.6,
+1.0.0-rc.7 and 1.0.0-rc.8, and continued in 1.0.0-rc.9. The focus now is
 on people using OverRust on real modes, and on reaching a stable 1.0
 from what they find ([roadmap](docs/ROADMAP.md)). If you try it, an
 [issue](https://github.com/Sepinz/overrust/issues) describing what
@@ -362,6 +381,10 @@ worked and what didn't helps the most.
 
 | | |
 |---|---|
+| [1.0.0-rc.9](docs/qualification/v1.0.0-rc.9.md) | Phase III's second release: smaller output at every goal, the debugger, the simulator, warnings |
+| [1.0.0-rc.8](docs/qualification/v1.0.0-rc.8.md) | A corrective release: a value kept in a local and then assigned to several players |
+| [1.0.0-rc.7](docs/qualification/v1.0.0-rc.7.md) | A corrective release: updates at an array index that may be -1, writes and waits in a parameter's default, OverPy's `#!disableOptimizations`, `analyze --deny` |
+| [1.0.0-rc.6](docs/qualification/v1.0.0-rc.6.md) | A corrective release: helpers in arguments the game keeps evaluating, array literals of structs, branches not taken, W0114 |
 | [1.0.0-rc.5](docs/qualification/v1.0.0-rc.5.md) | Phase III's first release: the release checks, in game, the debugger in an editor and compiler mutation |
 | [1.0.0-rc.4](docs/qualification/v1.0.0-rc.4.md) | Phase II: the release checks ([Phase II qualification](docs/qualification/phase2-final.md)) |
 | [1.0.0-rc.3](docs/qualification/v1.0.0-rc.3.md) | A fix release: a conditional value ran the statements of the branch not taken |

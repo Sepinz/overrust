@@ -634,3 +634,43 @@ fn no_warning_for_an_action_without_an_option() {
     assert!(o.errors.is_empty(), "{:?}", o.errors);
     assert!(o.frozen.is_empty(), "{:?}", o.frozen);
 }
+
+/// A helper ending with an `if let` is accepted in an argument the game
+/// keeps evaluating (inlined as one expression), but elsewhere it is still
+/// refused as in 1.0.0-rc.5: its body does not end with a value (E0462).
+#[test]
+fn an_if_let_tail_is_still_refused_outside_a_live_argument() {
+    let src = |use_it: &str| {
+        format!(
+            "global who: Option<Player> = None;\nglobal a1: Number = 0;\n\
+             fn present(o: Option<Player>) -> Number {{\n    if let Some(_p) = o {{ 7 }} else {{ 3 }}\n}}\n\
+             rule \"r\" {{\n    {use_it}\n}}\n"
+        )
+    };
+    let plain = compile(&src("a1 = present(who);"));
+    assert!(
+        plain.errors.iter().any(|e| e.starts_with("E0462")),
+        "{:?}",
+        plain.errors
+    );
+    let live = compile(&src(
+        "chase_global_var_at_rate(a1, present(who), 100000, ChaseRateReevaluation::DestinationAndRate);",
+    ));
+    assert!(live.errors.is_empty(), "{:?}", live.errors);
+    assert!(live.text.unwrap().contains("(Global.who != Null) ? 7 : 3"));
+}
+
+/// A random field of a struct parameter read twice is drawn once in every
+/// argument, not only in those the game keeps evaluating: `p.a - p.a` is
+/// one draw read twice, not two `Random Real`s.
+#[test]
+fn a_random_struct_field_read_twice_is_drawn_once_everywhere() {
+    let o = compile(
+        "struct P { a: Number, b: Number }\nglobal r: Number = 0;\n\
+         fn diff(p: P) -> Number { p.a - p.a }\n\
+         rule \"r\" {\n    r = diff(P { a: random_real(0, 1), b: 0 });\n}\n",
+    );
+    assert!(o.errors.is_empty(), "{:?}", o.errors);
+    let text = o.text.unwrap();
+    assert_eq!(text.matches("Random Real").count(), 1, "{text}");
+}
