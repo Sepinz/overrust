@@ -97,8 +97,19 @@ impl DebugMap {
                     row.push(NO_CHAIN);
                     continue;
                 };
-                let chain: Vec<Loc> = lines
-                    .chain_origins(index.line(o.span.lo))
+                let mut frames = lines.chain_origins(index.line(o.span.lo));
+                // A subroutine written in place still has its callers.
+                while let Some(&call) = frames
+                    .last()
+                    .and_then(|f| debug.as_ref()?.in_place.get(&(f.1 as u32)))
+                {
+                    let up = lines.origin_chain(call);
+                    if up.is_empty() {
+                        break;
+                    }
+                    frames.extend(up);
+                }
+                let chain: Vec<Loc> = frames
                     .into_iter()
                     .map(|(f, origin)| {
                         let item = c

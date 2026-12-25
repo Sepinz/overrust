@@ -667,6 +667,11 @@ version may change the language.
   local is no longer shown so by mistake.
 * **Fixed: a `#[subroutine]`'s parameter that its body never reads showed
   `null`** in the debugger. No call passes it, so it shows as `<never read>`.
+* **Fixed: at `--goal size`, a `#[subroutine]` written in place of its only
+  call hid its callers** in the debugger's stack. It is now a frame like any
+  inlined function.
+* **Fixed: at `--goal size`, the debugger could show a caller's wrong values**
+  for a step after a recursive call in another call's argument returned.
 * **Fixed: the debugger and `#[subroutine]`s that call themselves.** An outer
   call's value that was saved for after the inner call was shown wrong when
   that was not the first call of the body. A local or parameter that nothing
