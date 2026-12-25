@@ -1,7 +1,9 @@
 //! The debug adapter, driven as an editor drives it: the messages of a
 //! VS Code session, in the order VS Code sends them.
 
+use overrust_compiler::goal::Goal;
 use overrust_debug::dap::serve;
+use overrust_debug::prepare::Target;
 use overrust_json::{Json, parse};
 use std::io::{BufRead, Read, Write};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -306,4 +308,39 @@ fn a_failed_launch_says_why() {
         r.get("message").as_str().unwrap().contains("cannot read"),
         "{r}"
     );
+}
+
+#[test]
+fn a_launch_takes_a_goal_as_compile_does() {
+    let target = |goal: &str| {
+        let args = parse(&format!(r#"{{"program":"p","goal":{goal}}}"#)).unwrap();
+        Target::of_launch(&args)
+    };
+    for (goal, want) in [
+        (r#""size""#, Goal::Size),
+        (r#""speed""#, Goal::Speed),
+        (r#""0.5""#, Goal::Rate(0.5)),
+        ("0.5", Goal::Rate(0.5)),
+        ("0", Goal::Rate(0.0)),
+        ("null", Goal::Balanced),
+    ] {
+        assert_eq!(target(goal).unwrap().goal, want, "{goal}");
+    }
+    for goal in [r#""fast""#, r#""""#, "-1", "true"] {
+        let why = target(goal).unwrap_err();
+        assert!(why.contains(&format!("not `{goal}`")), "{why}");
+    }
+}
+
+#[test]
+fn a_launch_refuses_a_bad_goal() {
+    let path = program();
+    let mut c = Client::new();
+    c.request("initialize", "{}");
+    let args = format!(r#"{{"program":"{path}","goal":"fast"}}"#);
+    let seq = c.send("launch", &args);
+    let r = c.wait(|m| m.get("request_seq").as_u32() == Some(seq));
+    assert_eq!(r.get("success").as_bool(), Some(false));
+    let why = r.get("message").as_str().unwrap();
+    assert!(why.contains("overrust.goal"), "{why}");
 }

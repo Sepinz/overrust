@@ -134,7 +134,7 @@
         "overrust.goal": {
           "type": "string",
           "default": "balanced",
-          "description": "What optimisations may trade elements for when compiling: size, balanced, speed, or a number."
+          "description": "What optimisations may trade elements for when compiling, and when debugging a program: size, balanced, speed, or a number."
         },
         "overrust.overpy": {
           "type": "boolean",
@@ -221,6 +221,13 @@
                 "type": "boolean",
                 "description": "Debug the optimised build, as it is pasted into the game. Off, every line keeps its own actions.",
                 "default": true
+              },
+              "goal": {
+                "type": [
+                  "string",
+                  "number"
+                ],
+                "description": "What the optimised build trades elements for: size, balanced, speed, or a number. Left out, a program is debugged with the overrust.goal setting and a test with balanced, as tests run."
               }
             }
           }
@@ -271,9 +278,10 @@
     "test:grammar": "node test/grammar.js syntaxes/overrust.tmLanguage.json ../../crates/overrust-compiler/tests/cases/tour.ovr ../../verify/verify.ovr ../../verify/calls.ovr ../../crates/overrust-compiler/tests/behaviour/structs.ovr ../../crates/overrust-compiler/tests/behaviour/subroutines.ovr",
     "test:server": "node test/server.js",
     "test:debug": "node test/debug.js",
+    "test:launch": "node test/launch.js",
     "test:report": "node test/report.js",
     "test:explorer": "node test/explorer.js",
-    "test": "node --check extension.js && npm run test:grammar && npm run test:server && npm run test:debug && npm run test:report && npm run test:explorer",
+    "test": "node --check extension.js && npm run test:grammar && npm run test:server && npm run test:debug && npm run test:launch && npm run test:report && npm run test:explorer",
     "test:vscode": "node test/vscode.js"
   }
 }

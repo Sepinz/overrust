@@ -1,6 +1,6 @@
 # OverRust for VS Code
 
-Editor support for [OverRust](../../README.md), the Rust-inspired language
+Editor support for [OverRust](https://github.com/Sepinz/overrust/blob/main/README.md), the Rust-inspired language
 for the Overwatch Workshop.
 
 * **Diagnostics as you type**, the same ones `overrust check` prints, with
@@ -47,7 +47,7 @@ for the Overwatch Workshop.
   contain the name; only that test's result is shown.
 * **Quick fixes** come from the compiler: a missing `;`, `=` in a
   condition, and the nearest name for a misspelt one (see
-  [diagnostics](../../docs/diagnostics.md#fixes)).
+  [diagnostics](https://github.com/Sepinz/overrust/blob/main/docs/diagnostics.md#fixes)).
 * **Commands:** *Compile and Copy Workshop Code* (`Ctrl+Shift+B`, or the
   button in the editor title) puts the compiled program on the clipboard,
   ready for *Paste Rule Set* in the game. *Show Cost Profile*,
@@ -90,7 +90,7 @@ bundled, as the release workflow does.
 | Setting | Default | |
 |---|---|---|
 | `overrust.path` | `overrust` | The executable. Left at `overrust`, the bundled one is used if there is one, else `overrust` on `PATH`. |
-| `overrust.goal` | `balanced` | `--goal` for *Compile and Copy*. |
+| `overrust.goal` | `balanced` | `--goal` for *Compile and Copy* and for debugging a program. |
 | `overrust.overpy` | `true` | Check OverPy (`.opy`) files too (restart the extension after changing it). |
 | `overrust.simulateSeconds` | `10` | Game seconds *Simulate* runs. |
 | `overrust.costSeconds` | empty | Game seconds *Cost Profile* runs each scenario; empty leaves it to `overrust cost` (60 s, past a warmup). |

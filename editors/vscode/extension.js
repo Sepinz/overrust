@@ -237,21 +237,23 @@ async function startAndDiscover(context) {
  * F5 with no launch.json, or a configuration missing its program: debug
  * the active OverRust file.
  */
-function resolveDebugConfiguration(_folder, config) {
+function resolveDebugConfiguration(_folder, launch) {
   const editor = vscode.window.activeTextEditor;
   const active = editor && editor.document.languageId === 'overrust' ? editor.document : undefined;
-  if (!config.type && !config.request && !config.name) {
+  if (!launch.type && !launch.request && !launch.name) {
     if (!active) return undefined;
-    config = { type: 'overrust', request: 'launch', name: 'Debug the current file' };
+    launch = { type: 'overrust', request: 'launch', name: 'Debug the current file' };
   }
-  if (!config.program) {
+  if (!launch.program) {
     if (!active) {
       vscode.window.showErrorMessage('OverRust: open a .ovr file to debug, or set "program".');
       return undefined;
     }
-    config.program = active.uri.fsPath;
+    launch.program = active.uri.fsPath;
   }
-  return config;
+  // The build that is pasted. A test keeps the build tests run in.
+  if (launch.goal === undefined && !launch.test) launch = { ...launch, goal: config().get('goal') };
+  return launch;
 }
 
 /** Asks which #[test] of the active file to debug, then starts it. */
@@ -285,4 +287,4 @@ function deactivate() {
   return client ? client.stop() : undefined;
 }
 
-module.exports = { activate, deactivate };
+module.exports = { activate, deactivate, resolveDebugConfiguration };
