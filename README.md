@@ -341,10 +341,11 @@ Things to know before you rely on it:
   compiles 32.5% faster than rc.4 on the corpus, and `--goal size`, which
   now outlines repeated code, 2.2 times slower.
 * **`--goal size` may add work:** it puts elements first and keeps no
-  bound on the work it adds. On the corpus, summed, +0.28% over 300 s (measured
-  2026-12-19, before later changes);
-  one program +3.8% over 60 s; in-repo programs up to +31.2%
-  (`tests/behaviour/checks.ovr`); probes written for it up to +20.3%.
+  bound on the work it adds. Against the default goal, on the corpus, summed:
+  +0.40% over 60 s and +0.27% over 300 s; one program +3.5% over 60 s. Small
+  in-repo test programs do up to +88.4% (`tests/behaviour/fields_v03.ovr`,
+  300 s), and 71 of 139 do more (1.0.0-rc.9, 2026-12-25). On 2026-12-19 the
+  most was +31.2%, and +20.3% in probes written for it.
   Measure a size build with `overrust cost --seconds 300` before shipping it
   ([docs/optimisation.md](docs/optimisation.md)).
 * **`--goal size` and tests:** in a mode near the 128-subroutine limit,
