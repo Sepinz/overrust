@@ -169,6 +169,26 @@ to 2.24 us per element on programs of 1,000+ elements (target 1.5, not
 reached: 18 of 24 corpus programs still profile); 69 of 71 programs
 unchanged. Option e in the note reaches 1.36 and changes 20 programs.
 
+**Open: nested calls that repeat their argument** (the owner accepted it for
+rc.9 on 2026-12-25, to be followed up). `fn dbl(x: Number) -> Number { x + x }`
+nested 24 deep takes 3.2 GB, and 7.7 s of processor time at `--goal size`
+(3.5 s at the default goal; rc.8: 3.2 GB, 3.0 s at the default goal). An
+inlined call writes its argument at each use, so every level doubles the
+program before the optimiser shares the repeats. Measured on rc.9's release
+build, one run each:
+
+| Depth | Most memory, `check` | `compile` | Text at the default goal |
+|---|---|---|---|
+| 16 | 20 MiB | 20 MiB | 5,593 bytes |
+| 18 | 37 MiB | 38 MiB | 10,761 bytes |
+| 20 | 113 MiB | 113 MiB | 20,565 bytes |
+
+`check` alone needs as much, so most of the memory goes before the goal's own
+passes; the extra time at `--goal size` is separate. Done when depth 24 needs
+no more memory than a program of its output's size, or is refused at once with
+a message, and no program of the corpus or this repository changes. No real
+program is known to nest this way, so correctness and real programs come first.
+
 ## P4 `p2/compile-speed` (M1)
 
 `6167e57`: rules1000 19.87 → 18.11 ms, identical output.
