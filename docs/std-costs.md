@@ -113,6 +113,11 @@ elements are in the caller's: price those calls with this table.
 | `fn Pool::release_gone(&mut self)` | 45 | 4 | 0 | 0 | 0 | fixed |
 | `fn Pool::recycle_oldest(&mut self)` | 14 | 0 | 0 | 0 | 0 | fixed |
 | `fn Pool::clear(&mut self)` | 14 | 1 | 0 | 0 | 0 | fixed |
+| `fn Group::empty() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
+| `fn Group::len(&self) -> Number` | 3 | 0 | 0 | 0 | 0 | fixed |
+| `fn Group::raw_at(&self, i: Number) -> Any` | 5 | 0 | 0 | 0 | 0 | fixed |
+| `fn Group::add(&mut self, h: H)` | 11 | 1 | 0 | 0 | 0 | fixed |
+| `fn Group::clear(&mut self)` | 13 | 1 | 0 | 0 | 0 | fixed |
 | `fn discard<H: Handle>(h: H) -> H` | 13 | 1 | 0 | 0 | 0 | fixed |
 | `fn entities_free(reserve: Number) -> Number` | 7 | 0 | 0 | 0 | 0 | fixed |
 | `fn entities_fit(n: Number, reserve: Number) -> Bool` | 11 | 0 | 0 | 0 | 0 | fixed |

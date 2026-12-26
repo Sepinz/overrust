@@ -254,6 +254,10 @@ is `Pool`, which keeps an owners array (here all `null`) and checks each
   `for` of destroys): +106 elements, **+5 globals**, +46 actions; no
   measurable work (made once a round).
 - Fix: a `Group<H>` (ids only: `add`, `clear`) for unowned handles.
+- **Built 2026-12-26** (`std::entity::Group`). A copy of the mode with five
+  groups against the mode itself: 3,013 to 2,947 elements, 72 to 67
+  globals, 526 to 495 actions, "same behaviour" in four worlds, work
+  unchanged (simulator). `examples/flagship` still uses pools.
 
 ### L6. Checked text creation costs 20 elements a text
 

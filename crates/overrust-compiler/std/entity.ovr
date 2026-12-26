@@ -444,6 +444,57 @@ impl<H: Handle> Pool<H> {
     }
 }
 
+/// Handles of one kind that belong to no player: the rings, icons and
+/// labels of a map, made together and cleared together. One variable where
+/// the mode declares it. For handles a player's death or leaving should
+/// destroy, use a `Pool`.
+///
+/// ```
+/// use std::entity::{Fx, Group};
+/// global rings: Group<Fx> = Group::empty();
+/// global spots: Array<Vector> = [vector(0, 0, 0), vector(9, 0, 0)];
+/// rule "Rings" when is_game_in_progress() {
+///     rings.clear();
+///     for spot in spots {
+///         create_effect(all_players(), Effect::Ring, Color::White, evaluate_once(spot), 5, EffectReevaluation::VisibleTo);
+///         rings.add(Fx::adopt());
+///     }
+/// }
+/// ```
+pub struct Group<H> {
+    ids: Array<Any>,
+}
+
+impl<H: Handle> Group<H> {
+    /// A group with nothing in it.
+    pub fn empty() -> Self {
+        Group { ids: [] }
+    }
+    /// How many handles it keeps.
+    pub fn len(&self) -> Number {
+        self.ids.len()
+    }
+    /// The bare id of the `i`th handle kept (0 first), null past the end.
+    /// For tests, as `Pool`'s.
+    pub fn raw_at(&self, i: Number) -> Any {
+        self.ids[i]
+    }
+    /// Keeps `h` if it names something. There is no limit of its own: ask
+    /// `entities_fit` or `texts_fit` before making a set.
+    pub fn add(&mut self, h: H) {
+        if !h.is_none() {
+            self.ids.push(h.raw());
+        }
+    }
+    /// Destroys and forgets them all, in one tick.
+    pub fn clear(&mut self) {
+        for id in self.ids {
+            H::destroy_id(id);
+        }
+        self.ids = [];
+    }
+}
+
 /// Destroys what `h` names and returns a none handle, for a handle that
 /// is not a variable of this rule (another player's, which cannot take a
 /// `&mut` method): `p.aura = discard(p.aura);`. A none `h` issues no

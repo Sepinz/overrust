@@ -114,6 +114,12 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `Pool::fn release_gone(&mut self)`: Destroys and forgets the handles of players who are no longer in the game. Run it from a global rule (glue rule E2), not a `left` rule. An entry may name an entity the game itself removed on the leave (E5d): destroying that id is safe only if a destroy of a dead id is harmless (RFC 0001 question 5) and the id was not given to a new entity meanwhile (question 3); neither is measured.
 * `Pool::fn recycle_oldest(&mut self)`: Destroys and forgets the oldest handle, to make room. That the slot is free again in the same tick is measured for effects (E3a, E3b), assumed for beams, icons and texts.
 * `Pool::fn clear(&mut self)`: Destroys and forgets them all, in one tick.
+* `struct Group<H>`: Handles of one kind that belong to no player: the rings, icons and labels of a map, made together and cleared together. One variable where the mode declares it. For handles a player's death or leaving should destroy, use a `Pool`.
+* `Group::fn empty() -> Self`: A group with nothing in it.
+* `Group::fn len(&self) -> Number`: How many handles it keeps.
+* `Group::fn raw_at(&self, i: Number) -> Any`: The bare id of the `i`th handle kept (0 first), null past the end. For tests, as `Pool`'s.
+* `Group::fn add(&mut self, h: H)`: Keeps `h` if it names something. There is no limit of its own: ask `entities_fit` or `texts_fit` before making a set.
+* `Group::fn clear(&mut self)`: Destroys and forgets them all, in one tick.
 * `fn discard<H: Handle>(h: H) -> H`: Destroys what `h` names and returns a none handle, for a handle that is not a variable of this rule (another player's, which cannot take a `&mut` method): `p.aura = discard(p.aura);`. A none `h` issues no destroy.
 * `fn entities_free(reserve: Number) -> Number`: Free slots in the effect, beam and icon pool, less `reserve`.
 * `fn entities_fit(n: Number, reserve: Number) -> Bool`: Whether `n` more effects, beams or icons fit, keeping `reserve` free.
