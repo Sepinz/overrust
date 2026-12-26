@@ -22,6 +22,10 @@ version may change the language.
 
 ### Fixed
 
+* **`std::ui::score_row` shows the right number for a key that reads the player
+  more than once**, such as `|p| p.points * 2 + p.extra`. The name followed the
+  order, but the number stayed that of the player who held the row when it was
+  made; the compiler warned (W0114). A row takes 5 elements more.
 * **A program's own `enum` hides an imported struct of its name**, as its own
   struct already did: with `use std::timer::*;`, a variable of its own
   `enum Cooldown` was taken for `std::timer::Cooldown` and refused (E0333).

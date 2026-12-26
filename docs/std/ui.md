@@ -157,7 +157,7 @@ The lobby is sorted once a second for all rows together. `score_row` below
 needs no rule and no variable, but each row sorts the lobby twice whenever
 it is re-evaluated. In a copy of `examples/flagship`, three rows this way
 instead of three `score_row`s took 34 elements less and 23% fewer
-reevaluations a second (81,678 to 62,558, 12 players, simulator), for 1
+reevaluations a second (82,428 to 63,308, 12 players, simulator), for 1
 global variable, 1 rule, 4 actions and 54 values a second more. The order is
 as old as the last sort; the key shown is always the present one. In both,
 the rank must be a constant and the rows written out: in a loop every row
@@ -478,7 +478,7 @@ the call:
 | `h = left_for(\|\| event_player(), \|\| .., sort: 2)` in an `each_player` rule | 34 | 2 shared (player variables) | **1 per player** |
 | `h = left(\|\| format!("Kills: {}", local_player().k))` | 34 | 2 shared | **1** |
 | `h = panel_left(\|\| "Objective", \|\| "Hold the hill", \|\| format!("{} s", local_player().k), sort: 1)` | 42 | 2 shared | 1 |
-| `h = score_row(1, \|p\| p.k)` | 59 | 2 shared | 1 |
+| `h = score_row(1, \|p\| p.k)` | 64 | 2 shared | 1 |
 | `hb = bar_top(\|\| s, \|\| "Capture", sort: 3)` | 32 | 2 shared | 1 |
 | `wb = bar_at(\|\| v, \|\| s, \|\| "Hill")` | 33 | 2 shared | 1 |
 | `wt = label_at(\|\| v, \|\| "Hill")` | 31 | 2 shared | 1 |

@@ -1,8 +1,9 @@
 //! std::ui: a scoreboard over one sorted array.
 use std::entity::Hud;
-use std::ui::{board_row, ranked};
+use std::ui::{board_row, ranked, score_row};
 
 player points: Number;
+player extra: Number;
 global board: Array<Player>;
 global first: Hud;
 global second: Hud;
@@ -53,4 +54,23 @@ fn a_row_past_the_end_has_no_name() {
     board = [];
     first = board_row(0, || board, |p| p.points);
     assert_eq(shown_string(first.raw(), host_player()), "1. 0 0");
+}
+
+// The key reads the player twice: it must still be the key of whoever is in
+// the row now, not of who was when the row was made.
+#[test(players: 6)]
+fn a_key_that_reads_the_player_twice_follows_the_row() {
+    slot(0).points = 5;
+    slot(0).extra = 1;
+    slot(1).points = 40;
+    board = ranked(|p| p.points * 2 + p.extra);
+    first = board_row(0, || board, |p| p.points * 2 + p.extra);
+    second = score_row(0, |p| p.points * 2 + p.extra, base: 20);
+    let me = slot(1);
+    assert_eq(shown_string(first.raw(), me), format!("1. {} 80", slot(1)));
+    assert_eq(shown_string(second.raw(), me), format!("1. {} 80", slot(1)));
+    slot(0).points = 50;
+    board = ranked(|p| p.points * 2 + p.extra);
+    assert_eq(shown_string(first.raw(), me), format!("1. {} 101", slot(0)));
+    assert_eq(shown_string(second.raw(), me), format!("1. {} 101", slot(0)));
 }
