@@ -40,11 +40,11 @@ pub trait Handle {
     /// It assumes no live id equals Null, which is not measured (RFC 0001
     /// question 3).
     fn is_none(&self) -> Bool;
-    /// The bare id. For `Pool` and `discard` only: a copy of it is stale
+    /// The bare id. For `Pool`, `Group` and `discard` only: a copy of it is stale
     /// after any destroy, and whether the game can give a destroyed id to
     /// a new entity is not measured (RFC 0001 question 3).
     fn raw(&self) -> Any;
-    /// Destroys a bare id of this kind. For `Pool` and `discard` only.
+    /// Destroys a bare id of this kind. For `Pool`, `Group` and `discard` only.
     fn destroy_id(id: Any);
 }
 

@@ -1,0 +1,46 @@
+//! std::zone's Spot: a circle whose radius is given at each question.
+use std::zone::Spot;
+
+const RADIUS: Number = 5;
+
+struct Post {
+    zone: Spot,
+    worth: Number,
+}
+
+global point: Spot = Spot::at(vector(0, 0, 0));
+global posts: Array<Post>;
+
+#[test(players: 2)]
+fn a_spot_asks_with_the_radius_it_is_given() {
+    let one = players_in_slot(0, Team::Team1) as Player;
+    let two = players_in_slot(0, Team::Team2) as Player;
+    teleport(one, vector(4, 0, 0));
+    teleport(two, vector(50, 0, 0));
+    wait(0.1);
+    assert(point.contains(one, RADIUS));
+    assert(!point.contains(one, 3), "the radius is the question's");
+    assert(!point.contains(two, RADIUS));
+    assert_eq(point.players(Team::Team1, RADIUS), [one]);
+    assert_eq(point.holders(Team::Team1, RADIUS), 1);
+    assert_eq(point.holders(Team::Team2, RADIUS), 0);
+    assert(point.held_by_one(RADIUS));
+    teleport(two, vector(0, 0, 4));
+    wait(0.1);
+    assert(!point.held_by_one(RADIUS), "both teams are there");
+    point.move_to(vector(50, 0, 0));
+    assert(!point.contains(one, RADIUS), "it moved away");
+}
+
+#[test(players: 2)]
+fn any_of_several_spots() {
+    let one = players_in_slot(0, Team::Team1) as Player;
+    posts.push(Post { zone: Spot::at(vector(0, 0, 0)), worth: 1 });
+    posts.push(Post { zone: Spot::at(vector(30, 0, 0)), worth: 2 });
+    teleport(one, vector(31, 0, 0));
+    wait(0.1);
+    assert(posts.any(|p| p.zone.contains(one, RADIUS)));
+    assert(!posts.all(|p| p.zone.contains(one, RADIUS)));
+    posts[1].zone.move_to(vector(60, 0, 0));
+    assert(!posts.any(|p| p.zone.contains(one, RADIUS)));
+}

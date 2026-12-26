@@ -532,6 +532,11 @@ Every probe with an array function inside a per-element argument is
 refused, at any depth and in any place, so the compiler's rule is the
 game's; `c1` to `c3` import, so the array argument is free.
 
+`nesting.ow` changed by one line on 2026-12-26, when `any`, `all` and `map`
+that read only the first field of an array of structs began to run over that
+field's array. It still passes every check in the simulator; the new text has
+not been read in game.
+
 **1. `nesting.ow`: the fix.** Compiled from `nesting.ovr`, which writes
 eight array operations inside the closure of another. Paste and start it
 as `packed.ow` and wait about 5 seconds. It must import, and rows N1 to

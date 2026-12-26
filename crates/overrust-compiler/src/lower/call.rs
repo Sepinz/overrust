@@ -46,7 +46,7 @@ const METHOD_ALIASES: &[(&str, &str)] = &[
 const MAX_ASSERT_MESSAGE: usize = 80;
 
 /// Values whose second argument is evaluated per array element.
-fn is_lambda_value(sp: &Special, v: ValueId) -> bool {
+pub(super) fn is_lambda_value(sp: &Special, v: ValueId) -> bool {
     v == sp.filtered_array
         || v == sp.mapped_array
         || v == sp.sorted_array

@@ -19,12 +19,22 @@ version may change the language.
   one array that the mode sorts, where each `score_row` sorts the lobby for
   itself. Three rows in a copy of `examples/flagship` took 34 elements less
   and 18% fewer reevaluations a second.
+* **`std::zone::Spot`** (unstable): a circle that stores its centre only and
+  takes the radius, best a `const`, at each question; it can move.
 * **`std::entity::Group`** (unstable): handles that belong to no player, added
   one by one and cleared together, in one variable where a `Pool` takes two.
   Five groups in place of pools took 66 elements and 5 global variables less
   in a copy of `examples/flagship`.
 * **`std::stats::Streak`** (unstable): how often in a row something happened, and
   the best so far. It costs what the same two variables cost written by hand.
+
+### Changed
+
+* **`any`, `all` and `map` on an array of structs run over the first field's
+  array where the closure reads that field only**, not over a list of indices
+  made first. With `Spot` in place of `Circle`, a copy of `examples/flagship` takes
+  32 elements and 1 global variable less and 29% less condition work a second
+  (26,395 to 18,702, 12 players, simulator).
 
 ### Fixed
 

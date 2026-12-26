@@ -114,7 +114,7 @@ rule("OverRust nesting verification")
 			Global.fail_mask += 4;
 		End;
 		Global.stage = 4;
-		Global._tmp0 = Mapped Array(Mapped Array(Global.zones_radius, Current Array Index), Global.zones_radius[Current Array Element]);
+		Global._tmp0 = Mapped Array(Global.zones_radius, Current Array Element);
 		Global._nest21 = Global.zones_radius[(Count Of(Sorted Array(Mapped Array(Global.zones_radius, Current Array Index), Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Mapped Array(Global.zones_radius, Current Array Index), Global.zones_radius[Current Array Element])) : Count Of(Global.zones_radius)];
 		Global._tmp1 = Is True For Any(Global._tmp0, Global._nest21 == Current Array Element);
 		Global._nest21 = Global.zones_radius[(Count Of(Filtered Array(Mapped Array(Global.zones_radius, Current Array Index), Global.zones_owner[Current Array Element] == 2)) > 0) ? First Of(Filtered Array(Mapped Array(Global.zones_radius, Current Array Index), Global.zones_owner[Current Array Element] == 2)) : Count Of(Global.zones_radius)];

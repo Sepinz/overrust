@@ -222,6 +222,17 @@ and indexes each field array, even when the closure reads one field.
   iterates that field's array directly (no `Mapped Array` of indices);
   in std, a circle of constant radius and a `move_to` (koth F3 asked for
   the first).
+- **Built 2026-12-26**: both, for `any`, `all` and `map`, and
+  `std::zone::Spot`. The mode with `Spot` for `Circle` against the mode
+  itself, both by the new compiler: 3,013 to 2,981 elements, 72 to 71
+  globals, 521 for 526 actions, 26,395 to 18,702 condition values a second
+  (full), 8,758 to 6,318 (skirmish), "same behaviour" in four worlds. The
+  compiler change alone does nothing here: `Circle` reads two fields. It
+  is for a closure that reads the struct's first field only, so the zone
+  comes first in `Beacon`. A closure that reads several fields still walks
+  the indices; walking the first and reading the others at `Current Array
+  Index` would save that too, once the index is read in game inside `Is
+  True For Any` and `All`.
 
 ### L4. `Round` has three fixed phases; the mode has five
 
