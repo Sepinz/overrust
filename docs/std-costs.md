@@ -189,6 +189,16 @@ elements are in the caller's: price those calls with this table.
 | `fn Stage::is_over(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
 | `fn Stage::is_finished(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
 
+## `std::stats`
+
+| Function | Elements | Variables | Strings | Texts | Entities | Arguments |
+|---|---:|---:|---:|---:|---:|---|
+| `fn Streak::new() -> Self` | 4 | 0 | 0 | 0 | 0 | fixed |
+| `fn Streak::extend(&mut self)` | 4 | 0 | 0 | 0 | 0 | fixed |
+| `fn Streak::end(&mut self)` | 2 | 0 | 0 | 0 | 0 | fixed |
+| `fn Streak::len(&self) -> Number` | 2 | 0 | 0 | 0 | 0 | fixed |
+| `fn Streak::best(&self) -> Number` | 2 | 0 | 0 | 0 | 0 | fixed |
+
 ## `std::timer`
 
 | Function | Elements | Variables | Strings | Texts | Entities | Arguments |

@@ -33,6 +33,7 @@ slots of the game's text and entity pools) is in [std-costs.md](std-costs.md).
 | [`std::math`](#stdmod-math) | Arithmetic the Workshop has no single value for. Every function is inlined, and folds to a number when its arguments are constants. |
 | [`std::players`](#stdmod-players) | Questions about players a mode asks often. Each is one Workshop value, inlined where it is asked. |
 | [`std::round`](#stdmod-round) | A round-based mode's state: which phase it is in, which round, and since when. Store it in a global you declare; the rules stay yours. |
+| [`std::stats`](#stdmod-stats) | **Unstable.** What a mode counts about its players. The game keeps counts of its own, which cost no variable: `number_of_eliminations`, `number_of_final_blows`, `number_of_deaths` and `player_stat`. This module holds what it does not keep. A scoreboard over any count is `std::ui`'s `board_row` and `ranked`. |
 | [`std::timer`](#stdmod-timer) | Timers that cost nothing while they run. |
 | [`std::ui`](#stdmod-ui) | **Unstable.** HUD lines, panels, progress bars, in-world labels and scoreboard rows, one short call each, every call creating through `std::entity`'s checked creation. The API is provisional (RFC 0002) and may change in any release; see docs/std/ui.md, which also lists the rules a mode writes for it. |
 | [`std::vec`](#stdmod-vec) | Vectors on the map: flat distances, directions on the ground, simple shapes. All inlined. |
@@ -217,6 +218,24 @@ rule "Start" when round.in_setup() && round.phase_time() >= 10 { round.begin(); 
 * `Stage::fn in_overtime(&self) -> Bool`: Whether it is in overtime.
 * `Stage::fn is_over(&self) -> Bool`: Whether the round has ended (true once the match has, too).
 * `Stage::fn is_finished(&self) -> Bool`: Whether the match has ended.
+
+<a id="stdmod-stats"></a>
+## `std::stats`
+
+**Unstable.** What a mode counts about its players. The game keeps
+counts of its own, which cost no variable: `number_of_eliminations`,
+`number_of_final_blows`, `number_of_deaths` and `player_stat`. This
+module holds what it does not keep. A scoreboard over any count is
+`std::ui`'s `board_row` and `ranked`.
+
+Like all of std, it declares no variables and no rules: the mode does.
+
+* `struct Streak`: How often in a row something happened, and the most it ever was: final blows without dying, rounds won, jumps landed. Two variables, usually of a player. Declared with no initial value both are 0.
+* `Streak::fn new() -> Self`: No streak, and none before.
+* `Streak::fn extend(&mut self)`: One more.
+* `Streak::fn end(&mut self)`: Ends the streak; the best stays. Read `len` before it to say how long it was.
+* `Streak::fn len(&self) -> Number`: How long the streak is now.
+* `Streak::fn best(&self) -> Number`: The longest streak so far, this one included.
 
 <a id="stdmod-timer"></a>
 ## `std::timer`

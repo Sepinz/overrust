@@ -156,8 +156,8 @@ rule "Board" {
 The lobby is sorted once a second for all rows together. `score_row` below
 needs no rule and no variable, but each row sorts the lobby twice whenever
 it is re-evaluated. In a copy of `examples/flagship`, three rows this way
-instead of three `score_row`s took 34 elements less and 23% fewer
-reevaluations a second (82,428 to 63,308, 12 players, simulator), for 1
+instead of three `score_row`s took 34 elements less and 18% fewer
+reevaluations a second (103,969 to 84,849, 12 players, simulator), for 1
 global variable, 1 rule, 4 actions and 54 values a second more. The order is
 as old as the last sort; the key shown is always the present one. In both,
 the rank must be a constant and the rows written out: in a loop every row

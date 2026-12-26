@@ -97,7 +97,7 @@ counter live across a recursive call in the loop is now E0464
     variables carry its prefix; libraries may not pin slots or set lobby
     settings; `overrust tree` shows each package's elements, rules and
     variables.
-  * **`std`**: math, vec, players, timer, zone, round and hud, built into
+  * **`std`**: math, vec, players, timer, zone, round, stats and hud, built into
     the compiler with no variables or rules of its own, each with tests
     run in the simulator ([std.md](std.md)).
 * New in v0.5 (details in the [qualification report](qualification/v0.5.0.md)):

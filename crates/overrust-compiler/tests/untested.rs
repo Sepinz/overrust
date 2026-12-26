@@ -176,12 +176,13 @@ fn zz_every_std_module() {
     let c = std::math::clamp(n, 0, 1);
     let e = std::players::living_enemies(all_players(Team::AllTeams)[0]);
     let r = std::round::Round::new();
+    let k = std::stats::Streak::new();
     let t = std::timer::Countdown::of(3);
     let h = std::ui::top(|| "x");
     let v = std::vec::flat(vector(1, 2, 3));
     let z = std::zone::Circle::at(v, 3);
     let f = std::entity::Fx::none();
-    assert(c + e.len() + r.number() + t.remaining() + z.holders(Team::AllTeams) >= 0);
+    assert(c + e.len() + r.number() + k.best() + t.remaining() + z.holders(Team::AllTeams) >= 0);
     assert(f.is_none() && !h.is_none());
 }
 "#;
@@ -193,7 +194,7 @@ fn zz_every_std_module() {
 fn every_public_program_is_the_same_with_a_test_of_every_module() {
     assert_eq!(
         stdlib::MODULES.len(),
-        10,
+        11,
         "name the new module in EVERY_MODULE"
     );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
