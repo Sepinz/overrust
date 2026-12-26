@@ -285,6 +285,11 @@ count after, adopt). The mode makes its 8 shared HUD texts once.
 - Fix: none needed for correctness; a `make_all(n, ..)` that checks the
   budget once for a known-small batch would save most of it for a HUD
   made in one tick under `texts_fit`.
+- **Reduced 2026-12-26**: `checked_text` asked for room before the creation
+  too, which the count's rise answers (a refused creation did nothing else
+  in game, L1). Without it a text costs 11 elements and 1 action over the
+  unchecked form (`top`; 16 before). The mode, unchanged: 3,013 to 2,930 elements, 526 to 468 actions,
+  "same behaviour" in four worlds.
 
 ### L7. Two leave sweeps for two libraries
 

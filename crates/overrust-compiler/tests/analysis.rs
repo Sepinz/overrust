@@ -338,8 +338,8 @@ fn texts_created_forever_and_never_destroyed_are_proven() {
     );
 }
 
-/// The id `let _` throws away is not in the program, so the maker's check
-/// of the text count does not look like a condition the loop changes.
+/// The library's maker creates without a condition, so the finding is
+/// proven, whether the id is thrown away or kept in a local.
 #[test]
 fn a_text_whose_id_nobody_keeps_is_found_in_a_loop() {
     let of = |keep: &str| {
@@ -349,7 +349,7 @@ fn a_text_whose_id_nobody_keeps_is_found_in_a_loop() {
     };
     for keep in ["let _ = ", "let id = "] {
         let p = of(keep);
-        assert!(has(&p, "W0605", "possible"), "{keep}: {:?}", findings(&p));
+        assert!(has(&p, "W0605", "proven"), "{keep}: {:?}", findings(&p));
     }
 }
 

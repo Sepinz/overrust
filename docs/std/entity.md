@@ -66,9 +66,8 @@ banner = Hud::create(|| create_hud_text(visible_to: all_players(), header: "Hill
 There is no `adopt()` for texts. At the text cap the game creates nothing
 and **keeps the previous Last Text ID** (measured, L1), which names another
 feature's live text: a handle that adopted it would destroy that text
-later, or a pool would keep it. `create` runs the action only while the
-text pool has room (`Text Count` below `TEXT_CAP`), and names the new text
-only if `Text Count` rose by exactly one; otherwise the handle is none. It
+later, or a pool would keep it. `create` runs the action and names the new
+text only if `Text Count` rose by exactly one; otherwise the handle is none. It
 compares counts, never ids, so it does not depend on whether the game
 reuses ids (not measured). The closure must be one action that creates
 one text and nothing else: no wait, and no action that can run another
@@ -88,8 +87,10 @@ simulator, which never interleaves rules there, "rose by exactly one" and
 library keeps the exact check; whether the game ever interleaves there is
 in-game row P7 (e) (verify/lib), which settles it.
 `checked_text(make)` is the same check returning the bare id, for code
-outside the handle types. It costs 23 elements and two shared temporaries
-more than a create followed by a bare `Last Text ID`.
+outside the handle types. It costs 11 elements, one action and a shared
+temporary more than a create followed by a bare `Last Text ID`. Until
+2026-12-26 it also asked first whether the pool had room, which the count's
+rise already answers.
 
 `destroy()` destroys and sets the handle to none, and issues no destroy
 for a handle that is already none (the game ignores a destroy of a Null

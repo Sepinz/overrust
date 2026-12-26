@@ -227,8 +227,8 @@ impl Handle for Marker {
 }
 
 impl Hud {
-    /// Runs `make`, one action that creates a HUD text, if the text pool
-    /// has room, and names the text it made; none when it made none. See
+    /// Runs `make`, one action that creates a HUD text, and
+    /// names the text it made; none when the game refused it. See
     /// `checked_text`, which does the work: there is no `adopt()` for texts,
     /// because at the text cap the game keeps the previous Last Text ID
     /// (L1), which names another, live text.
@@ -259,8 +259,8 @@ impl Handle for Hud {
 }
 
 impl WorldText {
-    /// Runs `make`, one action that creates an in-world text, if the text pool
-    /// has room, and names the text it made; none when it made none (see
+    /// Runs `make`, one action that creates an in-world text, and
+    /// names the text it made; none when the game refused it (see
     /// `checked_text`).
     pub fn create(make: fn()) -> Self {
         WorldText { id: checked_text(make) }
@@ -289,8 +289,8 @@ impl Handle for WorldText {
 }
 
 impl HudBar {
-    /// Runs `make`, one action that creates a progress bar HUD text, if the text pool
-    /// has room, and names the text it made; none when it made none (see
+    /// Runs `make`, one action that creates a progress bar HUD text, and
+    /// names the text it made; none when the game refused it (see
     /// `checked_text`).
     pub fn create(make: fn()) -> Self {
         HudBar { id: checked_text(make) }
@@ -319,8 +319,8 @@ impl Handle for HudBar {
 }
 
 impl WorldBar {
-    /// Runs `make`, one action that creates a progress bar in-world text, if the text pool
-    /// has room, and names the text it made; none when it made none (see
+    /// Runs `make`, one action that creates a progress bar in-world text, and
+    /// names the text it made; none when the game refused it (see
     /// `checked_text`).
     pub fn create(make: fn()) -> Self {
         WorldBar { id: checked_text(make) }
@@ -530,10 +530,11 @@ pub fn texts_fit(n: Number, reserve: Number) -> Bool {
     text_count() + n <= TEXT_CAP - reserve
 }
 
-/// Runs `make`, which must be one action that creates one text, only when
-/// the text pool has room, and returns the id of the text it made, or
-/// null when it made none. The text handles' `create` calls it; it is
-/// public so that other code that adopts texts can use it too.
+/// Runs `make`, which must be one action that creates one text, and returns
+/// the id of the text it made, or null when it made none. The text handles'
+/// `create` calls it; it is public so that other code that adopts texts can
+/// use it too. At the text cap `make` runs and the game refuses the text
+/// (L1); a mode that would try again and again asks `texts_fit` first.
 ///
 /// It reads `Text Count` before, and calls the creation a success only if
 /// the count is one higher after: the count is measured (pools.ow E1, L1,
@@ -554,14 +555,12 @@ pub fn texts_fit(n: Number, reserve: Number) -> Bool {
 /// and variable assignments, and nothing else.
 pub fn checked_text(make: fn()) -> TextId {
     let before = text_count();
-    let id: TextId = null;
-    if before < TEXT_CAP {
-        make();
-        if text_count() == before + 1 {
-            id = last_text_id();
-        }
+    make();
+    if text_count() == before + 1 {
+        last_text_id()
+    } else {
+        null
     }
-    id
 }
 
 /// A throttle level: calm.

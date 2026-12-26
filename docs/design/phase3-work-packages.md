@@ -237,8 +237,8 @@ yet; their word goes before this order.
    waits for that reading, not its survey.
 5. **The gaps Lightline measured**, put before `spawn` on 2026-12-26: a
    `Group` for entities without an owner (L5, done), then a
-   zone of constant radius that can move (L3, koth F3, on
-   `phase3/lib-zone`, with a compiler rule), then live colours in
+   zone of constant radius that can move (L3, koth F3, done), cheaper
+   checked text creation (L6, on `phase3/lib-text`), then live colours in
    the shape helpers (L8, L9).
 6. **`spawn`** (13 projects). The survey counts who has spawn code, not what
    the code is for, and our own two modes need only `Set Respawn Max Time`.
