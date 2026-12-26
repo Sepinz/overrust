@@ -46,8 +46,9 @@ version may change the language.
 * **A `&self` method called on a struct made at the call reads the values the
   struct was made with.** In `Num { v: n * 2 }.bump()`, where `bump` changes
   `n` before it reads `self.v`, the field was computed again from the new `n`.
-  The compiled text was wrong in every release from rc.1 to rc.9. A struct
-  first kept in a variable was right.
+  The same went for a payload (`P::Some(n * 5).f()`), and a random field was
+  drawn again at each read. The compiled text was wrong in every release from
+  rc.1 to rc.9. A struct first kept in a variable was right.
 * **`std::ui::score_row` shows the right number for a key that reads the player
   more than once**, such as `|p| p.points * 2 + p.extra`. The name followed the
   order, but the number stayed that of the player who held the row when it was
