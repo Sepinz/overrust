@@ -19,7 +19,8 @@
 //!   `max_by` give the one the game's sort puts first or last; how it
 //!   orders ties is not checked.
 //! * `any`, `all`, `contains`, `index_of` and `map` (to a scalar) give
-//!   ordinary values.
+//!   ordinary values. Where the closure of `any`, `all` or `map` reads the
+//!   first field only, the method runs over that field's column itself.
 //!
 //! A random selection (`random`, `shuffled`) has to be drawn once and
 //! read by every column, so it is refused where no temporary can hold
@@ -169,7 +170,8 @@ impl Lowerer<'_> {
                 } else {
                     self.sp.is_true_for_all
                 };
-                Some(Val::S(self.b.value(f, &[idx, p]), Type::BOOL))
+                let (over, p) = self.over_first_column(&c, p).unwrap_or((idx, p));
+                Some(Val::S(self.b.value(f, &[over, p]), Type::BOOL))
             }
             "contains" | "index_of" => {
                 let eq = self.equals_element(&c, args[0].value)?;
@@ -210,7 +212,8 @@ impl Lowerer<'_> {
                     return None;
                 }
                 let (v, t) = self.struct_closure(args[0].value, &c, None);
-                let r = self.b.value(self.sp.mapped_array, &[idx, v]);
+                let (over, v) = self.over_first_column(&c, v).unwrap_or((idx, v));
+                let r = self.b.value(self.sp.mapped_array, &[over, v]);
                 Some(Val::S(r, t.array()))
             }
             _ => None,
@@ -324,6 +327,77 @@ impl Lowerer<'_> {
         }
         let i = self.b.value0(self.sp.current_array_index);
         self.b.value(self.sp.mapped_array, &[c.cols[0].0, i])
+    }
+
+    /// The first column and a closure's value `p` over its elements, if all
+    /// `p` reads of the element is that column: `Value In Array(col, Current
+    /// Array Element)` becomes `Current Array Element`. The indices are those
+    /// of the first column ([`Self::indices`]), so the elements visited are
+    /// the same ones. A closure's index parameter is `Current Array Index`,
+    /// which is the same over the column. `None`:
+    /// - for a selection, whose indices are not all of the column's;
+    /// - for another column: a write past the end (`zones[9].size = 1`) can
+    ///   leave the columns of different lengths;
+    /// - for a random column, which two fields given the same expression
+    ///   share and each read of a field draws for itself;
+    /// - for a column that may hold arrays: how the game walks those is not
+    ///   measured.
+    fn over_first_column(&mut self, c: &Columns, p: ExprId) -> Option<(ExprId, ExprId)> {
+        let (col, t) = c.cols[0];
+        let reads = c.base.is_none()
+            && !t.elem().is_array_like()
+            && !crate::opt::nondeterministic(&self.b, col)
+            && self.reads_only_column(col, p);
+        reads.then(|| (col, self.element_for_read(col, p)))
+    }
+
+    /// Whether every use of `Current Array Element` in `e` reads `col`, and
+    /// no other array closure is inside, whose element is its own.
+    fn reads_only_column(&self, col: ExprId, e: ExprId) -> bool {
+        match self.b.get(e) {
+            Expr::Value(f, a) => {
+                self.column_read(e) == Some(col)
+                    || *f != self.sp.current_array_element
+                        && !super::call::is_lambda_value(self.sp, *f)
+                        && a.iter().all(|&x| self.reads_only_column(col, x))
+            }
+            Expr::Player(p, _) => self.reads_only_column(col, *p),
+            _ => true,
+        }
+    }
+
+    /// `col` of `Value In Array(col, Current Array Element)`.
+    fn column_read(&self, e: ExprId) -> Option<ExprId> {
+        let Expr::Value(f, a) = self.b.get(e) else {
+            return None;
+        };
+        let (&[col, k], true) = (&a[..], *f == self.sp.value_in_array) else {
+            return None;
+        };
+        matches!(self.b.get(k), Expr::Value(h, _) if *h == self.sp.current_array_element)
+            .then_some(col)
+    }
+
+    /// `e` with each read of the column `col` as `Current Array Element`.
+    fn element_for_read(&mut self, col: ExprId, e: ExprId) -> ExprId {
+        if self.column_read(e) == Some(col) {
+            return self.b.value0(self.sp.current_array_element);
+        }
+        match self.b.get(e).clone() {
+            Expr::Value(f, a) => {
+                let new: Vec<ExprId> = a.iter().map(|&x| self.element_for_read(col, x)).collect();
+                if new[..] == a[..] {
+                    e
+                } else {
+                    self.b.value(f, &new)
+                }
+            }
+            Expr::Player(p, v) => {
+                let p = self.element_for_read(col, p);
+                self.b.add(Expr::Player(p, v))
+            }
+            _ => e,
+        }
     }
 
     /// The elements at the indices `sel` selects, as an array of structs.
