@@ -2045,7 +2045,7 @@ impl<'a> Lowerer<'a> {
     /// may write, or a computed one, is copied to a local (a call takes
     /// its arguments by value); a constant, or a caller's local the body
     /// cannot write, is used where it is. `&self` reads the receiver in
-    /// place.
+    /// place, but for the computed fields of one made at the call.
     ///
     /// `in_place` reads every leaf where it is (an expression function
     /// whose body runs nothing first). Otherwise, when `pin` is set, a
@@ -2071,7 +2071,20 @@ impl<'a> Lowerer<'a> {
                 .into_iter()
                 .map(|l| match l {
                     Leaf::P(p) => Leaf::P(self.pin_place(name, p)),
-                    v => v,
+                    // A receiver made at the call (`Num { v: n * 2 }.f()`)
+                    // has the value of the call, whatever the body does
+                    // to `n` before it reads the field. A caller's local is
+                    // not the body's to change, nor a closure's (E0533).
+                    Leaf::V(e, _) if self.keeps_value(e) => l,
+                    Leaf::V(e, t) => {
+                        let id = self.new_local(name, t);
+                        self.write_local(id, e);
+                        Leaf::P(super::stmt::Place {
+                            base: super::stmt::PlaceBase::Local(id),
+                            index: None,
+                            ty: t,
+                        })
+                    }
                 })
                 .collect();
         }
