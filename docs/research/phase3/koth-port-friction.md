@@ -157,6 +157,7 @@ so it needs the entity handle and chooses `VisibleToPositionRadiusAndColor`.
 is reachable only by `last_created_entity()` straight after). Workaround:
 the original's `create_effect`, unchanged. Cost: none against the
 original; std saved nothing here. This is `entity`'s job (D1).
+Since 2026-12-26 `Fx::follow_live` makes that ring and gives its handle.
 
 ### F5. HUD helpers have fixed layouts or show the game's state, not the mode's
 

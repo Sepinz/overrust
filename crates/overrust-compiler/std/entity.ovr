@@ -153,6 +153,42 @@ impl Fx {
         );
         Fx { id: last_created_entity() }
     }
+    /// `follow` with a radius and a colour that are read again too: a ring
+    /// that takes its owner's colour (`|| owner_color(owner)`). Each costs
+    /// server work when what it reads changes; a constant costs none.
+    pub fn follow_live(
+        kind: Any,
+        target: fn() -> Any,
+        radius: fn() -> Number,
+        color: fn() -> Color,
+    ) -> Self {
+        create_effect(
+            visible_to: all_players(),
+            type: kind,
+            color: color(),
+            position: target(),
+            radius: radius(),
+            reevaluation: EffectReevaluation::VisibleToPositionRadiusAndColor,
+        );
+        Fx { id: last_created_entity() }
+    }
+    /// `beam` with a colour that is read again too.
+    pub fn beam_live(
+        kind: Any,
+        start: fn() -> Any,
+        end: fn() -> Any,
+        color: fn() -> Color,
+    ) -> Self {
+        create_beam_effect(
+            visible_to: all_players(),
+            type: kind,
+            start_position: start(),
+            end_position: end(),
+            color: color(),
+            reevaluation: EffectReevaluation::VisibleToPositionRadiusAndColor,
+        );
+        Fx { id: last_created_entity() }
+    }
 }
 
 impl Handle for Fx {
@@ -199,6 +235,19 @@ impl Marker {
             icon: icon,
             reevaluation: IconReevaluation::VisibleToAndPosition,
             icon_color: color,
+            show_when_offscreen: true,
+        );
+        Marker { id: last_created_entity() }
+    }
+    /// `over` with a colour that is read again too: an icon that takes its
+    /// owner's colour.
+    pub fn over_live(icon: Any, target: fn() -> Any, color: fn() -> Color) -> Self {
+        create_icon(
+            visible_to: all_players(),
+            position: target(),
+            icon: icon,
+            reevaluation: IconReevaluation::VisibleToPositionAndColor,
+            icon_color: color(),
             show_when_offscreen: true,
         );
         Marker { id: last_created_entity() }

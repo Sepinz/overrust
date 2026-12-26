@@ -66,6 +66,8 @@ elements are in the caller's: price those calls with this table.
 | `fn Fx::follow(kind: Any, target: fn() -> Any, radius: Number, color: Color) -> Self` | 13 | 2 | 0 | 0 | 1 | fixed |
 | `fn Fx::at(kind: Any, position: fn() -> Vector, radius: Number, color: Color) -> Self` | 13 | 2 | 0 | 0 | 1 | fixed |
 | `fn Fx::beam(kind: Any, start: fn() -> Any, end: fn() -> Any, color: Color) -> Self` | 10 | 1 | 0 | 0 | 1 | fixed |
+| `fn Fx::follow_live(kind: Any, target: fn() -> Any, radius: fn() -> Number, color: fn() -> Color) -> Self` | 7 | 0 | 0 | 0 | 1 | fixed |
+| `fn Fx::beam_live(kind: Any, start: fn() -> Any, end: fn() -> Any, color: fn() -> Color) -> Self` | 7 | 0 | 0 | 0 | 1 | fixed |
 | `fn Fx::none() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
 | `fn Fx::raw(&self) -> Any` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Fx::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
@@ -74,6 +76,7 @@ elements are in the caller's: price those calls with this table.
 | `fn Marker::adopt() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
 | `fn Marker::exists(&self) -> Bool` | 3 | 0 | 0 | 0 | 0 | fixed |
 | `fn Marker::over(icon: Any, target: fn() -> Any, color: Color) -> Self` | 9 | 1 | 0 | 0 | 1 | fixed |
+| `fn Marker::over_live(icon: Any, target: fn() -> Any, color: fn() -> Color) -> Self` | 6 | 0 | 0 | 0 | 1 | fixed |
 | `fn Marker::none() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
 | `fn Marker::raw(&self) -> Any` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Marker::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |

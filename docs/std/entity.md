@@ -121,6 +121,9 @@ one call, so no wrong kind and no wait can come between:
 | `Fx::at(kind, position, radius, color)` | an effect for everyone that stays where it is made (nothing re-read) |
 | `Fx::beam(kind, start, end, color)` | a beam for everyone; both ends re-read |
 | `Marker::over(icon, target, color)` | an icon for everyone, shown off screen; position re-read |
+| `Fx::follow_live(kind, target, radius, color)` | `follow` with `radius` and `color` as closures, re-read too |
+| `Fx::beam_live(kind, start, end, color)` | `beam` with `color` as a closure, re-read too |
+| `Marker::over_live(icon, target, color)` | `over` with `color` as a closure, re-read too |
 
 The shortcuts take `kind` first and `color` last; `Fx::effect` keeps the
 catalog's order, so it reads like the `create_effect` it replaces.
@@ -151,6 +154,21 @@ variable per call site (the cost table measures them as variables, below).
 A closure that returns a player held in a local from `players_in_slot`
 is refused where the catalog wants a position (its type is "Player or
 [Player]"); `|| event_player()` and `|| host_player()` are accepted.
+
+**A colour that changes** needs a `_live` helper: `Fx::follow(..,
+owner_color(owner))` keeps the colour of the moment it was made, in a
+variable of its own.
+
+```rust
+ring = Fx::follow_live(Effect::Ring, || hill_pos, || 5, || owner_color(owner));
+```
+
+It compiles to the creating action a mode would write by hand, with the
+reevaluation that includes the colour. In the simulator's model that costs
+server work each time what the closures read changes, so use the plain
+helper where the colour is fixed. That the shown colour follows is the
+option's name (`Visible To Position Radius and Color`), not one of our
+in-game readings.
 
 At the entity cap the helpers give none, as `adopt()` does.
 

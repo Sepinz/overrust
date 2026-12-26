@@ -330,6 +330,11 @@ and icons are `create_effect` / `create_icon` followed by `adopt()`.
   the 56 elements and 6,749 reevaluations per second between that and the
   mode are the live colour itself. Six more source lines per creation.
 - Fix: a closure for `color` in `Fx::effect` and `Marker::over`.
+- **Built 2026-12-26**, for L8 and L9 as functions beside the old ones:
+  `Fx::follow_live`, `Fx::beam_live`, `Marker::over_live`. The mode's rings
+  and icons through them compile to the same text; its beams through
+  `beam_live` cost 8 elements more and 1 global less (2,938 and 71, from
+  2,930 and 72).
 
 ### Not measurable (no compiling alternative, or no cost)
 

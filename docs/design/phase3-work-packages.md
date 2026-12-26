@@ -239,7 +239,7 @@ yet; their word goes before this order.
    `Group` for entities without an owner (L5, done), then a
    zone of constant radius that can move (L3, koth F3, done), cheaper
    checked text creation (L6, done), then live colours in
-   the shape helpers (L8, L9).
+   the shape helpers (L8, L9, koth F4, on `phase3/lib-colour`).
 6. **`spawn`** (13 projects). The survey counts who has spawn code, not what
    the code is for, and our own two modes need only `Set Respawn Max Time`.
    To be designed once a mode or a design partner shows the need.

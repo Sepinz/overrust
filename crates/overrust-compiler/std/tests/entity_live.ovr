@@ -1,0 +1,62 @@
+//! std::entity's shape helpers whose colour is read again.
+use std::entity::{Fx, Marker, ENTITY_CAP};
+
+global owner: Number;
+global size: Number = 4;
+global ring: Fx;
+global link: Fx;
+global flag: Marker;
+
+fn owner_color() -> Color {
+    if owner == 1 {
+        Color::Red
+    } else {
+        Color::White
+    }
+}
+
+fn make_all() {
+    ring = Fx::follow_live(Effect::Ring, || vector(0, 0, 0), || size, || owner_color());
+    link = Fx::beam_live(
+        BeamEffect::GoodBeam,
+        || vector(0, 0, 0),
+        || vector(0, 5, 0),
+        || owner_color(),
+    );
+    flag = Marker::over_live(Icon::Flag, || vector(0, 3, 0), || owner_color());
+}
+
+#[test(players: 1)]
+fn each_live_helper_makes_one_entity_and_names_it() {
+    make_all();
+    assert_eq(entity_count(), 3);
+    assert(!ring.is_none());
+    assert(!link.is_none());
+    assert(!flag.is_none());
+    owner = 1;
+    size = 6;
+    wait(0.1);
+    // A new colour or size makes no new entity.
+    assert_eq(entity_count(), 3);
+    flag.destroy();
+    assert_eq(entity_count(), 2);
+    link.destroy();
+    ring.destroy();
+    assert_eq(entity_count(), 0);
+}
+
+#[test(players: 1)]
+fn at_the_entity_cap_a_live_helper_gives_none() {
+    let mut i = 0;
+    while i < ENTITY_CAP {
+        let _ = Fx::at(Effect::Sphere, || vector(0, -50, 0), 1, Color::White);
+        i += 1;
+        if i % 20 == 0 {
+            wait(0.016);
+        }
+    }
+    make_all();
+    assert(ring.is_none());
+    assert(link.is_none());
+    assert(flag.is_none());
+}
