@@ -560,7 +560,7 @@ rule "Panel" on each_player(team: All, player: All) {
     for text in [
         "Create HUD Text(All Players(All Teams), Custom String(\"Objective\"), Custom String(\"Hold the hill\"), Local Player.hill_time, Left, True, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);",
         "Create HUD Text(Event Player, Custom String(\"You\"), Hero Of(Event Player), Event Player.hill_time, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);",
-        "Create HUD Text(All Players(All Teams), Null, Null, Custom String(\"{0}. {1} {2}\", 2, Sorted Array(All Players(All Teams), 0 - Current Array Element.hill_time)[True], Sorted Array(All Players(All Teams), 0 - Current Array Element.hill_time)[True].hill_time), Right, 11, Color(White), Color(White), Color(Orange), Visible To and String, Default Visibility);",
+        "Create HUD Text(All Players(All Teams), Null, Null, Custom String(\"{0}. {1} {2}\", 2, Sorted Array(All Players(All Teams), 0 - Current Array Element.hill_time)[True], First Of(Mapped Array(Array(Sorted Array(All Players(All Teams), 0 - Current Array Element.hill_time)[True]), Current Array Element.hill_time))), Right, 11, Color(White), Color(White), Color(Orange), Visible To and String, Default Visibility);",
     ] {
         assert!(
             out.contains(text),

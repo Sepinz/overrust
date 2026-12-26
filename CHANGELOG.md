@@ -15,9 +15,20 @@ version may change the language.
   finished, in one variable. `is_playing()` is one comparison for regulation
   and overtime together. `examples/koth-std` uses both and needs 4 global
   variables and 6 conditions fewer, for 13 elements more.
+* **`std::ui::board_row`** and **`ranked`** (unstable): scoreboard rows over
+  one array that the mode sorts, where each `score_row` sorts the lobby for
+  itself. Three rows in a copy of `examples/flagship` took 34 elements less
+  and 23% fewer reevaluations a second.
 
 ### Fixed
 
+* **`std::ui::score_row` shows the right number for a key that reads the player
+  more than once**, such as `|p| p.points * 2 + p.extra`. The name followed the
+  order, but the number stayed that of the player who held the row when it was
+  made; the compiler warned (W0114). A row takes 5 elements more.
+* **A program's own `enum` hides an imported struct of its name**, as its own
+  struct already did: with `use std::timer::*;`, a variable of its own
+  `enum Cooldown` was taken for `std::timer::Cooldown` and refused (E0333).
 * **`Host Player` is one player in `simulate`, `cost`, `compare` and the
   profile the compiler optimises with**: the first of the world who is not a
   bot, and nobody before the players join. It was another player each tick, so

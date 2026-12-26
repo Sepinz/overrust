@@ -190,6 +190,7 @@ sorts the lobby whenever any key changes.
   global, −1 rule, **+19,122 reevaluations** and +4,487 array elements
   per second; the board's rule costs 4.0 actions and 54 values per second.
   The board updates once a second instead of at once.
+- **Since then (2026-12-26):** `std::ui::board_row` and `ranked` do this.
 - Fix: a `std::ui` board over an array the mode refreshes (RFC 0002
   design question 2), or document the trade.
 

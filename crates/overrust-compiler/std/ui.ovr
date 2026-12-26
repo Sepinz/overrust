@@ -215,11 +215,17 @@ pub fn label_at(
 
 // ------------------------------------------------------------ scoreboards
 
+// The key of the player in a row is `[player].map(|p| key(p))[0]`, not
+// `key(player)`: a key that reads the player more than once would have the
+// player copied to a variable when the row is made (W0114), and the row
+// would show that player's key for ever, beside the name of another.
+
 /// Row `rank` (0 first; a constant, written out per row: in a loop every
 /// row would read the last rank) of a scoreboard on the right, for
 /// everyone: the player with that rank by `key`, highest first, and the
 /// key, in sort order `base + rank`. One text per row. Each row sorts the
-/// lobby twice whenever it is re-evaluated, and reads every player's key.
+/// lobby twice whenever it is re-evaluated, and reads every player's key:
+/// for more than one row, `board_row` over an array sorted once does less.
 pub fn score_row(
     rank: Number,
     key: fn(Player) -> Number,
@@ -234,8 +240,43 @@ pub fn score_row(
                 "{}. {} {}",
                 rank + 1,
                 all_players().sorted(|p| 0 - key(p))[rank],
-                key(all_players().sorted(|p| 0 - key(p))[rank]),
+                [all_players().sorted(|p| 0 - key(p))[rank]].map(|p| key(p))[0],
             ),
+            location: HudLocation::Right,
+            sort_order: base + rank,
+            text_color: color,
+            reevaluation: HudReevaluation::VisibleToAndString,
+        ),
+    )
+}
+
+/// The players by `key`, highest first: what `board_row` shows. A rule of the
+/// mode sorts them into an array as often as the board should follow;
+/// docs/std/ui.md has the example.
+pub fn ranked(key: fn(Player) -> Number) -> Array<Player> {
+    all_players().sorted(|p| 0 - key(p))
+}
+
+/// Row `rank` (0 first; a constant, written out per row, as for
+/// `score_row`) of a scoreboard on the right, for everyone: the player at
+/// that place of `board`, an array the mode keeps sorted (see `ranked`),
+/// and that player's key, in sort order `base + rank`. The key shown is
+/// always the present one; the order is as old as the last sort. A
+/// player who has left keeps the row until then in the simulator; in the
+/// game that is not measured. A row past the end of `board` has no
+/// player: it reads `3. 0 0` in the simulator, as `score_row`'s does.
+pub fn board_row(
+    rank: Number,
+    board: fn() -> Array<Player>,
+    key: fn(Player) -> Number,
+    color: Color = Color::White,
+    base: Number = 10,
+) -> Hud {
+    Hud::create(
+        || create_hud_text(
+            visible_to: all_players(),
+            header: null,
+            text: format!("{}. {} {}", rank + 1, board()[rank], [board()[rank]].map(|p| key(p))[0]),
             location: HudLocation::Right,
             sort_order: base + rank,
             text_color: color,

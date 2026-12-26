@@ -268,6 +268,10 @@ pub struct Lowerer<'a> {
 
     /// Items by the package that declares them and their name.
     pub items: FxHashMap<(u16, Sym), ItemRef>,
+    /// The enums without payloads, by the same key: they enter `items` after
+    /// the variables, and hide an imported struct of their name before that
+    /// too ([`Lowerer::names_struct`]).
+    pub(crate) plain_enums: FxHashMap<(u16, Sym), ()>,
     pub globals: Vec<VarInfo>,
     pub players: Vec<VarInfo>,
     consts: Vec<(usize, ConstState)>,
@@ -866,6 +870,7 @@ fn lower_by(
         player_reads: Default::default(),
         mode_rules: None,
         items: FxHashMap::default(),
+        plain_enums: Default::default(),
         globals: Vec::new(),
         players: Vec::new(),
         consts: Vec::new(),

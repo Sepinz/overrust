@@ -131,6 +131,38 @@ global rule and keep it in a pool, with U1 below.
 
 ## Scoreboards
 
+`board_row(rank, board, key, color = White, base = 10) -> Hud` shows the
+player at place `rank` of an array the mode keeps sorted, and that player's
+key; `ranked(key)` sorts the players for it, highest first:
+
+```rust
+player hill_time: Number;
+global board: Array<Player>;
+
+rule "Rows" {
+    let _ = board_row(0, || board, |p| p.hill_time, Color::Orange);
+    let _ = board_row(1, || board, |p| p.hill_time);
+    let _ = board_row(2, || board, |p| p.hill_time);
+}
+
+rule "Board" {
+    loop {
+        board = ranked(|p| p.hill_time);
+        wait(1);
+    }
+}
+```
+
+The lobby is sorted once a second for all rows together. `score_row` below
+needs no rule and no variable, but each row sorts the lobby twice whenever
+it is re-evaluated. In a copy of `examples/flagship`, three rows this way
+instead of three `score_row`s took 34 elements less and 23% fewer
+reevaluations a second (82,428 to 63,308, 12 players, simulator), for 1
+global variable, 1 rule, 4 actions and 54 values a second more. The order is
+as old as the last sort; the key shown is always the present one. In both,
+the rank must be a constant and the rows written out: in a loop every row
+shows the last rank. A `board_row` takes 16 elements less than a `score_row`.
+
 `score_row(rank, key, color = White, base = 10) -> Hud` is row `rank`
 (0 first) of a board on the right, for everyone: `1. <player> <key>`, the
 player with that rank by `key`, highest first, in sort order
@@ -159,9 +191,7 @@ let _ = score_row(2, |p| p.hill_time);
 - Each row sorts the lobby twice whenever it is re-evaluated (the name and
   the key), and reads every player's key, so (in the simulator's model)
   it is re-evaluated whenever any of them changes: a board of N rows is
-  2N sorts per change. A board refreshed every few seconds into a global
-  array, which the rows read, would cost less; it is not offered yet
-  (RFC 0002 design question 2).
+  2N sorts per change. `board_row` above does less.
 - With fewer players than `rank + 1`, the row reads past the end of the
   sorted array; what the game shows for it is unknown. Ties are in the
   order the game's sort leaves them, unknown too.
@@ -448,7 +478,7 @@ the call:
 | `h = left_for(\|\| event_player(), \|\| .., sort: 2)` in an `each_player` rule | 34 | 2 shared (player variables) | **1 per player** |
 | `h = left(\|\| format!("Kills: {}", local_player().k))` | 34 | 2 shared | **1** |
 | `h = panel_left(\|\| "Objective", \|\| "Hold the hill", \|\| format!("{} s", local_player().k), sort: 1)` | 42 | 2 shared | 1 |
-| `h = score_row(1, \|p\| p.k)` | 59 | 2 shared | 1 |
+| `h = score_row(1, \|p\| p.k)` | 64 | 2 shared | 1 |
 | `hb = bar_top(\|\| s, \|\| "Capture", sort: 3)` | 32 | 2 shared | 1 |
 | `wb = bar_at(\|\| v, \|\| s, \|\| "Hill")` | 33 | 2 shared | 1 |
 | `wt = label_at(\|\| v, \|\| "Hill")` | 31 | 2 shared | 1 |

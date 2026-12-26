@@ -59,6 +59,46 @@ fn codes(c: &Compilation) -> Vec<&str> {
         .collect()
 }
 
+/// An enum enters the item table after the variables are sorted into plain
+/// ones and structs, so an imported struct of its name answered for it.
+#[test]
+fn an_enum_hides_an_imported_struct_of_its_name() {
+    let src = |imports: &str, name: &str| {
+        format!(
+            "{imports}\nenum {name} {{ A, B }}\nstruct Held {{ it: {name} }}\n\
+             global s: {name};\nglobal all: Array<{name}>;\nglobal held: Held;\nplayer mine: {name};\n\
+             fn next(x: {name}) -> {name} {{ if x == {name}::A {{ {name}::B }} else {{ {name}::A }} }}\n\
+             rule \"r\" {{ s = next(s); all.push(s); held.it = {name}::B; host_player().mine = {name}::B; }}\n"
+        )
+    };
+    for (imports, name) in [
+        ("use std::timer::*;", "Cooldown"),
+        ("use std::round::*;", "Stage"),
+    ] {
+        let (with, without) = (src(imports, name), src("", name));
+        let of = |x: &str| ok(&compile_str("main.ovr", x, Options::default()).0).to_string();
+        assert_eq!(of(&with), of(&without), "{name}");
+    }
+
+    // Of two imports the first is meant, whichever kind it is.
+    let dep = |name: &'static str, item: &'static str| (name, item);
+    let (a, b) = (
+        dep("a", "pub enum Mode { Idle, Run }"),
+        dep("b", "pub struct Mode { n: Number }"),
+    );
+    let main = "use a::*;\nuse b::*;\nglobal m: Mode;\nrule \"r\" { m = Mode::Run; }\n";
+    let deps = [a, b].map(|(name, item)| (name, [("lib.ovr", item)]));
+    let deps: Vec<Dep> = deps
+        .iter()
+        .map(|(name, files)| Dep {
+            name,
+            deps: &[],
+            files,
+        })
+        .collect();
+    ok(&build(main, &["a", "b"], &deps));
+}
+
 const KIT: &str = r#"
 pub global state: Number = 0;
 global hidden: Number = 0;
