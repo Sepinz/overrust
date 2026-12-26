@@ -202,7 +202,8 @@ rule "Capture" when stage.is_playing() {
   a Workshop server.
 * `beacon.holders(Team::Team1)` counts the living players of Team 1 on it.
 * While nobody stands on the beacon, or both teams do, the progress stays as
-  it is. It starts from 0 again when the other team begins to capture.
+  it is. It goes back to 0 when the owner stands on the beacon alone, and
+  when the other team begins to capture.
 * `advance` is an ordinary function. It costs no subroutine: the compiler
   puts its actions where it is called.
 
@@ -480,6 +481,8 @@ rule "Remove the lines of those who left" when sweep {
 ```
 
 * `event_player()` is the player the rule runs for.
+* "On the beacon" counts whole seconds: a player who steps off before a second
+  is up loses that part, each time.
 * `loop` repeats for ever, and `for p in all_players()` goes through the
   players one by one, with `p` as the one it is at.
 * A `Pool` keeps texts or effects with the player each belongs to:
@@ -526,8 +529,8 @@ fn a_line_goes_when_its_player_leaves() {
 
 Most tests now say `contradicted (cond.sampled)` too. That is the condition of
 "On the beacon": it reads where a player stands, which changes all the time,
-and the simulator looks at it at other moments than the game does. A second
-more or less on the beacon is nothing to worry about.
+and the simulator looks at it at other moments than the game does. In the
+game a step on or off the beacon may be noticed a little later than here.
 
 It is also the most expensive condition of the mode, and `overrust cost` lists
 it first. A mode with many zones would look less often, as "Capture" does.
