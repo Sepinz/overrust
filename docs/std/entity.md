@@ -180,8 +180,15 @@ site of one pool should pass the same `max`.
 | `pool.holds(owner)` | whether it keeps a handle for `owner` |
 | `pool.raw_at(i)`, `pool.raw_of(owner)` | the bare id of the `i`th handle kept, or of `owner`'s first; null if there is none. For tests, which read what it shows (`shown_string` and its kin, docs/testing.md); stale after any destroy, like `raw()` |
 
-One pool holds one kind. An owner of `null` is the supported form for an
-entity that belongs to no player: appending Null to an array adds an
+One pool holds one kind. For entities that belong to no player, such as the
+rings and labels of a map, use a `Group<H>`: `add(h)`, `clear()`, `len()`
+and `raw_at(i)`, in one variable. It has no limit of its own, so ask
+`entities_fit` or `texts_fit` before making a set. Five groups in place of
+five pools took 66 elements, 5 global variables and 31 actions less in a
+copy of `examples/flagship`.
+
+A pool takes an owner of `null` as well, for a few such entities among
+owned ones: appending Null to an array adds an
 element (measured, v09 A27, 2026-12-12), so the ids and the owners stay in
 line, and `release_gone()` never sweeps a Null owner; `release(null)`,
 `recycle_oldest()` and `clear()` do destroy it. Do not pass

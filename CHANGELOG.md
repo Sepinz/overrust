@@ -19,6 +19,10 @@ version may change the language.
   one array that the mode sorts, where each `score_row` sorts the lobby for
   itself. Three rows in a copy of `examples/flagship` took 34 elements less
   and 18% fewer reevaluations a second.
+* **`std::entity::Group`** (unstable): handles that belong to no player, added
+  one by one and cleared together, in one variable where a `Pool` takes two.
+  Five groups in place of pools took 66 elements and 5 global variables less
+  in a copy of `examples/flagship`.
 * **`std::stats::Streak`** (unstable): how often in a row something happened, and
   the best so far. It costs what the same two variables cost written by hand.
 
