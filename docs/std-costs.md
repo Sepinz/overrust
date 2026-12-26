@@ -281,6 +281,12 @@ elements are in the caller's: price those calls with this table.
 | `fn Circle::holders(&self, team: Team) -> Number` | 14 | 0 | 0 | 0 | 0 | fixed |
 | `fn Circle::held_by_one(&self) -> Bool` | 38 | 0 | 0 | 0 | 0 | fixed |
 | `fn Circle::show(&self, color: Color)` | 9 | 1 | 0 | 0 | 1 | fixed |
+| `fn Spot::at(center: Vector) -> Self` | 2 | 0 | 0 | 0 | 0 | fixed |
+| `fn Spot::move_to(&mut self, center: Vector)` | 2 | 0 | 0 | 0 | 0 | fixed |
+| `fn Spot::contains(&self, p: Player, radius: Number) -> Bool` | 10 | 0 | 0 | 0 | 0 | fixed |
+| `fn Spot::players(&self, team: Team, radius: Number) -> Array<Player>` | 13 | 0 | 0 | 0 | 0 | fixed |
+| `fn Spot::holders(&self, team: Team, radius: Number) -> Number` | 14 | 0 | 0 | 0 | 0 | fixed |
+| `fn Spot::held_by_one(&self, radius: Number) -> Bool` | 38 | 0 | 0 | 0 | 0 | depends on arguments: reads `radius` 2 times |
 | `fn Box::between(a: Vector, b: Vector) -> Self` | 44 | 0 | 0 | 0 | 0 | depends on arguments: reads `a` 6 times, reads `b` 6 times |
 | `fn Box::contains(&self, p: Player) -> Bool` | 56 | 0 | 0 | 0 | 0 | depends on arguments: reads `p` 6 times |
 | `fn Box::players(&self, team: Team) -> Array<Player>` | 57 | 0 | 0 | 0 | 0 | fixed |

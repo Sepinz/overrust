@@ -83,8 +83,8 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `Handle::fn none() -> Self`: A handle that names nothing.
 * `Handle::fn destroy(&mut self)`: Destroys what it names and forgets it (it is none afterwards). A none handle issues no destroy (the game would ignore one).
 * `Handle::fn is_none(&self) -> Bool`: Whether it names nothing: never set, destroyed through the library, or made by a creation the game refused (an effect, beam or icon adopted at the cap, or a text handle's `create` that made no text). It assumes no live id equals Null, which is not measured (RFC 0001 question 3).
-* `Handle::fn raw(&self) -> Any`: The bare id. For `Pool` and `discard` only: a copy of it is stale after any destroy, and whether the game can give a destroyed id to a new entity is not measured (RFC 0001 question 3).
-* `Handle::fn destroy_id(id: Any)`: Destroys a bare id of this kind. For `Pool` and `discard` only.
+* `Handle::fn raw(&self) -> Any`: The bare id. For `Pool`, `Group` and `discard` only: a copy of it is stale after any destroy, and whether the game can give a destroyed id to a new entity is not measured (RFC 0001 question 3).
+* `Handle::fn destroy_id(id: Any)`: Destroys a bare id of this kind. For `Pool`, `Group` and `discard` only.
 * `struct Fx`: An effect or a beam. Both are destroyed with Destroy Effect: for a beam that is assumed, not measured (verify/lib C22; paste P3 D4).
 * `struct Marker`: An icon.
 * `struct Hud`: A HUD text.
@@ -373,6 +373,13 @@ rule "Contest" when point.held_by_one() { ... }
 * `Circle::fn holders(&self, team: Team) -> Number`: How many living players of `team` are inside.
 * `Circle::fn held_by_one(&self) -> Bool`: Whether exactly one team has living players inside.
 * `Circle::fn show(&self, color: Color)`: Draws it for everyone, in `color`; the ring follows the circle.
+* `struct Spot`: A circle that keeps its centre only: one variable where a `Circle` takes two. The radius is given at each question, best as a `const`, which costs no variable. For zones of one size, above all several of them in an array, and zones that move. In a struct kept in an array, put it first: `any` and `all` over the first field alone cost least.
+* `Spot::fn at(center: Vector) -> Self`: The spot around `center`.
+* `Spot::fn move_to(&mut self, center: Vector)`: Puts it around `center`.
+* `Spot::fn contains(&self, p: Player, radius: Number) -> Bool`: Whether `p` is within `radius` of it, in three dimensions, as for a `Circle`.
+* `Spot::fn players(&self, team: Team, radius: Number) -> Array<Player>`: The living players of `team` within `radius`.
+* `Spot::fn holders(&self, team: Team, radius: Number) -> Number`: How many living players of `team` are within `radius`.
+* `Spot::fn held_by_one(&self, radius: Number) -> Bool`: Whether exactly one team has living players within `radius`.
 * `struct Box`: A box with opposite corners `lo` and `hi`.
 * `Box::fn between(a: Vector, b: Vector) -> Self`: The box between two corners, in any order.
 * `Box::fn contains(&self, p: Player) -> Bool`: Whether `p` stands inside.
