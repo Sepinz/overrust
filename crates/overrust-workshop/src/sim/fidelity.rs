@@ -789,7 +789,8 @@ impl Reliance {
     }
 
     /// One line: `rests on 2 unknown (oracle:facing_direction_of, ...),
-    /// 1 assumed (...)`, or `None` when nothing is relied on.
+    /// 1 assumed (...)`, or `None` when nothing of these is relied on (what
+    /// is derived from measured behaviour is not named).
     pub fn line(&self, limit: usize) -> Option<String> {
         if self.items.is_empty() {
             return None;
@@ -812,7 +813,7 @@ impl Reliance {
             };
             parts.push(format!("{} {e} ({}{more})", ids.len(), shown.join(", ")));
         }
-        Some(format!("rests on {}", parts.join("; ")))
+        (!parts.is_empty()).then(|| format!("rests on {}", parts.join("; ")))
     }
 }
 
@@ -1219,6 +1220,15 @@ mod tests {
             r.line(4).unwrap(),
             "rests on 1 contradicted (ignored:set_status); 1 unknown (oracle:facing_direction_of); 1 assumed (world.respawn-time)"
         );
+    }
+
+    #[test]
+    fn a_run_that_relies_on_derived_behaviour_only_has_no_line() {
+        let mut l = Ledger::new();
+        l.record(ORDER_TOLERANCE.dep(), 3, Src::NONE);
+        let r = l.reliance();
+        assert_eq!((r.items.len(), r.counts()), (1, (0, 0, 0)));
+        assert_eq!(r.line(4), None);
     }
 
     #[test]
