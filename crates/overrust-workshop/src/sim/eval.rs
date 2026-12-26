@@ -583,6 +583,33 @@ where
         v
     }
 
+    /// Evaluates `e` for its work alone, its value going unused: its values
+    /// and work are counted, the random state is left as it was, and what it
+    /// reads and relies on is not recorded, as it decides nothing. Not for
+    /// a `shown_*` query, which wants a value alone: a text that asks for
+    /// itself in the branch not taken would never end.
+    fn eval_unused(&mut self, e: ExprId, ev: Option<u8>) {
+        if self.value_only {
+            return;
+        }
+        let saved = (self.rng, self.reevaluating, self.read_past_end);
+        let outer = self.echo.take();
+        if outer.is_some() {
+            self.echo = Some(Vec::new());
+        }
+        self.reevaluating = true;
+        self.eval(e, ev);
+        (self.rng, self.reevaluating, self.read_past_end) = saved;
+        let inner = std::mem::replace(&mut self.echo, outer);
+        if let (Some(log), Some(inner)) = (self.echo.as_mut(), inner) {
+            for x in inner {
+                if matches!(x, super::memo::Echo::Class(..)) {
+                    super::memo::push(log, x);
+                }
+            }
+        }
+    }
+
     fn arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> Value {
         match args.get(i) {
             Some(&e) => self.eval(e, ev),
@@ -1060,12 +1087,15 @@ where
                 })
             }
             Op::IfThenElse => {
-                let v = self.arg(args, 0, ev);
-                if self.truth(&v) {
-                    self.arg(args, 1, ev)
-                } else {
-                    self.arg(args, 2, ev)
+                // The branch not taken is evaluated too
+                // (`fidelity::TERNARY_BOTH`).
+                let c = self.arg(args, 0, ev);
+                let (take, leave) = if self.truth(&c) { (1, 2) } else { (2, 1) };
+                let v = self.arg(args, take, ev);
+                if let Some(&e) = args.get(leave) {
+                    self.eval_unused(e, ev);
                 }
+                v
             }
             _ => self.call_more(op, args, ev),
         }
