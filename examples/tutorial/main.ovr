@@ -1,0 +1,292 @@
+//! Lightline, step 5: a line for each player (docs/tutorial.md).
+
+settings {
+    main {
+        Description: "lightline, made with OverRust."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+use std::entity::{Fx, Hud, Marker, Pool};
+use std::round::Stage;
+use std::timer::Clock;
+use std::ui::{top, left_for, bar_at};
+use std::zone::Circle;
+
+const BEACON_RADIUS: Number = 5;
+/// Progress a second, of 100.
+const CAPTURE_RATE: Number = 20;
+/// Seconds between two checks of the beacon.
+const TICK: Number = 0.25;
+const WIN_SCORE: Number = 60;
+const MATCH_TIME: Number = 300;
+/// A lobby has at most 12 players.
+const LINES_MAX: Number = 12;
+
+enum Owner {
+    Nobody,
+    Team1,
+    Team2,
+}
+
+global stage: Stage;
+global beacon: Circle;
+global owner: Owner;
+/// Who is capturing the beacon, and how far they are, 0 to 100.
+global capturer: Owner;
+global progress: Number;
+global score1: Number;
+global score2: Number;
+global clock: Clock;
+global lines: Pool<Hud> = Pool::empty();
+global sweep: Bool;
+
+player beacon_time: Number;
+
+fn color_of(who: Owner) -> Color {
+    if who == Owner::Team1 {
+        Color::Team1
+    } else if who == Owner::Team2 {
+        Color::Team2
+    } else {
+        Color::White
+    }
+}
+
+fn name_of(who: Owner) -> String {
+    if who == Owner::Team1 {
+        "Team 1"
+    } else if who == Owner::Team2 {
+        "Team 2"
+    } else {
+        "Nobody"
+    }
+}
+
+fn headline() -> String {
+    if stage.in_setup() {
+        "Host: hold Interact to place the beacon"
+    } else {
+        format!("{} s", clock.seconds_left())
+    }
+}
+
+rule "Texts" {
+    let _ = top(|| headline());
+    let _ = top(|| format!("Team 1: {}", score1), sort: 1, color: Color::Team1);
+    let _ = top(|| format!("Team 2: {}", score2), sort: 2, color: Color::Team2);
+}
+
+rule "Place the beacon" {
+    wait_until(is_button_held(host_player(), Button::Interact), 9999);
+    beacon = Circle::at(host_player().position(), BEACON_RADIUS);
+    let _ = Fx::follow_live(Effect::Ring, || beacon.center, || BEACON_RADIUS, || color_of(owner));
+    let _ = Marker::over_live(Icon::Flag, || beacon.center + vector(0, 3, 0), || color_of(owner));
+    let _ = bar_at(
+        || beacon.center + vector(0, 2, 0),
+        || progress,
+        || format!("Held by {}", name_of(owner)),
+    );
+    clock.start(MATCH_TIME);
+    stage.begin();
+}
+
+/// `team` stands on the beacon alone.
+fn advance(team: Owner) {
+    if owner == team {
+        progress = 0;
+    } else {
+        if capturer != team {
+            capturer = team;
+            progress = 0;
+        }
+        progress += CAPTURE_RATE * TICK;
+        if progress >= 100 {
+            owner = team;
+            progress = 0;
+        }
+    }
+}
+
+rule "Capture" when stage.is_playing() {
+    let ones = beacon.holders(Team::Team1);
+    let twos = beacon.holders(Team::Team2);
+    if ones > 0 && twos == 0 {
+        advance(Owner::Team1);
+    } else if twos > 0 && ones == 0 {
+        advance(Owner::Team2);
+    }
+    wait(TICK);
+    loop_if_condition_is_true();
+}
+
+rule "Score" when stage.is_playing() && owner != Owner::Nobody {
+    wait(1, WaitBehavior::AbortWhenFalse);
+    if owner == Owner::Team1 {
+        score1 += 1;
+    } else {
+        score2 += 1;
+    }
+    loop_if_condition_is_true();
+}
+
+rule "Target reached" when stage.is_playing() && (score1 >= WIN_SCORE || score2 >= WIN_SCORE) {
+    finish_match();
+}
+
+rule "Time is up" when stage.is_playing() {
+    wait(clock.remaining(), WaitBehavior::AbortWhenFalse);
+    finish_match();
+}
+
+#[subroutine(global)]
+fn finish_match() {
+    stage.finish();
+    clock.pause();
+    if score1 > score2 {
+        big_message(all_players(), "Team 1 wins!");
+        declare_team_victory(Team::Team1);
+    } else if score2 > score1 {
+        big_message(all_players(), "Team 2 wins!");
+        declare_team_victory(Team::Team2);
+    } else {
+        big_message(all_players(), "A draw!");
+        declare_match_draw();
+    }
+}
+
+rule "On the beacon" on each_player
+    when stage.is_playing() && event_player().is_alive() && beacon.contains(event_player()) {
+    wait(1, WaitBehavior::AbortWhenFalse);
+    beacon_time += 1;
+    loop_if_condition_is_true();
+}
+
+rule "A line for each player" {
+    loop {
+        for p in all_players() {
+            if !lines.holds(p) {
+                lines.keep(
+                    left_for(
+                        || evaluate_once(p),
+                        || format!("On the beacon: {} s", evaluate_once(p).beacon_time),
+                    ),
+                    p,
+                    LINES_MAX,
+                );
+            }
+        }
+        wait(1);
+    }
+}
+
+rule "Somebody left" on left {
+    sweep = true;
+}
+
+rule "Remove the lines of those who left" when sweep {
+    sweep = false;
+    wait(1);
+    lines.release_gone();
+    loop_if_condition_is_true();
+}
+
+/// Puts the beacon where the host stands, as the host does in the game.
+fn place() {
+    start_holding_button(host_player(), Button::Interact);
+    wait(0.1);
+    stop_holding_button(host_player(), Button::Interact);
+}
+
+#[test(players: 2)]
+fn the_host_places_the_beacon() {
+    teleport(host_player(), vector(10, 0, 0));
+    wait(0.1);
+    assert(stage.in_setup());
+    place();
+    assert(stage.is_playing());
+    assert(beacon.contains(host_player()));
+    assert_eq(entity_count(), 2, "a ring and an icon");
+}
+
+#[test(players: 2, seconds: 20)]
+fn a_team_alone_on_the_beacon_captures_it() {
+    teleport(players_in_slot(0, Team::Team2), vector(50, 0, 0));
+    place();
+    wait(2);
+    assert(owner == Owner::Nobody);
+    assert(progress > 0);
+    wait(4);
+    assert(owner == Owner::Team1);
+}
+
+#[test(players: 2, seconds: 20)]
+fn nothing_moves_while_both_teams_stand_on_it() {
+    teleport(players_in_slot(0, Team::Team2), host_player().position());
+    place();
+    wait(3);
+    assert_eq(progress, 0);
+}
+
+#[test(players: 2, seconds: 20)]
+fn the_owner_scores_a_point_a_second() {
+    place();
+    teleport(host_player(), vector(50, 0, 0));
+    owner = Owner::Team2;
+    wait(5.1);
+    assert_eq(score2, 5);
+    assert_eq(score1, 0);
+}
+
+#[test(players: 2)]
+fn the_first_to_the_target_wins() {
+    place();
+    score1 = WIN_SCORE;
+    wait(0.1);
+    assert(stage.is_finished());
+    assert(clock.is_paused());
+}
+
+#[test(players: 2, seconds: 400)]
+fn the_clock_ends_the_match() {
+    place();
+    teleport(host_player(), vector(50, 0, 0));
+    wait(MATCH_TIME - 1);
+    assert(stage.is_playing());
+    wait(1.1);
+    assert(stage.is_finished());
+}
+
+#[test(players: 2)]
+fn the_texts_are_made_once() {
+    wait(1);
+    assert_eq(text_count(), 5, "three for everyone, one for each player");
+    place();
+    assert_eq(text_count(), 6, "and the beacon's bar");
+}
+
+#[test(players: 2)]
+fn time_on_the_beacon_counts_for_each_player() {
+    let away = players_in_slot(0, Team::Team2);
+    teleport(away, vector(50, 0, 0));
+    place();
+    wait(3.1);
+    assert_eq(host_player().beacon_time, 3);
+    assert_eq(away.beacon_time, 0);
+}
+
+#[test(players: 2, seconds: 20)]
+fn a_line_goes_when_its_player_leaves() {
+    create_dummy_bot(Hero::Ana, Team::Team2, 1, vector(50, 0, 0), vector(1, 0, 0));
+    wait(2);
+    assert_eq(lines.len(), 3);
+    destroy_dummy_bot(Team::Team2, 1);
+    wait(2.5);
+    assert_eq(lines.len(), 2);
+}

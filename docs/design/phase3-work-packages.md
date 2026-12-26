@@ -245,8 +245,10 @@ yet; their word goes before this order.
    To be designed once a mode or a design partner shows the need.
 
 Each keeps Principle 3's checklist, ships marked unstable, and leaves
-"unstable" only after two outside modes use it. The tutorial on Lightline and
-the first-hour test need people from outside: the owner's to arrange.
+"unstable" only after two outside modes use it. The tutorial is
+written ([tutorial.md](../tutorial.md), a cut-down Lightline in five steps, on
+`phase3/tutorial`); its timing by three newcomers and the first-hour test need
+people from outside: the owner's to arrange.
 
 ## P7 Variable and element accounting (F measurements, M2)
 
