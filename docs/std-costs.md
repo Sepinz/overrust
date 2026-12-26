@@ -240,6 +240,8 @@ elements are in the caller's: price those calls with this table.
 | `fn bar_at(at: fn() -> Vector, value: fn() -> Number, label: fn() -> Any, color: Color = Color::White) -> WorldBar` | 36 | 3 | 0 | 1 | 0 | fixed |
 | `fn label_at(at: fn() -> Vector, text: fn() -> Any, scale: Number = 1.5, color: Color = Color::White) -> WorldText` | 37 | 4 | 0 | 1 | 0 | fixed |
 | `fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White, base: Number = 10) -> Hud` | 77 | 5 | 1 | 1 | 0 | depends on arguments: reads `key` 3 times |
+| `fn ranked(key: fn(Player) -> Number) -> Array<Player>` | 9 | 0 | 0 | 0 | 0 | fixed |
+| `fn board_row(rank: Number, board: fn() -> Array<Player>, key: fn(Player) -> Number, color: Color = Color::White, base: Number = 10) -> Hud` | 63 | 5 | 1 | 1 | 0 | depends on arguments: reads `board` 2 times |
 
 ## `std::vec`
 

@@ -15,6 +15,10 @@ version may change the language.
   finished, in one variable. `is_playing()` is one comparison for regulation
   and overtime together. `examples/koth-std` uses both and needs 4 global
   variables and 6 conditions fewer, for 13 elements more.
+* **`std::ui::board_row`** and **`ranked`** (unstable): scoreboard rows over
+  one array that the mode sorts, where each `score_row` sorts the lobby for
+  itself. Three rows in a copy of `examples/flagship` took 34 elements less
+  and 23% fewer reevaluations a second.
 
 ### Fixed
 

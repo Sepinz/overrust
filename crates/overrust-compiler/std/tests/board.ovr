@@ -1,0 +1,56 @@
+//! std::ui: a scoreboard over one sorted array.
+use std::entity::Hud;
+use std::ui::{board_row, ranked};
+
+player points: Number;
+global board: Array<Player>;
+global first: Hud;
+global second: Hud;
+
+fn slot(n: Number) -> Player {
+    players_in_slot(n, Team::Team1) as Player
+}
+
+#[test(players: 6)]
+fn ranked_puts_the_highest_first() {
+    slot(0).points = 5;
+    slot(1).points = 40;
+    slot(2).points = -3;
+    // The dead stay on the board.
+    kill(slot(1));
+    wait(0.1);
+    board = ranked(|p| p.points);
+    assert_eq(board.len(), 6);
+    assert_eq(board[0], slot(1));
+    assert_eq(board[1], slot(0));
+    assert_eq(board[5], slot(2), "below 0 comes last");
+}
+
+#[test(players: 6)]
+fn rows_show_the_order_of_the_last_sort_and_the_present_key() {
+    slot(0).points = 5;
+    slot(1).points = 40;
+    board = ranked(|p| p.points);
+    first = board_row(0, || board, |p| p.points, Color::Orange);
+    second = board_row(1, || board, |p| p.points, base: 20);
+    // Not the host: the rows are for everyone.
+    let me = slot(1);
+    assert_eq(shown_string(first.raw(), me), format!("1. {} 40", slot(1)));
+    assert_eq(shown_string(second.raw(), me), format!("2. {} 5", slot(0)));
+    assert_eq(shown_color(first.raw(), me), Color::Orange);
+    assert_eq(shown_color(second.raw(), me), Color::White);
+    assert_eq(shown_sort_order(first.raw()), 10);
+    assert_eq(shown_sort_order(second.raw()), 21);
+    slot(0).points = 50;
+    assert_eq(shown_string(second.raw(), me), format!("2. {} 50", slot(0)));
+    board = ranked(|p| p.points);
+    assert_eq(shown_string(first.raw(), me), format!("1. {} 50", slot(0)));
+    assert_eq(shown_string(second.raw(), me), format!("2. {} 40", slot(1)));
+}
+
+#[test(players: 2)]
+fn a_row_past_the_end_has_no_name() {
+    board = [];
+    first = board_row(0, || board, |p| p.points);
+    assert_eq(shown_string(first.raw(), host_player()), "1. 0 0");
+}
