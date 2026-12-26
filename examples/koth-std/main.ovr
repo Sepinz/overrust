@@ -15,6 +15,7 @@
 //! overrust compare bench/modes/koth/koth.ovr examples/koth-std/main.ovr
 
 use std::round::Stage;
+use std::stats::Streak;
 use std::timer::Clock;
 use std::zone::Circle;
 
@@ -47,8 +48,7 @@ global hill_icon: Any;
 player on_hill: Bool;
 player hill_time: Number;
 player kills: Number;
-player streak: Number;
-player best_streak: Number;
+player streak: Streak;
 player hud: Any;
 
 // ------------------------------------------------------------------ helpers
@@ -99,7 +99,7 @@ fn spawn_hill() {
 
 #[subroutine(player)]
 fn reset_player() {
-    streak = 0;
+    streak.end();
     on_hill = false;
     set_move_speed(event_player(), 100);
     clear_status(event_player(), Status::Burning);
@@ -187,7 +187,7 @@ rule "Player joined: personal HUD" on each_player(team: All, player: All) {
         event_player(),
         null,
         format!("Time on hill: {} s", hill_time),
-        format!("Kills: {}   Best streak: {}", kills, best_streak),
+        format!("Kills: {}   Best streak: {}", kills, streak.best()),
         HudLocation::Left,
         0,
         Color::White,
@@ -345,13 +345,13 @@ rule "Time up" when stage.in_regulation() && match_time() <= 0 {
 
 rule "Kill streak" on final_blow(team: All, player: All) when attacker() != victim() {
     kills += 1;
-    streak += 1;
-    if streak > best_streak {
-        best_streak = streak;
-    }
-    if streak >= STREAK_BONUS {
-        small_message(all_players(), format!("{} is on a {} kill streak!", event_player(), streak));
-        set_move_speed(event_player(), 100 + min(streak * 5, 30));
+    streak.extend();
+    if streak.len() >= STREAK_BONUS {
+        small_message(
+            all_players(),
+            format!("{} is on a {} kill streak!", event_player(), streak.len()),
+        );
+        set_move_speed(event_player(), 100 + min(streak.len() * 5, 30));
         heal(event_player(), null, 50);
     }
     if on_hill {
@@ -360,10 +360,10 @@ rule "Kill streak" on final_blow(team: All, player: All) when attacker() != vict
 }
 
 rule "Died" on died(team: All, player: All) {
-    if streak >= STREAK_BONUS {
+    if streak.len() >= STREAK_BONUS {
         small_message(
             all_players(),
-            format!("{}'s streak of {} was ended", event_player(), streak),
+            format!("{}'s streak of {} was ended", event_player(), streak.len()),
         );
     }
     reset_player();

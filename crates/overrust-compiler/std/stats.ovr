@@ -1,0 +1,56 @@
+//! **Unstable.** What a mode counts about its players. The game keeps
+//! counts of its own, which cost no variable: `number_of_eliminations`,
+//! `number_of_final_blows`, `number_of_deaths` and `player_stat`. This
+//! module holds what it does not keep. A scoreboard over any count is
+//! `std::ui`'s `board_row` and `ranked`.
+//!
+//! Like all of std, it declares no variables and no rules: the mode does.
+
+/// How often in a row something happened, and the most it ever was: final
+/// blows without dying, rounds won, jumps landed. Two variables, usually of
+/// a player. Declared with no initial value both are 0.
+///
+/// ```
+/// use std::stats::Streak;
+/// player streak: Streak;
+/// rule "Final blow" on final_blow when attacker() != victim() {
+///     streak.extend();
+///     if streak.len() >= 3 {
+///         small_message(all_players(), format!("{}: {} in a row", event_player(), streak.len()));
+///     }
+/// }
+/// rule "Died" on died { streak.end(); }
+/// ```
+pub struct Streak {
+    now: Number,
+    top: Number,
+}
+
+impl Streak {
+    /// No streak, and none before.
+    pub fn new() -> Self {
+        Streak { now: 0, top: 0 }
+    }
+
+    /// One more.
+    pub fn extend(&mut self) {
+        self.now += 1;
+        self.top = max(self.top, self.now);
+    }
+
+    /// Ends the streak; the best stays. Read `len` before it to say how long
+    /// it was.
+    pub fn end(&mut self) {
+        self.now = 0;
+    }
+
+    /// How long the streak is now.
+    pub fn len(&self) -> Number {
+        self.now
+    }
+
+    /// The longest streak so far, this one included.
+    pub fn best(&self) -> Number {
+        self.top
+    }
+}

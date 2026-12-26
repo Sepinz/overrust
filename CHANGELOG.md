@@ -18,7 +18,9 @@ version may change the language.
 * **`std::ui::board_row`** and **`ranked`** (unstable): scoreboard rows over
   one array that the mode sorts, where each `score_row` sorts the lobby for
   itself. Three rows in a copy of `examples/flagship` took 34 elements less
-  and 23% fewer reevaluations a second.
+  and 18% fewer reevaluations a second.
+* **`std::stats::Streak`** (unstable): how often in a row something happened, and
+  the best so far. It costs what the same two variables cost written by hand.
 
 ### Fixed
 

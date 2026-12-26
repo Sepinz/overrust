@@ -1,0 +1,36 @@
+//! std::stats: a streak and the best of them.
+use std::stats::Streak;
+
+global run: Streak;
+player streak: Streak;
+
+#[test]
+fn a_streak_keeps_its_best() {
+    assert(run.len() == 0 && run.best() == 0);
+    run.extend();
+    run.extend();
+    run.extend();
+    assert_eq(run.len(), 3);
+    assert_eq(run.best(), 3);
+    run.end();
+    assert_eq(run.len(), 0);
+    assert_eq(run.best(), 3, "the best stays");
+    run.extend();
+    assert_eq(run.len(), 1);
+    assert_eq(run.best(), 3, "a shorter one does not lower it");
+    run = Streak::new();
+    assert(run.len() == 0 && run.best() == 0);
+}
+
+#[test(players: 2)]
+fn each_player_has_their_own() {
+    let one = players_in_slot(0, Team::Team1) as Player;
+    let two = players_in_slot(0, Team::Team2) as Player;
+    one.streak.extend();
+    one.streak.extend();
+    two.streak.extend();
+    one.streak.end();
+    assert_eq(one.streak.best(), 2);
+    assert_eq(one.streak.len(), 0);
+    assert_eq(two.streak.len(), 1);
+}
