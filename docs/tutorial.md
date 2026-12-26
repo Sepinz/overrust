@@ -530,7 +530,8 @@ fn a_line_goes_when_its_player_leaves() {
 Most tests now say `contradicted (cond.sampled)` too. That is the condition of
 "On the beacon": it reads where a player stands, which changes all the time,
 and the simulator looks at it at other moments than the game does. In the
-game a step on or off the beacon may be noticed a little later than here.
+game a step on or off the beacon may be noticed a little later than here, and
+a very short one not at all.
 
 It is also the most expensive condition of the mode, and `overrust cost` lists
 it first. A mode with many zones would look less often, as "Capture" does.
