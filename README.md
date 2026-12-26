@@ -232,7 +232,8 @@ Copy `koth.txt`, open a custom game's **Workshop** and choose **Paste
 Rule Set**. In VS Code, **OverRust: Compile and Copy Workshop Code**
 (`Ctrl+Shift+B`) does both steps.
 [docs/getting-started.md](docs/getting-started.md) takes you from
-installing to a mode running in game, and [examples/](examples) has
+installing to a mode running in game, [docs/tutorial.md](docs/tutorial.md)
+builds a small team mode in five steps, and [examples/](examples) has
 complete modes to start from.
 
 <details>
@@ -370,10 +371,11 @@ worked and what didn't helps the most.
 | Learn | Reference | Project |
 |---|---|---|
 | [Getting started](docs/getting-started.md) | [Actions, values, events](docs/reference/) | [Changelog](CHANGELOG.md) |
-| [Language guide](docs/language.md) | [Error and warning codes](docs/diagnostics.md) | [Status and limitations](docs/STATUS.md) |
-| [Testing](docs/testing.md) | [Standard library](docs/std.md) | [Roadmap](docs/ROADMAP.md) |
-| [Debugging](docs/debugging.md) | [Packages](docs/packages.md) | [Architecture](docs/ARCHITECTURE.md) |
-| [Coming from OverPy](docs/overpy.md) | [OverPy compatibility matrix](docs/overpy-matrix.md) | [Benchmarks](bench/README.md) |
+| [Tutorial: a mode in five steps](docs/tutorial.md) | [Standard library](docs/std.md) | [Status and limitations](docs/STATUS.md) |
+| [Language guide](docs/language.md) | [Error and warning codes](docs/diagnostics.md) | [Roadmap](docs/ROADMAP.md) |
+| [Testing](docs/testing.md) | [Packages](docs/packages.md) | [Architecture](docs/ARCHITECTURE.md) |
+| [Debugging](docs/debugging.md) | [OverPy compatibility matrix](docs/overpy-matrix.md) | [Benchmarks](bench/README.md) |
+| [Coming from OverPy](docs/overpy.md) | | |
 | [Examples](examples) | [Source maps](docs/source-maps.md) | [Releasing](docs/releasing.md) |
 | | [Optimisations](docs/optimisation.md) | [In-game verification](verify/README.md) |
 

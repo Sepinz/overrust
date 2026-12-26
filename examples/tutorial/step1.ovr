@@ -1,0 +1,49 @@
+//! Lightline, step 1: a beacon on the ground (docs/tutorial.md).
+
+settings {
+    main {
+        Description: "lightline, made with OverRust."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+use std::entity::{Fx, Marker};
+use std::round::Stage;
+use std::zone::Circle;
+
+const BEACON_RADIUS: Number = 5;
+
+global stage: Stage;
+global beacon: Circle;
+
+rule "Place the beacon" {
+    wait_until(is_button_held(host_player(), Button::Interact), 9999);
+    beacon = Circle::at(host_player().position(), BEACON_RADIUS);
+    let _ = Fx::at(Effect::Ring, || beacon.center, BEACON_RADIUS, Color::White);
+    let _ = Marker::over(Icon::Flag, || beacon.center + vector(0, 3, 0), Color::White);
+    stage.begin();
+}
+
+/// Puts the beacon where the host stands, as the host does in the game.
+fn place() {
+    start_holding_button(host_player(), Button::Interact);
+    wait(0.1);
+    stop_holding_button(host_player(), Button::Interact);
+}
+
+#[test(players: 2)]
+fn the_host_places_the_beacon() {
+    teleport(host_player(), vector(10, 0, 0));
+    wait(0.1);
+    assert(stage.in_setup());
+    place();
+    assert(stage.is_playing());
+    assert(beacon.contains(host_player()));
+    assert_eq(entity_count(), 2, "a ring and an icon");
+}

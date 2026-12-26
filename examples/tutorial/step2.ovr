@@ -1,0 +1,121 @@
+//! Lightline, step 2: capturing it (docs/tutorial.md).
+
+settings {
+    main {
+        Description: "lightline, made with OverRust."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+use std::entity::{Fx, Marker};
+use std::round::Stage;
+use std::zone::Circle;
+
+const BEACON_RADIUS: Number = 5;
+/// Progress a second, of 100.
+const CAPTURE_RATE: Number = 20;
+/// Seconds between two checks of the beacon.
+const TICK: Number = 0.25;
+
+enum Owner {
+    Nobody,
+    Team1,
+    Team2,
+}
+
+global stage: Stage;
+global beacon: Circle;
+global owner: Owner;
+/// Who is capturing the beacon, and how far they are, 0 to 100.
+global capturer: Owner;
+global progress: Number;
+
+fn color_of(who: Owner) -> Color {
+    if who == Owner::Team1 {
+        Color::Team1
+    } else if who == Owner::Team2 {
+        Color::Team2
+    } else {
+        Color::White
+    }
+}
+
+rule "Place the beacon" {
+    wait_until(is_button_held(host_player(), Button::Interact), 9999);
+    beacon = Circle::at(host_player().position(), BEACON_RADIUS);
+    let _ = Fx::follow_live(Effect::Ring, || beacon.center, || BEACON_RADIUS, || color_of(owner));
+    let _ = Marker::over_live(Icon::Flag, || beacon.center + vector(0, 3, 0), || color_of(owner));
+    stage.begin();
+}
+
+/// `team` stands on the beacon alone.
+fn advance(team: Owner) {
+    if owner == team {
+        progress = 0;
+    } else {
+        if capturer != team {
+            capturer = team;
+            progress = 0;
+        }
+        progress += CAPTURE_RATE * TICK;
+        if progress >= 100 {
+            owner = team;
+            progress = 0;
+        }
+    }
+}
+
+rule "Capture" when stage.is_playing() {
+    let ones = beacon.holders(Team::Team1);
+    let twos = beacon.holders(Team::Team2);
+    if ones > 0 && twos == 0 {
+        advance(Owner::Team1);
+    } else if twos > 0 && ones == 0 {
+        advance(Owner::Team2);
+    }
+    wait(TICK);
+    loop_if_condition_is_true();
+}
+
+/// Puts the beacon where the host stands, as the host does in the game.
+fn place() {
+    start_holding_button(host_player(), Button::Interact);
+    wait(0.1);
+    stop_holding_button(host_player(), Button::Interact);
+}
+
+#[test(players: 2)]
+fn the_host_places_the_beacon() {
+    teleport(host_player(), vector(10, 0, 0));
+    wait(0.1);
+    assert(stage.in_setup());
+    place();
+    assert(stage.is_playing());
+    assert(beacon.contains(host_player()));
+    assert_eq(entity_count(), 2, "a ring and an icon");
+}
+
+#[test(players: 2, seconds: 20)]
+fn a_team_alone_on_the_beacon_captures_it() {
+    teleport(players_in_slot(0, Team::Team2), vector(50, 0, 0));
+    place();
+    wait(2);
+    assert(owner == Owner::Nobody);
+    assert(progress > 0);
+    wait(4);
+    assert(owner == Owner::Team1);
+}
+
+#[test(players: 2, seconds: 20)]
+fn nothing_moves_while_both_teams_stand_on_it() {
+    teleport(players_in_slot(0, Team::Team2), host_player().position());
+    place();
+    wait(3);
+    assert_eq(progress, 0);
+}

@@ -280,6 +280,7 @@ on the standard library's `Stage`, `Clock` and `Circle`.
 
 Where to go next:
 
+* [The tutorial](tutorial.md): a small team mode, built and tested in five steps.
 * [The language guide](language.md): every construct.
 * [Diagnostics](diagnostics.md): every error and warning code.
 * [STATUS](STATUS.md): what works, what is verified in game, what is next.

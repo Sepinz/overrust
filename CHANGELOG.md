@@ -19,6 +19,8 @@ version may change the language.
   one array that the mode sorts, where each `score_row` sorts the lobby for
   itself. Three rows in a copy of `examples/flagship` took 34 elements less
   and 18% fewer reevaluations a second.
+* **A tutorial**, [docs/tutorial.md](docs/tutorial.md): a small team mode built
+  in five steps, each a program in `examples/tutorial` with its tests.
 * **`Fx::follow_live`, `Fx::beam_live`, `Marker::over_live`** in `std::entity`
   (unstable): effects, beams and icons whose colour is a closure the game reads
   again, such as a ring in its owner's colour.
