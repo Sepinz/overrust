@@ -7,6 +7,15 @@ version may change the language.
 
 ## [Unreleased]
 
+### Added
+
+* **`std::timer::Clock`** (unstable): a countdown that can pause and go on, in
+  one variable, for a hill or a round clock that stands still in overtime.
+* **`std::round::Stage`** (unstable): setup, regulation, overtime, over and
+  finished, in one variable. `is_playing()` is one comparison for regulation
+  and overtime together. `examples/koth-std` uses both and needs 4 global
+  variables and 6 conditions fewer, for 13 elements more.
+
 ### Fixed
 
 * **`Host Player` is one player in `simulate`, `cost`, `compare` and the

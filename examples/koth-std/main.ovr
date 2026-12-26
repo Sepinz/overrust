@@ -1,9 +1,9 @@
 //! King of the Hill, on the standard library.
 //!
 //! The same mode as `bench/modes/koth/koth.ovr` (the benchmark's
-//! hand-written version), ported onto `std::round::Round`,
-//! `std::timer::Countdown` and `std::zone::Circle`. What did not fit, and
-//! what each workaround costs, is logged in
+//! hand-written version), ported onto `std::round::Stage`,
+//! `std::timer::Clock` and `std::zone::Circle`. What the first port could
+//! not use, and what each workaround cost, is logged in
 //! `docs/research/phase3/koth-port-friction.md`.
 //!
 //! Two teams fight over a hill that moves every HILL_TIME seconds. A team that
@@ -14,8 +14,8 @@
 //!
 //! overrust compare bench/modes/koth/koth.ovr examples/koth-std/main.ovr
 
-use std::round::Round;
-use std::timer::Countdown;
+use std::round::Stage;
+use std::timer::Clock;
 use std::zone::Circle;
 
 const WIN_SCORE: Number = 100;
@@ -24,18 +24,14 @@ const HILL_RADIUS: Number = 6;
 const CAPTURE_RATE: Number = 10;
 const STREAK_BONUS: Number = 3;
 
-/// Setup, playing and over. `Round` has no overtime phase, so overtime is
-/// a flag beside it (friction F1).
-global round: Round = Round::new();
-global overtime: Bool;
+/// Setup, regulation, overtime and over.
+global stage: Stage;
 global hill_positions: Array<Vector>;
 global hill_index: Number;
 /// Where the hill is: its center moves, its radius is HILL_RADIUS.
 global hill: Circle;
-/// Until the hill moves.
-global hill_timer: Countdown;
-/// The whole seconds `hill_timer` had left when overtime began.
-global hill_left: Number;
+/// Until the hill moves; paused in overtime.
+global hill_timer: Clock;
 global owner: Number; // 0 = neutral, 1 = team 1, 2 = team 2
 global progress: Number; // capture progress 0..100 of `capturer`
 global capturer: Number;
@@ -63,11 +59,6 @@ fn team_number(p: Player) -> Number {
 
 fn owner_color() -> Color {
     (if owner == 1 { Color::Team1 } else if owner == 2 { Color::Team2 } else { Color::White })
-}
-
-/// Playing, and not in overtime: the original's `Phase::Playing`.
-fn in_play() -> Bool {
-    round.is_playing() && !overtime
 }
 
 #[subroutine(global)]
@@ -151,10 +142,7 @@ rule "Setup: hills and global HUD" {
     create_hud_text(
         all_players(),
         null,
-        format!(
-            "Hill moves in {} s",
-            (if overtime { hill_left } else { hill_timer.seconds_left() }),
-        ),
+        format!("Hill moves in {} s", hill_timer.seconds_left()),
         null,
         HudLocation::Top,
         2,
@@ -189,7 +177,7 @@ rule "Setup: hills and global HUD" {
         SpectatorVisibility::DefaultVisibility,
     );
     set_match_time(1200);
-    round.begin();
+    stage.begin();
 }
 
 rule "Player joined: personal HUD" on each_player(team: All, player: All) {
@@ -214,7 +202,7 @@ rule "Player joined: personal HUD" on each_player(team: All, player: All) {
 // ------------------------------------------------------------- hill presence
 
 rule "Enter hill" on each_player(team: All, player: All)
-    when in_play() && event_player().is_alive() && hill.contains(event_player()) {
+    when stage.in_regulation() && event_player().is_alive() && hill.contains(event_player()) {
     on_hill = true;
     small_message(event_player(), "You are on the hill");
 }
@@ -242,7 +230,7 @@ rule "Time on hill" on each_player(team: All, player: All) when on_hill {
 
 // --------------------------------------------------------------- capture logic
 
-rule "Count players on hill" when round.is_playing() {
+rule "Count players on hill" when stage.is_playing() {
     // `holders` counts every living player in the circle; the original
     // counted players flagged `on_hill` (friction F3).
     count1 = hill.holders(Team::Team1);
@@ -252,7 +240,7 @@ rule "Count players on hill" when round.is_playing() {
     loop_if_condition_is_true();
 }
 
-rule "Capture progress" when in_play() && !contested && (count1 > 0 || count2 > 0) {
+rule "Capture progress" when stage.in_regulation() && !contested && (count1 > 0 || count2 > 0) {
     let team = if count1 > 0 { 1 } else { 2 };
     if team == owner {
         progress = 0;
@@ -281,14 +269,14 @@ rule "Capture progress" when in_play() && !contested && (count1 > 0 || count2 > 
     loop_if_condition_is_true();
 }
 
-rule "Contested" when in_play() && contested {
+rule "Contested" when stage.in_regulation() && contested {
     small_message(all_players(), "The hill is contested!");
     play_effect(all_players(), PlayEffect::BadExplosion, Color::Red, hill.center, hill.radius);
     wait(2);
     loop_if_condition_is_true();
 }
 
-rule "Score" when round.is_playing() && owner != 0 {
+rule "Score" when stage.is_playing() && owner != 0 {
     wait(1, WaitBehavior::AbortWhenFalse);
     if !contested {
         if owner == 1 {
@@ -303,7 +291,7 @@ rule "Score" when round.is_playing() && owner != 0 {
 // Waits on the countdown rather than testing it in the condition: a
 // condition that reads the clock is checked every tick (friction F2).
 // Overtime aborts the waits; the rule starts again when it ends.
-rule "Hill moves" when in_play() {
+rule "Hill moves" when stage.in_regulation() {
     if hill_timer.remaining() > 10 {
         wait(hill_timer.remaining() - 10, WaitBehavior::AbortWhenFalse);
         small_message(all_players(), "The hill moves in 10 seconds");
@@ -316,32 +304,34 @@ rule "Hill moves" when in_play() {
 
 // ------------------------------------------------------------------ endgame
 
-// A countdown cannot pause: overtime keeps the whole seconds left, shows
-// them, and starts the countdown again from them (friction F2).
-rule "Overtime" when in_play() && match_time() < 30 && contested {
-    hill_left = hill_timer.seconds_left();
-    overtime = true;
+// The hill stands still in overtime, and so does its clock.
+rule "Overtime" when stage.in_regulation() && match_time() < 30 && contested {
+    hill_timer.pause();
+    stage.overtime();
     big_message(all_players(), "OVERTIME");
     set_match_time(30);
     wait_until(!contested, 30);
-    overtime = false;
-    hill_timer.start(hill_left);
+    // A team may have won meanwhile.
+    if stage.in_overtime() {
+        hill_timer.resume();
+        stage.begin();
+    }
 }
 
-rule "Team 1 wins" when !round.is_over() && score1 >= WIN_SCORE {
-    round.end();
+rule "Team 1 wins" when !stage.is_over() && score1 >= WIN_SCORE {
+    stage.finish();
     big_message(all_players(), format!("Team 1 wins {} to {}", score1, score2));
     declare_team_victory(Team::Team1);
 }
 
-rule "Team 2 wins" when !round.is_over() && score2 >= WIN_SCORE {
-    round.end();
+rule "Team 2 wins" when !stage.is_over() && score2 >= WIN_SCORE {
+    stage.finish();
     big_message(all_players(), format!("Team 2 wins {} to {}", score2, score1));
     declare_team_victory(Team::Team2);
 }
 
-rule "Time up" when in_play() && match_time() <= 0 {
-    round.end();
+rule "Time up" when stage.in_regulation() && match_time() <= 0 {
+    stage.finish();
     if score1 > score2 {
         declare_team_victory(Team::Team1);
     } else if score2 > score1 {
@@ -379,7 +369,7 @@ rule "Died" on died(team: All, player: All) {
     reset_player();
 }
 
-rule "Leaderboard" when !round.in_setup() {
+rule "Leaderboard" when !stage.in_setup() {
     leader = all_players().sorted(|p| p.hill_time).last();
     for p in all_players().filter(|p| p.hill_time > 0) {
         if p.hill_time >= leader.hill_time - 5 && p != leader {

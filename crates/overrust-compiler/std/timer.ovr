@@ -81,6 +81,97 @@ impl Countdown {
     }
 }
 
+/// A countdown that can pause: for a hill, a payload or a round clock that
+/// stands still in overtime or while a fight is on. One variable, like a
+/// [`Countdown`]; use that where nothing pauses, its tests are cheaper.
+/// Declared with no initial value it has ended.
+///
+/// **Unstable**: its names may change until modes outside this project
+/// have used it.
+///
+/// To act when it ends, wait on it in the actions, so the game does not
+/// check the clock every tick, and look again after the wait, because the
+/// clock may have been given more time meanwhile:
+///
+/// ```
+/// use std::round::Stage;
+/// use std::timer::Clock;
+/// global stage: Stage;
+/// global clock: Clock;
+/// rule "Kick-off" { clock.start(120); stage.begin(); }
+/// rule "Time" when stage.is_playing() && !clock.is_paused() {
+///     wait(clock.remaining(), WaitBehavior::AbortWhenFalse);
+///     if clock.is_done() { stage.end(); }
+///     loop_if_condition_is_true();
+/// }
+/// ```
+///
+/// Start the clock before play begins, as here: one never started has
+/// ended. A pause ends the wait and `resume` begins it again, but `stop`,
+/// or a `start` with less time, does not wake it: it still waits as long as
+/// it meant to.
+pub struct Clock {
+    // While it runs or has ended, the moment it ends (0 or more). While it
+    // is paused, minus the seconds left (below 0).
+    end: Number,
+}
+
+impl Clock {
+    /// A clock paused with `seconds` left (0 or less: one that has ended).
+    /// `resume` starts it.
+    pub fn held(seconds: Number) -> Self {
+        Clock { end: -max(0, seconds) }
+    }
+    /// Starts it again: it ends `seconds` from now, whether or not it was
+    /// paused.
+    pub fn start(&mut self, seconds: Number) {
+        self.end = total_time_elapsed() + max(0, seconds);
+    }
+    /// Ends it now.
+    pub fn stop(&mut self) {
+        self.end = 0;
+    }
+    /// Stops the time where it is. Nothing happens to a clock that is
+    /// paused or has ended.
+    pub fn pause(&mut self) {
+        // Of a clock that has ended this gives a moment from 0 to now: ended.
+        if self.end > 0 {
+            self.end = total_time_elapsed() - self.end;
+        }
+    }
+    /// Goes on from where it was paused. Nothing happens to a clock that is
+    /// not paused.
+    pub fn resume(&mut self) {
+        if self.end < 0 {
+            self.end = total_time_elapsed() - self.end;
+        }
+    }
+    /// Seconds left, running or paused; 0 once it has ended.
+    pub fn remaining(&self) -> Number {
+        max(0, max(-self.end, self.end - total_time_elapsed()))
+    }
+    /// Whole seconds left, rounded up, for showing, as
+    /// [`Countdown::seconds_left`]; it stands still while paused.
+    pub fn seconds_left(&self) -> Number {
+        round_to_integer(
+            max(0, max(-self.end, self.end - total_time_elapsed()) - 0.001),
+            Rounding::Up,
+        )
+    }
+    /// Whether it is paused with time left.
+    pub fn is_paused(&self) -> Bool {
+        self.end < 0
+    }
+    /// Whether the time is going down: not paused, not ended.
+    pub fn is_running(&self) -> Bool {
+        total_time_elapsed() < self.end
+    }
+    /// Whether it has ended (a paused clock has not).
+    pub fn is_done(&self) -> Bool {
+        self.end >= 0 && total_time_elapsed() >= self.end
+    }
+}
+
 /// An ability cooldown: ready, or cooling down until a moment.
 pub struct Cooldown {
     until: Number,
