@@ -172,8 +172,8 @@ if ui::texts_fit(1) {
 
 *As implemented* (std::entity, after the 2026-12-13 review): the text
 handles have no `adopt()`. `Hud::create(|| create_hud_text(..))` runs the
-action only while `Text Count` is below 128 and names the new text only if
-`Text Count` rose by one, so neither the cap nor id reuse can hand it
+action and names the new text only if `Text Count` rose by one (until
+2026-12-26 it also ran it only below 128), so neither the cap nor id reuse can hand it
 another text; see docs/std/entity.md, "Handles".
 
 **The adopt hazard.** The handle's kind is *asserted* by the author, not

@@ -1,8 +1,8 @@
 //! `dead-temp`: a local written and never read.
 //!
-//! `let _ = top(|| ..)` inlines `std::entity::checked_text`, whose `id`
-//! is set to Null and, if the text was made, to `Last Text ID`: two
-//! assignments and an `If` around the second, which nothing reads. A local
+//! `let _ = make(|| ..)`, of a text maker whose `id` is set to Null and, if
+//! the text was made, to `Last Text ID`, leaves two assignments and an `If`
+//! around the second, which nothing reads. A local
 //! is one variable of one rule (or subroutine) until allocation, so no
 //! read anywhere means none on any path, whatever `If`, `Else`, loops,
 //! `Break` or a wait lie between: every assignment to it can go.

@@ -79,25 +79,25 @@ elements are in the caller's: price those calls with this table.
 | `fn Marker::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Marker::destroy(&mut self)` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn Marker::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
-| `fn Hud::create(make: fn()) -> Self` | 35 | 2 | 1 | 1 | 0 | fixed |
+| `fn Hud::create(make: fn()) -> Self` | 24 | 1 | 1 | 1 | 0 | fixed |
 | `fn Hud::none() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
 | `fn Hud::raw(&self) -> Any` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Hud::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Hud::destroy(&mut self)` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn Hud::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
-| `fn WorldText::create(make: fn()) -> Self` | 38 | 2 | 1 | 1 | 0 | fixed |
+| `fn WorldText::create(make: fn()) -> Self` | 27 | 1 | 1 | 1 | 0 | fixed |
 | `fn WorldText::none() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldText::raw(&self) -> Any` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldText::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldText::destroy(&mut self)` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldText::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
-| `fn HudBar::create(make: fn()) -> Self` | 35 | 2 | 1 | 1 | 0 | fixed |
+| `fn HudBar::create(make: fn()) -> Self` | 24 | 1 | 1 | 1 | 0 | fixed |
 | `fn HudBar::none() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
 | `fn HudBar::raw(&self) -> Any` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn HudBar::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn HudBar::destroy(&mut self)` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn HudBar::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
-| `fn WorldBar::create(make: fn()) -> Self` | 40 | 2 | 1 | 1 | 0 | fixed |
+| `fn WorldBar::create(make: fn()) -> Self` | 29 | 1 | 1 | 1 | 0 | fixed |
 | `fn WorldBar::none() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldBar::raw(&self) -> Any` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldBar::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
@@ -123,7 +123,7 @@ elements are in the caller's: price those calls with this table.
 | `fn entities_fit(n: Number, reserve: Number) -> Bool` | 11 | 0 | 0 | 0 | 0 | fixed |
 | `fn texts_free(reserve: Number) -> Number` | 7 | 0 | 0 | 0 | 0 | fixed |
 | `fn texts_fit(n: Number, reserve: Number) -> Bool` | 11 | 0 | 0 | 0 | 0 | fixed |
-| `fn checked_text(make: fn()) -> TextId` | 35 | 2 | 1 | 1 | 0 | fixed |
+| `fn checked_text(make: fn()) -> TextId` | 24 | 1 | 1 | 1 | 0 | fixed |
 | `fn Throttle::calm() -> Self` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Throttle::update(&mut self, busy: Number, over: Number, gap: Number)` | 65 | 5 | 0 | 0 | 0 | fixed |
 | `fn Throttle::observe(&mut self, reading: Number, busy: Number, over: Number, gap: Number)` | 66 | 5 | 0 | 0 | 0 | fixed |
@@ -243,20 +243,20 @@ elements are in the caller's: price those calls with this table.
 
 | Function | Elements | Variables | Strings | Texts | Entities | Arguments |
 |---|---:|---:|---:|---:|---:|---|
-| `fn top(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 38 | 4 | 0 | 1 | 0 | fixed |
-| `fn top_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 37 | 4 | 0 | 1 | 0 | fixed |
-| `fn left(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 38 | 4 | 0 | 1 | 0 | fixed |
-| `fn left_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 37 | 4 | 0 | 1 | 0 | fixed |
-| `fn right(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 38 | 4 | 0 | 1 | 0 | fixed |
-| `fn right_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 37 | 4 | 0 | 1 | 0 | fixed |
-| `fn panel_left(title: fn() -> Any, line1: fn() -> Any, line2: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 40 | 4 | 0 | 1 | 0 | fixed |
-| `fn panel_left_for(to: fn() -> Any, title: fn() -> Any, line1: fn() -> Any, line2: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 39 | 4 | 0 | 1 | 0 | fixed |
-| `fn bar_top(value: fn() -> Number, label: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> HudBar` | 38 | 4 | 0 | 1 | 0 | fixed |
-| `fn bar_at(at: fn() -> Vector, value: fn() -> Number, label: fn() -> Any, color: Color = Color::White) -> WorldBar` | 36 | 3 | 0 | 1 | 0 | fixed |
-| `fn label_at(at: fn() -> Vector, text: fn() -> Any, scale: Number = 1.5, color: Color = Color::White) -> WorldText` | 37 | 4 | 0 | 1 | 0 | fixed |
-| `fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White, base: Number = 10) -> Hud` | 82 | 5 | 1 | 1 | 0 | depends on arguments: reads `key` 3 times |
+| `fn top(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 27 | 3 | 0 | 1 | 0 | fixed |
+| `fn top_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 26 | 3 | 0 | 1 | 0 | fixed |
+| `fn left(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 27 | 3 | 0 | 1 | 0 | fixed |
+| `fn left_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 26 | 3 | 0 | 1 | 0 | fixed |
+| `fn right(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 27 | 3 | 0 | 1 | 0 | fixed |
+| `fn right_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 26 | 3 | 0 | 1 | 0 | fixed |
+| `fn panel_left(title: fn() -> Any, line1: fn() -> Any, line2: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 29 | 3 | 0 | 1 | 0 | fixed |
+| `fn panel_left_for(to: fn() -> Any, title: fn() -> Any, line1: fn() -> Any, line2: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud` | 28 | 3 | 0 | 1 | 0 | fixed |
+| `fn bar_top(value: fn() -> Number, label: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> HudBar` | 27 | 3 | 0 | 1 | 0 | fixed |
+| `fn bar_at(at: fn() -> Vector, value: fn() -> Number, label: fn() -> Any, color: Color = Color::White) -> WorldBar` | 25 | 2 | 0 | 1 | 0 | fixed |
+| `fn label_at(at: fn() -> Vector, text: fn() -> Any, scale: Number = 1.5, color: Color = Color::White) -> WorldText` | 26 | 3 | 0 | 1 | 0 | fixed |
+| `fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White, base: Number = 10) -> Hud` | 71 | 4 | 1 | 1 | 0 | depends on arguments: reads `key` 3 times |
 | `fn ranked(key: fn(Player) -> Number) -> Array<Player>` | 9 | 0 | 0 | 0 | 0 | fixed |
-| `fn board_row(rank: Number, board: fn() -> Array<Player>, key: fn(Player) -> Number, color: Color = Color::White, base: Number = 10) -> Hud` | 68 | 5 | 1 | 1 | 0 | depends on arguments: reads `board` 2 times |
+| `fn board_row(rank: Number, board: fn() -> Array<Player>, key: fn(Player) -> Number, color: Color = Color::White, base: Number = 10) -> Hud` | 57 | 4 | 1 | 1 | 0 | depends on arguments: reads `board` 2 times |
 
 ## `std::vec`
 

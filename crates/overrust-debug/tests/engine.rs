@@ -1420,39 +1420,60 @@ fn a_name_read_in_a_variable_shows_until_that_changes() {
 }
 
 /// `dead-temp` takes `kept`, which leaves `back` one read: `inline-locals`
-/// takes it too, and it is `ga` until the loop changes that.
+/// takes it too, and it is `ga` until the loop changes that. `top` holds
+/// its id in a local set twice, as `std::entity::checked_text` did until
+/// 2026-12-26; with the library's own the local may show, and then with
+/// its own value.
 #[test]
 fn a_local_taken_after_a_removed_read_does_not_show_a_later_value() {
-    let src = "\
+    let held = "fn top(line: fn() -> Any) -> Hud { let before = text_count(); let mut id: Any = null; \
+         if before < 128 { create_hud_text(visible_to: all_players(), header: line()); \
+         if text_count() == before + 1 { id = last_text_id(); } } Hud { id: id } }";
+    for (top, held) in [(held, true), ("use std::ui::top;", false)] {
+        let src = format!(
+            "\
 use std::entity::Hud;
-use std::ui::top;
+{top}
 global ga: Number = 3;
 global gb: Number = 0;
 global hud: Hud = Hud::none();
-rule \"r\" {
-    for turn in 0..2 {
-        hud = top(|| format!(\"{}\", gb));
+rule \"r\" {{
+    for turn in 0..2 {{
+        hud = top(|| format!(\"{{}}\", gb));
         let back = ga;
         ga = back;
-        for i in 0..2 {
+        for i in 0..2 {{
             ga += 5;
-        }
+        }}
         let mut kept = back;
         wait(0.3);
-    }
-}
-";
-    let target = Target {
-        optimize: true,
-        ..Target::default()
-    };
-    let mut d = start(src, target, &[12, 15]);
-    for line in [12, 12, 15, 12, 12, 15] {
-        let s = d.stop().expect("a stop");
-        assert_eq!(s.at.as_ref().unwrap().line, line);
-        let v = named(&d.scope(s.thread, "Locals"), "back").value.clone();
-        assert!(v.contains("not live"), "{line}: {v}");
-        d.s.resume(Resume::Continue);
+    }}
+}}
+"
+        );
+        let target = Target {
+            optimize: true,
+            ..Target::default()
+        };
+        let mut d = start(&src, target, &[12, 15]);
+        for (line, own) in [
+            (12, "3"),
+            (12, "3"),
+            (15, "3"),
+            (12, "13"),
+            (12, "13"),
+            (15, "13"),
+        ] {
+            let s = d.stop().expect("a stop");
+            assert_eq!(s.at.as_ref().unwrap().line, line);
+            let v = named(&d.scope(s.thread, "Locals"), "back").value.clone();
+            println!("{held} {line}: {v}");
+            assert!(
+                v.contains("not live") || (!held && v == own),
+                "{line}: {v}, its own value is {own}"
+            );
+            d.s.resume(Resume::Continue);
+        }
     }
 }
 

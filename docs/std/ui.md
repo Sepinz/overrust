@@ -248,7 +248,7 @@ rule "HUD" when !hud_made && texts_fit(HUD_TEXTS, 0) {
 **Every `ui` function adopts safely.** Each creates through
 `Hud::create`, `HudBar::create`, `WorldBar::create` or
 `WorldText::create`, which call `std::entity::checked_text`: it reads
-`Text Count`, creates only below 128, and names the new text only if the
+`Text Count`, creates, and names the new text only if the
 count rose by exactly one across the creation; otherwise it returns none
 (`is_none()`). That is not caution: at the text cap the game refuses the
 text and keeps the **previous** `Last Text ID` (measured for HUD texts,
@@ -258,9 +258,10 @@ in a full pool (which destroys it at once), would remove that text. A text
 created by hand with the catalog needs the same check: pass the creation
 to `checked_text` or to the handle's `create`.
 
-The cap check before the creation is not needed for correctness, since
-the count-rise check alone gives none for a refused creation: it saves
-issuing a creation the game would refuse.
+There is no test for room before the creation: the count-rise check alone
+gives none for a refused one, and refused creations did nothing else in
+game (L1: 72 of 200). A rule that tries again until it has its text would
+issue one at every try, so give it `texts_fit(1, 0)` as a condition.
 
 The basis of the count-rise check is **derived, not measured**: that no
 other rule runs between the count read and the check, because rules do
@@ -468,30 +469,26 @@ strings inside the closures a caller passes (its Strings column is 0 for
 
 With constant options, as a mode writes them, each as an assignment to a
 handle, measured with `overrust stats` against the same program without
-the call:
+the call (2026-12-26):
 
 | Call | Elements | Variables | Text slots |
 |---|---:|---:|---:|
-| `h = top(\|\| format!("Score {}", s))` | 33 | 2 shared temporaries | 1 |
-| the same with `sort: 1, color: Color::Red` | 33 | 2 shared | 1 |
-| `let _ = top(\|\| format!("Score {}", s))` | 29 | 2 shared | 1 |
-| `h = left_for(\|\| event_player(), \|\| .., sort: 2)` in an `each_player` rule | 34 | 2 shared (player variables) | **1 per player** |
-| `h = left(\|\| format!("Kills: {}", local_player().k))` | 34 | 2 shared | **1** |
-| `h = panel_left(\|\| "Objective", \|\| "Hold the hill", \|\| format!("{} s", local_player().k), sort: 1)` | 42 | 2 shared | 1 |
-| `h = score_row(1, \|p\| p.k)` | 64 | 2 shared | 1 |
-| `hb = bar_top(\|\| s, \|\| "Capture", sort: 3)` | 32 | 2 shared | 1 |
-| `wb = bar_at(\|\| v, \|\| s, \|\| "Hill")` | 33 | 2 shared | 1 |
-| `wt = label_at(\|\| v, \|\| "Hill")` | 31 | 2 shared | 1 |
+| `h = top(\|\| format!("Score {}", s))` | 24 | 1 shared temporary | 1 |
+| the same with `sort: 1, color: Color::Red` | 23 | 1 shared | 1 |
+| `let _ = top(\|\| format!("Score {}", s))` | 12 | 0 | 1 |
+| `h = left_for(\|\| event_player(), \|\| .., sort: 2)` in an `each_player` rule | 24 | 1 shared (player variable) | **1 per player** |
+| `h = left(\|\| format!("Kills: {}", local_player().k))` | 25 | 1 shared | **1** |
+| `h = panel_left(\|\| "Objective", \|\| "Hold the hill", \|\| format!("{} s", local_player().k), sort: 1)` | 32 | 1 shared | 1 |
+| `h = score_row(1, \|p\| p.k)` | 53 | 1 shared | 1 |
+| `hb = bar_top(\|\| s, \|\| "Capture", sort: 3)` | 23 | 1 shared | 1 |
+| `wb = bar_at(\|\| v, \|\| s, \|\| "Hill")` | 24 | 1 shared | 1 |
+| `wt = label_at(\|\| v, \|\| "Hill")` | 22 | 1 shared | 1 |
 | `n = texts_free(8)` / `if texts_fit(3, 8) { .. }` | 4 / 10 | 0 | 0 |
 | for comparison: `create_hud_text(..)`, then the id from `Last Text ID`, unchecked (wrong at the cap) | 13 | 0 | 1 |
 
-The checked creation (the count read, the cap check, the count-rise check
-and the id held until it is known) costs 20 elements and two shared
-temporaries over the unchecked catalog call; the temporaries are
-variables other rules reuse, not new state. RFC 0002 measured 22
-elements and one temporary for `top`: its guard was the count-before
-check alone. The count-rise check, added after the RFC, is the other 11
-elements and the second temporary. The example's U1 is 2 + 49 elements
+The checked creation (the count read and the count-rise check) costs 11
+elements, one action and a shared temporary over the unchecked catalog
+call; the temporary is a variable other rules reuse, not new state. The example's U1 is 2 + 49 elements
 (`overrust stats examples/ui/main.ovr`).
 
 **Server work** is re-evaluation, and the mode's expressions decide it.
@@ -511,7 +508,7 @@ library does not wait for you.
 
 | Situation | What happens | What the library does |
 |---|---|---|
-| The text pool is full | nothing is created; Last Text ID **keeps the previous text's id** (L1, HUD texts, game 2.25.1) | every function creates only below 128 and names the text only if `Text Count` rose by one, else returns none; it never adopts after a refused creation. `texts_fit(n, reserve)` checks for several at once |
+| The text pool is full | nothing is created; Last Text ID **keeps the previous text's id** (L1, HUD texts, game 2.25.1) | every function names the text only if `Text Count` rose by one, else returns none; it never adopts after a refused creation. `texts_fit(n, reserve)` checks for several at once |
 | A text no one can see | still one slot (E1c, HUD texts) | `destroy()` frees it |
 | A per-player text, full lobby | one slot per player (E1a) | one `local_player()` text instead, where the layout is the same for all (per-viewer values assumed) |
 | A player dies or respawns | nothing removed (E5b, E5c, bots) | nothing to do |
