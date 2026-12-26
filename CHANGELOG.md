@@ -18,6 +18,11 @@ version may change the language.
   few elements different, because a move is judged by the right figures.
 * **`Chase ... Over Time` takes its first step at the pace of the others** in
   the simulator. It was one tick ahead and arrived a tick early.
+* **`If-Then-Else` counts the work of both branches** in the simulator, as the
+  game evaluates both (read in game with one kind of probe). It counted only
+  the branch taken, so work figures of programs that use it were too low.
+  Results of a run do not change. Guarding costly work with `If-Then-Else`
+  does not save it; `If` does.
 
 ## [1.0.0-rc.9] - 2026-12-25
 
