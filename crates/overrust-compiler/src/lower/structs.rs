@@ -175,6 +175,11 @@ impl<'a> Lowerer<'a> {
                 self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
                 continue;
             }
+            if let ItemKind::Enum { name, .. } = &item.kind {
+                self.plain_enums
+                    .insert((ast.packages.of(name.span), name.sym), ());
+                continue;
+            }
             let ItemKind::Struct {
                 name,
                 fields,
@@ -222,7 +227,16 @@ impl<'a> Lowerer<'a> {
     /// Whether a written type names a struct (or an array of one).
     pub(crate) fn names_struct(&self, t: &overrust_syntax::ast::Type) -> bool {
         match &t.kind {
-            TypeKind::Named(id) => matches!(self.item(id), Some(ItemRef::Struct(_))),
+            TypeKind::Named(id) => {
+                let packages = &self.ast.packages;
+                let key = packages.resolve(id.sym, id.span, |p, s| {
+                    self.items.contains_key(&(p, s)) || self.plain_enums.contains_key(&(p, s))
+                });
+                matches!(
+                    key.and_then(|k| self.items.get(&k)),
+                    Some(ItemRef::Struct(_))
+                )
+            }
             TypeKind::Array(inner) => self.names_struct(inner),
             TypeKind::Generic { name, .. } => {
                 matches!(self.item(name), Some(ItemRef::Struct(_)))

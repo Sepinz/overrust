@@ -18,6 +18,9 @@ version may change the language.
 
 ### Fixed
 
+* **A program's own `enum` hides an imported struct of its name**, as its own
+  struct already did: with `use std::timer::*;`, a variable of its own
+  `enum Cooldown` was taken for `std::timer::Cooldown` and refused (E0333).
 * **`Host Player` is one player in `simulate`, `cost`, `compare` and the
   profile the compiler optimises with**: the first of the world who is not a
   bot, and nobody before the players join. It was another player each tick, so
