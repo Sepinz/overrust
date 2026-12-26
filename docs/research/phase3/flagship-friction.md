@@ -235,6 +235,9 @@ playing and over, so `overtime` and `match_over` are flags beside it, and
   the per-player condition checked every tick, where `Round` has one phase
   value for both. So the fixed phase set is cheaper in work here and
   dearer in variables.
+- **Since then (2026-12-26):** `std::round::Stage` does this in one variable.
+  In a copy of the mode it saves 3 global variables and 1 condition for 3
+  elements, and the mode's tests pass. The example itself is unchanged.
 - Fix: as koth F1 (a phase set the mode chooses), but keep a cheap
   "in play" test: a phase enum with a range check, or overtime as a flag
   of the playing phase, which is what `Round` plus a flag amounts to.

@@ -204,6 +204,19 @@ rule "Start" when round.in_setup() && round.phase_time() >= 10 { round.begin(); 
 * `Round::fn in_setup(&self) -> Bool`: Whether the round is in setup.
 * `Round::fn is_playing(&self) -> Bool`: Whether the round is being played.
 * `Round::fn is_over(&self) -> Bool`: Whether the round has ended.
+* `struct Stage`: Which stage a match is in, for a mode with overtime or an end after several rounds: setup, playing (regulation, then maybe overtime), over, and finished. One variable, and [`Stage::is_playing`] is one comparison for regulation and overtime together, so a condition checked every tick may read it. Declared with no initial value it is in setup.  It keeps no round number and no clock: a mode that counts rounds declares a number of its own, and pays for it only then. A mode that wants both and has no overtime uses [`Round`].  **Unstable**: its names may change until modes outside this project have used it.  ``` use std::round::Stage; global stage: Stage; rule "Start" when stage.in_setup() { wait(10); stage.begin(); } ```
+* `Stage::fn setup() -> Self`: In setup, as a stage given no initial value is.
+* `Stage::fn begin(&mut self)`: Starts play, or goes back to regulation from overtime. It does so from any stage: a rule that waited meanwhile asks `in_overtime()` first, or it starts a match again that was won while it waited.
+* `Stage::fn overtime(&mut self)`: Goes into overtime, which still counts as playing.
+* `Stage::fn end(&mut self)`: Ends the round.
+* `Stage::fn finish(&mut self)`: Ends the match: over, with no next round to come. A mode of one round calls this and never `end`, after which `is_finished` stays false.
+* `Stage::fn next(&mut self)`: Back to setup, for the next round.
+* `Stage::fn in_setup(&self) -> Bool`: Whether it is in setup.
+* `Stage::fn is_playing(&self) -> Bool`: Whether it is being played, in regulation or in overtime.
+* `Stage::fn in_regulation(&self) -> Bool`: Whether it is being played and not in overtime.
+* `Stage::fn in_overtime(&self) -> Bool`: Whether it is in overtime.
+* `Stage::fn is_over(&self) -> Bool`: Whether the round has ended (true once the match has, too).
+* `Stage::fn is_finished(&self) -> Bool`: Whether the match has ended.
 
 <a id="stdmod-timer"></a>
 ## `std::timer`
@@ -237,6 +250,17 @@ not free. Read it after something else that rules a player out first.
 * `Countdown::fn is_done(&self) -> Bool`: Whether it has ended.
 * `Countdown::fn extend(&mut self, seconds: Number)`: Adds `seconds` to a running countdown (subtracts, if negative). It moves the end whether or not the countdown is running, so on one that has ended it starts it again if the new end lies ahead.
 * `Countdown::fn show(&self, label: String)`: Shows `label` and the whole seconds left to everyone, at the top of the screen, for as long as the match lasts. It reads the countdown itself, so it follows every `start`, `stop` and `extend`, and the match clock does the counting: no rule runs each second.
+* `struct Clock`: A countdown that can pause: for a hill, a payload or a round clock that stands still in overtime or while a fight is on. One variable, like a [`Countdown`]; use that where nothing pauses, its tests are cheaper. Declared with no initial value it has ended.  **Unstable**: its names may change until modes outside this project have used it.  To act when it ends, wait on it in the actions, so the game does not check the clock every tick, and look again after the wait, because the clock may have been given more time meanwhile:  ``` use std::round::Stage; use std::timer::Clock; global stage: Stage; global clock: Clock; rule "Kick-off" { clock.start(120); stage.begin(); } rule "Time" when stage.is_playing() && !clock.is_paused() { wait(clock.remaining(), WaitBehavior::AbortWhenFalse); if clock.is_done() { stage.end(); } loop_if_condition_is_true(); } ```  Start the clock before play begins, as here: one never started has ended. A pause ends the wait and `resume` begins it again, but `stop`, or a `start` with less time, does not wake it: it still waits as long as it meant to.
+* `Clock::fn held(seconds: Number) -> Self`: A clock paused with `seconds` left (0 or less: one that has ended). `resume` starts it.
+* `Clock::fn start(&mut self, seconds: Number)`: Starts it again: it ends `seconds` from now, whether or not it was paused.
+* `Clock::fn stop(&mut self)`: Ends it now.
+* `Clock::fn pause(&mut self)`: Stops the time where it is. Nothing happens to a clock that is paused or has ended.
+* `Clock::fn resume(&mut self)`: Goes on from where it was paused. Nothing happens to a clock that is not paused.
+* `Clock::fn remaining(&self) -> Number`: Seconds left, running or paused; 0 once it has ended.
+* `Clock::fn seconds_left(&self) -> Number`: Whole seconds left, rounded up, for showing, as [`Countdown::seconds_left`]; it stands still while paused.
+* `Clock::fn is_paused(&self) -> Bool`: Whether it is paused with time left.
+* `Clock::fn is_running(&self) -> Bool`: Whether the time is going down: not paused, not ended.
+* `Clock::fn is_done(&self) -> Bool`: Whether it has ended (a paused clock has not).
 * `struct Cooldown`: An ability cooldown: ready, or cooling down until a moment.
 * `Cooldown::fn ready() -> Self`: A cooldown that is ready now.
 * `Cooldown::fn start(&mut self, seconds: Number)`: Uses it: ready again `seconds` from now.

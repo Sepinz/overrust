@@ -20,7 +20,7 @@
 //! anything after the hill's first move. A second probe moves the hill
 //! every 20 s and contests it in overtime, and checks when and where the
 //! port's hill moves: the countdown, `spawn_hill` after a move, the wrap
-//! back to the first hill, and the countdown started again after overtime.
+//! back to the first hill, and the clock resumed after overtime.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -240,11 +240,11 @@ fn the_port_moves_the_hill_on_time_through_overtime() {
     };
     // Every 1,250 ticks (20 s) exactly, through all four hills.
     let moves = [(0, "1/4"), (1250, "2/4"), (2500, "3/4"), (3750, "4/4")];
-    // Overtime at 72.2 s keeps the whole seconds left (8) and starts the
-    // countdown again from them when it ends, so the wrap back to the
-    // first hill comes after 80 s, not at it.
-    let contested = [(4512, "OT"), (4704, "OT"), (5112, "1/4")];
-    let once = [(4512, "OT"), (5253, "1/4")];
+    // Overtime at 72.2 s pauses the clock with 7.8 s left, and it goes on
+    // from there, so the wrap back to the first hill comes after 80 s by
+    // as long as the overtime lasted.
+    let contested = [(4512, "OT"), (4704, "OT"), (5097, "1/4")];
+    let once = [(4512, "OT"), (5240, "1/4")];
     // In brawl the contest never forms: no overtime, and the hill keeps
     // its 20 s.
     let brawl = [(5000, "1/4"), (6250, "2/4")];
@@ -258,4 +258,40 @@ fn the_port_moves_the_hill_on_time_through_overtime() {
         let want = ev(&[&moves[..], after].concat());
         assert_eq!(hill_events(&d, &port, world), want, "in `{world}`");
     }
+}
+
+/// Team 1 reaches the winning score a second into overtime. The overtime
+/// rule is still waiting then, and must not put the match back into play.
+#[test]
+fn a_match_won_in_overtime_stays_won() {
+    let port = replace(
+        &read("examples/koth-std/main.ovr"),
+        "match_time()",
+        "probe_clock()",
+    ) + ROTATION
+        + r#"
+rule "Probe: a win in overtime" when stage.in_overtime() {
+    wait(1);
+    score1 = WIN_SCORE;
+}
+"#;
+    let d = dir("won");
+    let p = d.0.join("won.ovr");
+    std::fs::write(&p, port).unwrap();
+    let out = Command::new(EXE)
+        .arg("simulate")
+        .arg(&p)
+        .args(["--json", "--seconds", "110"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json = String::from_utf8_lossy(&out.stdout);
+    assert!(json.contains("\"OVERTIME\""), "overtime began");
+    // Back in play, the match would be won a second time.
+    let wins = json.matches("\"Declare Team Victory\"").count();
+    assert_eq!(wins, 1);
 }

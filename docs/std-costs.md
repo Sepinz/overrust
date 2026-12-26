@@ -176,6 +176,18 @@ elements are in the caller's: price those calls with this table.
 | `fn Round::in_setup(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
 | `fn Round::is_playing(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
 | `fn Round::is_over(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::setup() -> Self` | 2 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::begin(&mut self)` | 2 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::overtime(&mut self)` | 2 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::end(&mut self)` | 2 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::finish(&mut self)` | 2 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::next(&mut self)` | 2 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::in_setup(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::is_playing(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::in_regulation(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::in_overtime(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::is_over(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stage::is_finished(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
 
 ## `std::timer`
 
@@ -191,6 +203,16 @@ elements are in the caller's: price those calls with this table.
 | `fn Countdown::is_done(&self) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
 | `fn Countdown::extend(&mut self, seconds: Number)` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Countdown::show(&self, label: String)` | 26 | 1 | 1 | 1 | 0 | fixed |
+| `fn Clock::held(seconds: Number) -> Self` | 8 | 0 | 0 | 0 | 0 | fixed |
+| `fn Clock::start(&mut self, seconds: Number)` | 7 | 0 | 0 | 0 | 0 | fixed |
+| `fn Clock::stop(&mut self)` | 2 | 0 | 0 | 0 | 0 | fixed |
+| `fn Clock::pause(&mut self)` | 10 | 0 | 0 | 0 | 0 | fixed |
+| `fn Clock::resume(&mut self)` | 10 | 0 | 0 | 0 | 0 | fixed |
+| `fn Clock::remaining(&self) -> Number` | 13 | 0 | 0 | 0 | 0 | fixed |
+| `fn Clock::seconds_left(&self) -> Number` | 18 | 0 | 0 | 0 | 0 | fixed |
+| `fn Clock::is_paused(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
+| `fn Clock::is_running(&self) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
+| `fn Clock::is_done(&self) -> Bool` | 12 | 0 | 0 | 0 | 0 | fixed |
 | `fn Cooldown::ready() -> Self` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Cooldown::start(&mut self, seconds: Number)` | 4 | 0 | 0 | 0 | 0 | fixed |
 | `fn Cooldown::reset(&mut self)` | 2 | 0 | 0 | 0 | 0 | fixed |

@@ -147,6 +147,8 @@ Cost per element is 3–7.6 µs on the three slowest corpus programs against
 profiler, black-box: the tool reads the program, we read the profile),
 list the super-linear work, fix it. Target: within 2× of rules1000.
 Check against the baseline method (release build, two passes).
+**The owner retired this target on 2026-12-26**: the performance regression
+tests stay, and the memory case below is followed up on its own.
 
 **Profile done (M1)**, in
 [scaling-profile.md](../research/phase3/scaling-profile.md):
@@ -208,6 +210,36 @@ Port `examples/koth` onto `Countdown`, `Circle::holders` and `Round`; log
 every friction point; write the design note on how libraries own state
 and rules (packages, hooks, or relaxing std's rule). Then the `entity` and
 `ui` RFCs for design partners.
+
+## M4 Wave B: work order
+
+Started 2026-12-26 on the owner's word, before the next in-game sitting.
+The ranking follows what our two modes on std had to work around
+([koth](../research/phase3/koth-port-friction.md),
+[Lightline](../research/phase3/flagship-friction.md)) and how many of the 18
+surveyed projects build the thing by hand. No design partner has ranked it
+yet; their word goes before this order.
+
+1. **Match flow** (koth F1 and F2, Lightline L4), on `phase3/lib-flow`:
+   - `std::timer::Clock`, a countdown that can pause, in one variable;
+   - `std::round::Stage`, with overtime and the end of a match, in one
+     variable, "is it being played" being one comparison.
+
+   Added as new types: `Countdown` and `Round` keep their fields and
+   costs. No type for best-of-N: Lightline keeps its round wins with each
+   team's other state, and a type would add variables, not save them.
+2. **A shared scoreboard** in `std::ui` over an array the mode sorts
+   (Lightline L2: three `score_row`s sort the lobby in every row, 19,122
+   reevaluations a second).
+3. **`stats`** (13 projects): counters, streaks, top N. Built on 2.
+4. **`modifiers`** (14 projects; planned for M3, not built): what the
+   damage and healing settings do together is E21's to read, so its design
+   waits for that reading, not its survey.
+5. **`spawn`** (13 projects).
+
+Each keeps Principle 3's checklist, ships marked unstable, and leaves
+"unstable" only after two outside modes use it. The tutorial on Lightline and
+the first-hour test need people from outside: the owner's to arrange.
 
 ## P7 Variable and element accounting (F measurements, M2)
 
