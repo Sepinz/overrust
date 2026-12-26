@@ -19,6 +19,9 @@ version may change the language.
   one array that the mode sorts, where each `score_row` sorts the lobby for
   itself. Three rows in a copy of `examples/flagship` took 34 elements less
   and 18% fewer reevaluations a second.
+* **`Fx::follow_live`, `Fx::beam_live`, `Marker::over_live`** in `std::entity`
+  (unstable): effects, beams and icons whose colour is a closure the game reads
+  again, such as a ring in its owner's colour.
 * **`std::zone::Spot`** (unstable): a circle that stores its centre only and
   takes the radius, best a `const`, at each question; it can move.
 * **`std::entity::Group`** (unstable): handles that belong to no player, added
@@ -43,6 +46,8 @@ version may change the language.
 
 ### Fixed
 
+* `overrust test`, `simulate` and `cost` no longer print "rests on" with nothing
+  after it, for a run that relies on derived behaviour only.
 * **A `&self` method called on a struct made at the call reads the values the
   struct was made with.** In `Num { v: n * 2 }.bump()`, where `bump` changes
   `n` before it reads `self.v`, the field was computed again from the new `n`.

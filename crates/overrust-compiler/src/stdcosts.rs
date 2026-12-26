@@ -61,7 +61,10 @@ const OPTION_CONSTANTS: &[(&str, &str, &str)] = &[
     ("Fx::follow", "kind", "Effect::GoodAura"),
     ("Fx::at", "kind", "Effect::Sphere"),
     ("Fx::beam", "kind", "BeamEffect::GoodBeam"),
+    ("Fx::follow_live", "kind", "Effect::Ring"),
+    ("Fx::beam_live", "kind", "BeamEffect::GoodBeam"),
     ("Marker::over", "icon", "Icon::Flag"),
+    ("Marker::over_live", "icon", "Icon::Flag"),
 ];
 
 /// Closures of no arguments and no value (`fn()`) that a function runs as
