@@ -588,6 +588,21 @@ fn tests_read_what_texts_and_effects_show() {
     passes(SHOWN);
 }
 
+/// The branch not taken asks for the text it is in: evaluated for its work,
+/// it would ask again without end.
+#[test]
+fn a_text_may_ask_for_itself_in_a_branch_not_taken() {
+    passes(
+        "global own: Any;\nglobal go: Bool;\n\
+         #[test(players: 1)]\nfn asks() {\n\
+             create_hud_text(all_players(), if go { shown_string(own, host_player()) } else { \"off\" }, null, null, HudLocation::Left, 0, Color::White, Color::White, Color::White, HudReevaluation::VisibleToAndString);\n\
+             own = last_text_id();\n\
+             wait(0.1);\n\
+             assert_eq(shown_string(own, host_player()), \"off\");\n\
+         }\n",
+    );
+}
+
 #[test]
 fn a_shown_value_is_for_tests_only() {
     let src =

@@ -772,6 +772,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// and the `Evaluate Once` values the entity keeps.
     shown_viewer: Option<u8>,
     shown_once: Box<[(crate::ir::ExprId, Value)]>,
+    /// Answering one: only the value counts, no branch is evaluated for its
+    /// work.
+    value_only: bool,
     /// While a creation the queries read evaluates its arguments: the
     /// value of each `Evaluate Once` in them, as evaluated.
     once_seen: Option<Vec<(crate::ir::ExprId, Value)>>,
@@ -1618,6 +1621,7 @@ where
             viewer_tick: None,
             shown: None,
             shown_viewer: None,
+            value_only: false,
             shown_once: Box::default(),
             once_seen: None,
             waiting: Vec::new(),
@@ -3196,6 +3200,8 @@ mod host_chase_tests;
 mod join_tests;
 #[cfg(test)]
 mod ledger_tests;
+#[cfg(test)]
+mod ternary_tests;
 #[cfg(test)]
 mod tests;
 
