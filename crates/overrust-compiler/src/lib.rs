@@ -1062,7 +1062,7 @@ fn without_packages_from(ast: &mut Ast, first: usize, files: &[(u32, u32, u16)])
 
 /// Resolves names across `names`, each package seeing `visible` and the
 /// standard modules read ([`packages::isolate`]); nothing for a program
-/// of one package.
+/// of one package, unless it has a `use`, which then names no package.
 fn resolve_packages(
     ast: &mut Ast,
     int: &mut Interner,
@@ -1070,7 +1070,12 @@ fn resolve_packages(
     visible: &[Vec<String>],
     diags: &mut Diagnostics,
 ) {
-    if names.len() <= 1 {
+    let has_use = || {
+        ast.items
+            .iter()
+            .any(|it| matches!(it.kind, ItemKind::Use(_)))
+    };
+    if names.len() <= 1 && !has_use() {
         return;
     }
     let std_names: Vec<(String, u16)> = names

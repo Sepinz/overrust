@@ -591,6 +591,8 @@ pub struct Packages {
     pub imports: Vec<FxHashMap<Sym, (u16, Sym)>>,
     /// Per package: packages whose public items `use p::*` brings in.
     pub globs: Vec<Vec<u16>>,
+    /// Items not marked `pub`, by their package: no glob brings them in.
+    pub private: FxHashMap<(u16, Sym), ()>,
     /// The Workshop name of a dependency's variable or subroutine.
     pub workshop_names: FxHashMap<(u16, Sym), Sym>,
     /// Per package: the names of the packages it depends on, by the name
@@ -641,8 +643,18 @@ impl Packages {
         self.globs
             .get(pi)?
             .iter()
-            .find(|&&q| has(q, sym))
+            .find(|&&q| !self.private.contains_key(&(q, sym)) && has(q, sym))
             .map(|&q| (q, sym))
+    }
+
+    /// The package a glob in the package of `span` reads that has `sym`
+    /// but keeps it to itself.
+    pub fn private_in_globs(&self, sym: Sym, span: Span) -> Option<&str> {
+        self.globs
+            .get(usize::from(self.of(span)))?
+            .iter()
+            .find(|&&q| self.private.contains_key(&(q, sym)))
+            .map(|&q| self.names[usize::from(q)].as_str())
     }
 }
 

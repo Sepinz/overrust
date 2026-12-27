@@ -208,7 +208,7 @@ see [language.md](language.md#closure-parameters)).
 | W0512 | two different Workshop settings are named "…", or settings "…" and "…" have the same name, ignoring case and spacing. The game's message on refusing a text (2026-12-17) says names must be unique ignoring case and spacing, but five settings of different kinds all named "p1" imported on 2026-12-05 (an earlier build), and settings of one kind named alike but for case or spacing were never tried: the game may refuse the text. Reported once, as written. `#[allow(W0512)]` on the rule silences it |
 | E0510 | no package named `…`: a path or `use` names a package the package's manifest does not list. The note names the packages that do depend on it. Also `` `s` here is the struct `s`, not the package `s` ``: an item of the package's own named as a package hides the package in paths, and the path names nothing of the item |
 | E0511 | the standard library has no module `…`; the help suggests the nearest or lists them. |
-| E0512 | `…` is private to `…`: only `pub` items can be used from outside their package. |
+| E0512 | `…` is private to `…`: only `pub` items can be used from outside their package. `use kit::*` leaves private items out: naming one is then the error of an unknown name, with a note that it is private. |
 | E0513 | `…` has no item `…`; the help suggests the nearest `pub` item. |
 | E0514 | `…` is imported twice, or imported and also defined in this package: an import never hides a package's own item. Import it under another name with `as`. |
 | E0515 | a package has no modules inside it (`use kit::sub::x;`), or a `use` path names only the package. In an expression, `kit::sub::x` is E0513. |
