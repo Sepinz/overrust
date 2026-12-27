@@ -76,6 +76,11 @@ impl<T> Cache<T> {
         Some(e.value.clone())
     }
 
+    /// Whether there is a result for `root` whose dependencies are `valid`.
+    pub fn holds(&self, root: &str, valid: impl FnOnce(&Deps) -> bool) -> bool {
+        self.map.get(root).is_some_and(|e| valid(&e.deps))
+    }
+
     pub fn put(&mut self, root: String, deps: Deps, value: Rc<T>) {
         self.clock += 1;
         if self.map.len() >= KEEP

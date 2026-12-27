@@ -48,6 +48,14 @@ version may change the language.
 
 ### Fixed
 
+* **The editor kept a program's old errors after an edit in a package it
+  uses**, until the next key press in the program itself. Every open program
+  that reads the file is checked again now, also when the file or
+  `overrust.lock` changes on disk. A program no longer replaces the errors of
+  a package's file that is open too.
+* **The editor told you to add a package that `overrust.toml` already lists**
+  (E0510) while `overrust.lock` was missing. Only E0519, which says what to
+  do, is shown.
 * **`use kit::*` brought in a package's private items too.** They could be
   used from outside, and a private name of the first package hid a public one
   of the second. Only `pub` items come in now. A program that used a private
