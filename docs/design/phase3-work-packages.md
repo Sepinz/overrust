@@ -321,6 +321,12 @@ mutant run again.
 Not mutated in that run: `stitch.rs`'s allocation, initial-value moving
 and subroutine renumbering; the workspace tests were not run per mutant.
 
+**Before the next release, in VS Code itself:** the extension watches
+`**/{*.ovr,overrust.toml,overrust.lock}` since `5a01cdaf`. With a program
+open and no lockfile, `overrust fetch` in a terminal must clear E0519 without
+a key press, and an edit in a package's file must reach the open program. The
+server's side is tested and qualified; the watcher was only checked for syntax.
+
 ## Open correctness work after 1.0.0-rc.7
 
 Accepted for rc.7 by the owner on 2026-12-22 as documented limits, to be
