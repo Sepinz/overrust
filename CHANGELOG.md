@@ -48,6 +48,15 @@ version may change the language.
 
 ### Fixed
 
+* **`use kit::*` brought in a package's private items too.** They could be
+  used from outside, and a private name of the first package hid a public one
+  of the second. Only `pub` items come in now. A program that used a private
+  item this way no longer compiles: the message names the package, and the
+  item needs `pub` there.
+* **A `use` that names no package was accepted in a program without packages**,
+  as in `use zone::two;` for a file loaded by `mod zone;`. It is an error
+  (E0510), as it was beside any `use std::...`. Remove the line: the items of
+  a `mod` file are used by their names alone.
 * `overrust test`, `simulate` and `cost` no longer print "rests on" with nothing
   after it, for a run that relies on derived behaviour only.
 * **A `&self` method called on a struct made at the call reads the values the

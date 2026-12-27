@@ -1164,7 +1164,7 @@ reads the current values:
 
 `mod util;` loads `util.ovr` from the same folder. The files of one
 package share one namespace: write `RADIUS`, not `util::RADIUS` (that is
-an error with the fix).
+an error with the fix), and no `use`: that is for packages (E0510).
 
 Packages, a program's dependencies and the standard library, each have
 their own namespace. Their `pub` items are reached by path or imported
@@ -1181,7 +1181,8 @@ rule "r" {
 ```
 
 `pub` marks what other packages may use; inside its own package an item
-is always visible. A local variable hides an item of the same name, and
+is always visible. `use kit::*;` brings in every `pub` item of `kit`; if
+two such lines bring in the same name, the first is meant. A local variable hides an item of the same name, and
 an item hides a package of the same name in paths: with a `struct s`,
 `s::new()` is the struct's (E0510 if the struct has no `new`); give the
 package another name in `overrust.toml` to reach it. See

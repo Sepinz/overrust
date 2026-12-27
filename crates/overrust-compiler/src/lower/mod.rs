@@ -800,6 +800,7 @@ fn lower_impl(
         let mut said = diags.clone();
         match lower_by(ast, int, sm, &mut said, mode, trust_counters, calls, last) {
             Ok(done) => {
+                note_private(ast, int, sm, &mut said.list[diags.list.len()..]);
                 *diags = said;
                 return done;
             }
@@ -807,6 +808,43 @@ fn lower_impl(
             // From the start, once: nothing is trusted then.
             Err(Again::WithoutCounters) => (trust_counters, calls) = (false, None),
         }
+    }
+}
+
+/// Says of a name not found that a package read by `use p::*` has it but
+/// does not mark it `pub`, and suggests no such name for a misspelt one.
+fn note_private(ast: &Ast, int: &Interner, sm: &SourceMap, said: &mut [Diagnostic]) {
+    const NOT_FOUND: [&str; 11] = [
+        "E0301", "E0330", "E0410", "E0413", "E0420", "E0440", "E0443", "E0453", "E0477", "E0484",
+        "E0542",
+    ];
+    for d in said.iter_mut().filter(|d| NOT_FOUND.contains(&d.code)) {
+        let owner =
+            |name: &str| (int.get(name)).and_then(|s| ast.packages.private_in_globs(s, d.span));
+        // The first name of a path or a call: `Mode` of `Mode::A`.
+        let written = sm.snippet(d.span);
+        let end = written
+            .find(|c: char| !c.is_alphanumeric() && c != '_')
+            .unwrap_or(written.len());
+        let name = &written[..end];
+        let note = owner(name).map(|pkg| {
+            format!(
+                "`{name}` is private to `{pkg}`: `use {pkg}::*` brings in only items marked `pub`"
+            )
+        });
+        let hint = |h: &str| {
+            let meant = h.strip_prefix("did you mean `")?.strip_suffix("`?")?;
+            owner(meant)
+        };
+        let help: Vec<String> = (d.help.iter())
+            .filter(|h| hint(h).is_none())
+            .cloned()
+            .collect();
+        if help.len() < d.help.len() {
+            d.help = help;
+            d.fixes.clear();
+        }
+        d.notes.extend(note);
     }
 }
 
