@@ -64,8 +64,13 @@ function startClient(context) {
       outputChannel: output,
       // .ovr files changed on disk (another tool, a branch switch): the
       // server forgets which program each file belongs to, so a `mod` line
-      // added or removed outside the editor is seen.
-      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher('**/*.ovr') },
+      // added or removed outside the editor is seen. The manifest and the
+      // lockfile: the packages of an open program may be ready now.
+      synchronize: {
+        fileEvents: vscode.workspace.createFileSystemWatcher(
+          '**/{*.ovr,overrust.toml,overrust.lock}'
+        ),
+      },
       middleware: {
         // Element costs at the end of each line, unless turned off. They
         // are the hints with no kind; the type and parameter-name hints

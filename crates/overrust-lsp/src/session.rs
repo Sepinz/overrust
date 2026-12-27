@@ -341,6 +341,9 @@ impl<W: Write> Server<W> {
         let root = self.root_of(&crate::server::name_of_uri(uri));
         let mut all = self.published.remove(&root).unwrap_or_default();
         for u in all.iter().filter(|u| u.as_str() != uri) {
+            if self.speaks_for_itself(&name_of_uri(u), &root) {
+                continue;
+            }
             self.notify(
                 "textDocument/publishDiagnostics",
                 obj([

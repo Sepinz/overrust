@@ -252,6 +252,12 @@ fn sig_of(overlay: &Overlay<'_>, unresolved: &Option<String>) -> u64 {
     ))
 }
 
+/// Whether `d` says there is no such package, as a `use` or a path of any
+/// package does while the packages are not ready.
+fn is_missing_package(d: &Diagnostic) -> bool {
+    d.code == "E0510" && d.help.iter().any(|h| h.contains("overrust add"))
+}
+
 /// Whether a document is OverPy source (`.opy`).
 pub fn is_overpy(name: &str) -> bool {
     Path::new(name)
@@ -535,6 +541,7 @@ impl<W: Write> Server<W> {
             self.changes += 1;
             self.touched_all = self.changes;
             self.roots.borrow_mut().clear();
+            self.schedule_outdated();
         }
         let id = msg.get("id");
         let p = msg.get("params");
@@ -583,6 +590,7 @@ impl<W: Write> Server<W> {
                 let root = self.root_of(&name);
                 self.touch(&name);
                 self.docs.remove(&name);
+                self.schedule_dependents(&uri);
                 self.syntax_dirty.remove(&name);
                 self.syntax_known.remove(&name);
                 self.last_clean.remove(&name);
@@ -598,6 +606,9 @@ impl<W: Write> Server<W> {
                     return self.publish(&uri);
                 }
                 for u in self.published.remove(&root).unwrap_or_default() {
+                    if self.speaks_for_itself(&name_of_uri(&u), &root) {
+                        continue;
+                    }
                     self.notify(
                         "textDocument/publishDiagnostics",
                         obj([("uri", u.into()), ("diagnostics", Json::Arr(Vec::new()))]),
@@ -701,10 +712,14 @@ impl<W: Write> Server<W> {
         if opened {
             self.unschedule(uri);
             self.note_edit(uri);
-            self.publish(uri)
+            self.publish(uri)?;
+            // Its text may not be the one on disk, which others read.
+            self.schedule_outdated();
+            Ok(())
         } else {
             let leads = self.leads(uri);
             self.schedule(uri);
+            self.schedule_dependents(uri);
             self.publish_syntax(uri, !leads)?;
             // The first change after a pause is checked at once: its answer
             // is not worth waiting for. Syntax errors have been published
@@ -885,6 +900,13 @@ impl<W: Write> Server<W> {
         d.sig == sig && d.files.iter().all(|(f, h)| self.file_state(f) == *h)
     }
 
+    /// Whether the program of `root_name` was checked as it is now.
+    pub(crate) fn is_checked(&self, root_name: &str) -> bool {
+        let (overlay, unresolved) = self.overlay(root_name);
+        let sig = sig_of(&overlay, &unresolved);
+        (self.compiled.borrow()).holds(root_name, |d| self.deps_hold(d, sig))
+    }
+
     /// The project of a document, analysed. The result is cached while no
     /// file of the program changes (see [`crate::cache`]).
     pub fn project(&self, name: &str) -> Option<Rc<Project>> {
@@ -952,6 +974,8 @@ impl<W: Write> Server<W> {
             };
             let mut d = compile(&mut sm, root, &seen, o).diags;
             if let Some(e) = unresolved {
+                // Every package is unknown then, listed or not.
+                d.list.retain(|d| !is_missing_package(d));
                 let base = sm.file(root).base;
                 d.list.insert(
                     0,
@@ -1050,6 +1074,10 @@ impl<W: Write> Server<W> {
         files.sort_by(|a, b| a.0.cmp(&b.0));
         for (file, list) in files {
             let u = self.uri_of(&file);
+            if self.speaks_for_itself(&file, &root_name) {
+                uris.push(u);
+                continue;
+            }
             let has_errors = list.iter().any(|d| d.get("severity").as_u32() == Some(1));
             // Only a program with errors can have syntax errors; parsing
             // again tells whether these are.
@@ -1066,7 +1094,13 @@ impl<W: Write> Server<W> {
         let stale: Vec<String> = self
             .published
             .get(&root_name)
-            .map(|old| old.iter().filter(|u| !uris.contains(u)).cloned().collect())
+            .map(|old| {
+                old.iter()
+                    .filter(|u| !uris.contains(u))
+                    .filter(|u| !self.speaks_for_itself(&name_of_uri(u), &root_name))
+                    .cloned()
+                    .collect()
+            })
             .unwrap_or_default();
         for u in stale {
             self.notify(
