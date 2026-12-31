@@ -90,6 +90,11 @@ version may change the language.
   (1, 3 and 6). A test that waits for a respawn may need more than the
   default 10 seconds, `#[test(seconds: 15)]`, or it can call `respawn(p)`.
   `simulate`, `cost` and `compare` keep 2 seconds in their made-up lobbies.
+* **In a simulated run, a rule started by `start_rule` runs right after the
+  rule that started it.** It ran at the end of the tick before, after rules
+  the game runs later (read 2026-12-31). The order of global and player rules
+  is kept, but the game contradicted it in one reading, and a test that
+  depends on it now says so.
 * **In a simulated run, several events of one kind reach a rule in one tick.**
   In tests, the debugger, `simulate`, `cost` and `compare`, two `damage`
   actions in one tick run a `took_damage` rule twice in the next tick, in

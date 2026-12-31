@@ -154,9 +154,11 @@ fn subroutines_share_the_event_player() {
             Modify Global Variable(a, Append To Array, Event Player);
         } }"#,
     ));
+    // Each player's called run, then the started one, right after the turn
+    // that started it (`sched.start-rule`; not read for player rules).
     assert_eq!(
         global(&o, "a"),
-        "{0, Player 1, Player 3, Player 1, Player 3}"
+        "{0, Player 1, Player 1, Player 3, Player 3}"
     );
 }
 
