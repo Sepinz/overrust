@@ -224,9 +224,52 @@ fn texts_at_the_edge_of_two_decimals_are_recorded() {
 fn comparing_values_of_different_kinds_is_recorded() {
     check(
         "compare.array-number",
-        Evidence::Unknown,
+        Evidence::Derived,
         &["Global.a = Array(5, 6); Global.b = Global.a == 5;"],
-        &["Global.a = Empty Array; Global.b = Global.a == 5;"],
+        &[
+            "Global.a = Empty Array; Global.b = Global.a == 5;",
+            "Global.a = Array(5, 6); Global.b = Global.a == True;",
+        ],
+    );
+    check(
+        "compare.number-other",
+        Evidence::Derived,
+        &[
+            "Global.a = Vector(3, 4, 5); Global.b = Global.a == 3;",
+            "Global.a = Custom String(\"5\"); Global.b = 5 == Global.a;",
+        ],
+        &["Global.a = 5; Global.b = Global.a == 5;"],
+    );
+    // The forms read in game, and their neighbours.
+    let forms = [
+        ("Vector(1, 0, 0)", "True"),
+        ("Custom String(\"5\")", "True"),
+        ("Hero(Ana)", "True"),
+        ("Team 1", "True"),
+        ("Array(1, 2)", "True"),
+        ("Empty Array", "False"),
+    ]
+    .map(|(v, b)| format!("Global.a = {v}; Global.b = {b} == Global.a;"));
+    let other = [
+        ("Vector(1, 0, 0)", "False"),
+        ("Vector(0, 0, 0)", "True"),
+        ("Array(0, 7)", "True"),
+        ("Empty Array", "True"),
+        ("Button(Jump)", "True"),
+    ]
+    .map(|(v, b)| format!("Global.a = {v}; Global.b = {b} == Global.a;"));
+    let refs = |v: &[String]| {
+        v.iter()
+            .map(|s| s.clone().leak() as &str)
+            .collect::<Vec<_>>()
+    };
+    let (forms, other) = (refs(&forms), refs(&other));
+    check("compare.bool-other", Evidence::Derived, &forms, &other);
+    check(
+        "compare.bool-other-unread",
+        Evidence::Assumed,
+        &other,
+        &forms,
     );
     check(
         "compare.kinds",
@@ -235,30 +278,59 @@ fn comparing_values_of_different_kinds_is_recorded() {
         &[
             "Global.a = Vector(0, 0, 0); Global.b = Global.a == Null;",
             "Global.b = Global.a == True;",
+            "Global.a = Vector(1, 0, 0); Global.b = Global.a == True;",
         ],
     );
 }
 
 #[test]
 fn conditions_on_values_that_are_no_bool_or_number_are_recorded() {
+    let read = [
+        "Global.a = Vector(1, 0, 0); If(Global.a); Global.b = 1; End;",
+        "Global.a = Array(0); Global.b = Not(Global.a);",
+    ];
+    let unread = [
+        "Global.a = Button(Jump); Global.b = Not(Global.a);",
+        "Global.a = Array(Array(1), 2); Global.b = Not(Global.a);",
+    ];
+    let numbers = "If(Global.a); Global.b = 1; End; Global.c = Not(3);";
+    check(
+        "logic.truthiness-read",
+        Evidence::Derived,
+        &read,
+        &[unread[0], unread[1], numbers],
+    );
     check(
         "logic.truthiness",
         Evidence::Assumed,
-        &[
-            "Global.a = Vector(1, 0, 0); If(Global.a); Global.b = 1; End;",
-            "Global.a = Array(0); Global.b = Not(Global.a);",
-        ],
-        &["If(Global.a); Global.b = 1; End; Global.c = Not(3);"],
+        &unread,
+        &[read[0], read[1], numbers],
     );
 }
 
 #[test]
 fn a_number_where_a_vector_is_expected_is_recorded() {
+    let distance = "Global.a = 3; Global.b = Distance Between(Global.a, Vector(0, 0, 0));";
+    let second = "Global.a = 3; Global.b = Distance Between(Vector(1, 0, 0), Global.a);";
+    let x = "Global.a = 3; Global.b = X Component Of(Global.a);";
+    let vectors = "Global.b = Distance Between(Vector(1, 0, 0), Vector(0, 0, 0));";
     check(
         "num.vector-argument",
         Evidence::Unknown,
-        &["Global.a = 3; Global.b = Distance Between(Global.a, Vector(0, 0, 0));"],
-        &["Global.b = Distance Between(Vector(1, 0, 0), Vector(0, 0, 0));"],
+        &[second, "Global.a = 3; Global.b = Z Component Of(Global.a);"],
+        &[distance, x, vectors],
+    );
+    check(
+        "num.distance-from-number",
+        Evidence::Derived,
+        &[distance],
+        &[second, vectors],
+    );
+    check(
+        "num.component-of-number",
+        Evidence::Derived,
+        &[x],
+        &["Global.b = X Component Of(Vector(3, 4, 5));"],
     );
 }
 

@@ -174,7 +174,9 @@ fn a_constant_used_twice_is_assigned_once() {
                 out.matches(&name).count(),
                 "{out}"
             );
-            assert!((number(&out, "n") - 15.0).abs() < 1e-6, "{out}");
+            // The distance from a number is the number (e26.ow P2), so 0,
+            // and (0, 6, 8) is 10 from the zero vector, as 0 is taken there.
+            assert!((number(&out, "n") - 10.0).abs() < 1e-6, "{out}");
         }
     }
 }

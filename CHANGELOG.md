@@ -66,6 +66,13 @@ version may change the language.
 
 ### Fixed
 
+* **The simulator treats values of unlike kinds as the game does.** Read in
+  the game (2026-12-31): an array is not equal to a number (`[5, 6] == 5` was
+  true here) and counts as true only if its first element does; `true` equals
+  a player, hero, team, text or vector that counts as true; a player, team or
+  vector used as a number is 0; and `distance_between` with a number, bool,
+  null or text first gives that value back. Compiled modes are unchanged:
+  tests, `simulate` and the debugger could differ from the game before.
 * **A generic struct literal takes its type from more values.** A list
   (`Bx { v: [1, 2], w: 3 }`), another generic literal and a function's result
   in a field say what the type parameter is; before, E0540 or E0313. And

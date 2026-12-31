@@ -3170,6 +3170,9 @@ where
         match value::unlike(a, b) {
             value::Unlike::No => {}
             value::Unlike::ArrayNumber => self.rely(fidelity::COMPARE_ARRAY_NUMBER.dep()),
+            value::Unlike::NumberOther => self.rely(fidelity::COMPARE_NUMBER_OTHER.dep()),
+            value::Unlike::BoolRead => self.rely(fidelity::COMPARE_BOOL.dep()),
+            value::Unlike::BoolOther => self.rely(fidelity::COMPARE_BOOL_OTHER.dep()),
             value::Unlike::Kinds => self.rely(fidelity::COMPARE_KINDS.dep()),
         }
         let (eq, banded) = a.eq_banded(b);
@@ -3226,3 +3229,5 @@ mod proposed_tests;
 mod reliance_tests;
 #[cfg(test)]
 mod sitting_1213_tests;
+#[cfg(test)]
+mod sitting_1231_tests;

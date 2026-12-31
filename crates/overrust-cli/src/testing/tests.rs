@@ -764,14 +764,17 @@ fn a_test_shares_nothing_with_the_mode() {
 
 /// Round 5: a function declared `-> [Bool]` over an `[Any]` made the
 /// test's build fold `!slots[2]` in the mode, and the test passed against
-/// a mode that is not the one shipped (there `runs` stays 0).
+/// a mode that is not the one shipped. A list counts as true by its first
+/// element (e25.ow T4), so `runs` stays 0; a folded `!!slots[1]` would be 5,
+/// where the mode that ships has True, 1 as a number.
 #[test]
 fn a_test_sees_the_mode_that_ships() {
     let src = "global slots: [Any];\nglobal shown: Any;\nglobal runs: Number;\n\
         fn flags() -> [Bool] { return slots; }\n\
-        rule \"fill\" { slots = [0, 5, [0]]; wait(1); shown = !!slots[1]; }\n\
+        rule \"fill\" { slots = [0, 5, [5]]; wait(1); shown = !!slots[1]; }\n\
         rule \"when empty\" when !slots[2] { runs += 1; }\n\
-        #[test(seconds: 5)] fn t() { let _q = !flags()[2]; wait(3); assert_eq(runs, 0); }\n";
+        #[test(seconds: 5)] fn t() { let _q = !flags()[2]; let _p = !!flags()[1]; wait(3); assert_eq(runs, 0); \
+        assert_eq((shown as Number) + 0, 1); }\n";
     passes(src);
 }
 
