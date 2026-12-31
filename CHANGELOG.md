@@ -66,6 +66,10 @@ version may change the language.
 
 ### Fixed
 
+* **A generic struct literal takes its type from more values.** A list
+  (`Bx { v: [1, 2], w: 3 }`), another generic literal and a function's result
+  in a field say what the type parameter is; before, E0540 or E0313. And
+  after such an error its fields are not reported as missing (E0420) as well.
 * **An array literal of a generic struct needs no type written.**
   `let ls = [Pair { a: 1, b: 2 }];` was refused with "expected `Pair`, found
   `Pair<Number>`" (E0313), also with elements from a function and in a `for`.

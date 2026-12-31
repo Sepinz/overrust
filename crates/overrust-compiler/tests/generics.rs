@@ -402,3 +402,63 @@ fn an_array_literal_takes_its_instance_from_its_first_element() {
     assert_eq!(codes(&of("", "Pair { a: \"x\", b: 4 }")), ["E0313"]);
     assert!(codes(&of("", "5")).contains(&"E0313"));
 }
+
+/// A field's value tells the type parameter also as a list literal, as a
+/// generic literal of its own and as what a function returns: the same
+/// program as with the type written.
+#[test]
+fn a_literals_type_comes_from_lists_and_literals_in_its_fields() {
+    let of = |ty: &str, value: &str| {
+        format!(
+            "struct Bx<T> {{ v: T, w: Number }}\nstruct Wrap<T> {{ inner: Bx<T>, list: Array<T> }}\n\
+             fn mk(n: Number) -> Bx<Number> {{ Bx {{ v: n, w: 2 }} }}\n\
+             global o: Any = 0;\nrule \"R\" {{ wait(1); let x{ty} = {value}; o = x.{}; }}",
+            if value.starts_with("Wrap") {
+                "list"
+            } else {
+                "v == x.v"
+            }
+        )
+    };
+    for (ty, value) in [
+        ("Bx<[Number]>", "Bx { v: [1, 2], w: 3 }"),
+        ("Bx<[Number]>", "Bx { v: ([abs(o), 2]), w: 3 }"),
+        ("Bx<Bx<Number>>", "Bx { v: Bx { v: 1, w: 2 }, w: 3 }"),
+        (
+            "Bx<Bx<Bx<String>>>",
+            "Bx { v: Bx { v: Bx { v: \"s\", w: 1 }, w: 2 }, w: 3 }",
+        ),
+        ("Bx<Bx<Number>>", "Bx { v: mk(3), w: 5 }"),
+        (
+            "Wrap<Number>",
+            "Wrap { inner: Bx { v: 1, w: 2 }, list: [8, 9] }",
+        ),
+    ] {
+        assert_eq!(
+            output(&of("", value)),
+            output(&of(&format!(": {ty}"), value)),
+            "{value}"
+        );
+    }
+}
+
+/// One message where the source leaves it open, none for the fields after.
+#[test]
+fn what_a_literal_leaves_open_is_said_once() {
+    let of = |value: &str| {
+        format!(
+            "struct Bx<T> {{ v: T, w: Number }}\nstruct Wrap<T> {{ inner: Bx<T>, list: Array<T> }}\n\
+             global o: Any = 0;\nrule \"R\" {{ let x = {value}; o = x.w; o = x.v; let ls = [{value}]; o = ls[0].w; }}"
+        )
+    };
+    for value in ["[]", "[1, \"a\"]", "abs(1)", "Bx { v: [], w: 1 }"] {
+        let got = codes(&of(&format!("Bx {{ v: {value}, w: 3 }}")));
+        assert!(
+            got.len() >= 2 && got.iter().all(|c| *c == "E0540"),
+            "{value} {got:?}"
+        );
+    }
+    let mixed = "struct Bx<T> { v: T, w: Number }\nstruct Wrap<T> { inner: Bx<T>, list: Array<T> }\n\
+        global o: Any = 0;\nrule \"R\" { let x = Wrap { inner: Bx { v: \"z\", w: 2 }, list: [8, 9] }; o = x.list; }";
+    assert_eq!(codes(mixed), ["E0313"]);
+}

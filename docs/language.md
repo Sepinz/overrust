@@ -695,8 +695,9 @@ ps.add(event_player());
   `let` with a type, a typed parameter or field). A struct literal takes
   them from the type it is expected to have, from the `impl` it is
   written in, or from its fields' values when the source says what they
-  are (a local, a global, a literal); `[]` and the result of a Workshop
-  call say nothing. When no source gives them it is E0540, with the
+  are (a local, a global, a literal, a list whose elements agree, another
+  generic literal, what a function that is not generic returns); `[]`, the
+  result of a Workshop call and that of a generic function say nothing. When no source gives them it is E0540, with the
   fix. A method's own receiver gives them to the method.
   Inside the `impl`, `Self::f(..)` and `Self { .. }` are the same
   instance.

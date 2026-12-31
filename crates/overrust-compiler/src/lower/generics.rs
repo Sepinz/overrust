@@ -1465,34 +1465,7 @@ impl Lowerer<'_> {
         if let Some(k) = same(self, expected) {
             return Some(k);
         }
-        let ast = self.ast;
-        let ItemKind::Struct {
-            generics,
-            fields: decl,
-            ..
-        } = &ast.items[self.structs[si as usize].item].kind
-        else {
-            return None;
-        };
-        let names: Vec<Sym> = generics.iter().map(|g| g.name.sym).collect();
-        let n = names.len();
-        let mut inf = Infer {
-            names,
-            bound: vec![None; n],
-            saw_any: vec![false; n],
-            fixed: Vec::new(),
-            impl_n: 0,
-            self_tpl: None,
-            expected: None,
-        };
-        for f in fields {
-            if let Some(sf) = decl.iter().find(|d| d.name.sym == f.name.sym)
-                && let Some(t) = self.peek_value_type(f.value)
-            {
-                self.infer_from(&sf.ty, t, &mut inf);
-            }
-        }
-        let tys: Option<Vec<Type>> = inf.bound.iter().copied().collect();
+        let tys = self.literal_args(si, fields, span);
         // The fields say what they say; else it is the instance whose `impl`
         // this is written in.
         if tys.is_none()
@@ -1517,6 +1490,97 @@ impl Lowerer<'_> {
             return None;
         };
         Some(Type::of(Base::Struct(self.instantiate(si, tys, span))))
+    }
+
+    /// What the fields' values of a literal of the generic struct `si` say
+    /// its type parameters are; `None` if they leave one open.
+    fn literal_args(
+        &mut self,
+        si: u16,
+        fields: &[overrust_syntax::ast::FieldInit],
+        span: Span,
+    ) -> Option<Vec<Type>> {
+        let ast = self.ast;
+        let ItemKind::Struct {
+            generics,
+            fields: decl,
+            ..
+        } = &ast.items[self.structs[si as usize].item].kind
+        else {
+            return None;
+        };
+        let names: Vec<Sym> = generics.iter().map(|g| g.name.sym).collect();
+        let n = names.len();
+        let mut inf = Infer {
+            names,
+            bound: vec![None; n],
+            saw_any: vec![false; n],
+            fixed: Vec::new(),
+            impl_n: 0,
+            self_tpl: None,
+            expected: None,
+        };
+        for f in fields {
+            if let Some(sf) = decl.iter().find(|d| d.name.sym == f.name.sym)
+                && let Some(t) = self.field_value_type(f.value, span)
+            {
+                self.infer_from(&sf.ty, t, &mut inf);
+            }
+        }
+        inf.bound.into_iter().collect()
+    }
+
+    /// The type of a field's value from the source: `peek_value_type`, and
+    /// for a generic struct which instance it is, made if it is new.
+    fn field_value_type(&mut self, e: AstExpr, span: Span) -> Option<Type> {
+        let ast = self.ast;
+        match &ast.expr(e).kind {
+            ExprKind::Paren(x) => return self.field_value_type(*x, span),
+            // The elements the source tells the type of agree on it.
+            ExprKind::Array(xs) => {
+                let mut of = None;
+                for &x in xs {
+                    let Some(t) = self.field_value_type(x, span) else {
+                        continue;
+                    };
+                    if of.is_some_and(|o| o != t) {
+                        return None;
+                    }
+                    of = Some(t);
+                }
+                return of.map(Type::array);
+            }
+            _ => {}
+        }
+        let t = self.peek_value_type(e)?;
+        let Base::Struct(si) = t.base else {
+            return Some(t);
+        };
+        if self.structs[si as usize].generics.is_empty() {
+            return Some(t);
+        }
+        // Only the struct's name is known yet.
+        let whole = match &ast.expr(e).kind {
+            ExprKind::Struct { fields, .. } => {
+                let tys = self.literal_args(si, fields, span)?;
+                Type::of(Base::Struct(self.instantiate(si, tys, span)))
+            }
+            ExprKind::Call { callee, .. } => match &ast.expr(*callee).kind {
+                ExprKind::Name(id) => match self.item(id) {
+                    Some(ItemRef::Fn(fi)) => {
+                        let f = self.fn_decl(*fi as usize);
+                        if !f.generics.is_empty() {
+                            return None;
+                        }
+                        self.resolve_type(f.ret.as_ref()?)
+                    }
+                    _ => return None,
+                },
+                _ => return None,
+            },
+            _ => return None,
+        };
+        self.instance_args(Type::of(whole.base)).map(|_| whole)
     }
 
     /// The type of a value from the source alone: `peek_type`, and literals.
