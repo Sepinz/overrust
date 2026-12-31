@@ -658,7 +658,8 @@ where
         }
         self.world.push(SimPlayer::new(slot, team, hero, pos));
         self.respawn_at.push(None);
-        self.respawning.push(super::world::Respawning::default());
+        self.respawning
+            .push(super::world::Respawning::after(self.respawn_ticks));
         self.modifiers.push(super::world::Modifiers::default());
         self.hurt_by_enemy.push(None);
         self.died_now.push(false);

@@ -568,12 +568,14 @@ Done so far:
   e21.ow, 2026-12-31: 0 leaves the player alive at 1). Health reads record
   `world.hero-health` (measured, heroes.ow): each hero's own pools; how
   damage takes them is `world.health-pools` (assumed).
-* `Set Respawn Max Time` shortens the respawn to the shorter of it and
-  the assumed 2 s (not measured: runs 13 and 14 of 2026-12-13, Skirmish,
-  an enemy bot killed in the host's spawn room, showed about 10 s;
-  `world.respawn-time`); `Disable Built-In Game Mode Respawning` keeps a dead
+* In the test world a dead player respawns after 10.1 s, as read in
+  Skirmish (e22.ow B0, 2026-12-31; other modes are assumed alike,
+  `world.respawn-time`). The profiling worlds keep 2 s, which goes with
+  their invented deaths: with 10.1 s the koth world never reaches overtime.
+  `Set Respawn Max Time` shortens it to 2 s less than the maximum, at
+  least 2 s, a rule chosen because it fits the three maximums read; `Disable Built-In Game Mode Respawning` keeps a dead
   player dead (a pending respawn is dropped) until respawning is enabled
-  again, which starts a full delay (`world.respawn-settings`, unknown).
+  again, which starts a full delay (`world.respawn-settings`, assumed).
   `verify/heroes.ow` (sitting row 2g) reads every hero's pools for the
   hero data.
 * `Set Damage Dealt` and `Set Damage Received` multiply the `Damage`
