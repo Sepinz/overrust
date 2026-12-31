@@ -3,7 +3,7 @@
 //! Package bytes are read straight from Git objects (`ls-tree`, `cat-file --batch`), never from
 //! a checkout, so `core.autocrlf` cannot change what is hashed or compiled.
 
-use crate::cache::Cache;
+use crate::cache::{Cache, remove_tree};
 use crate::hash::is_package_file;
 use crate::manifest::Manifest;
 use crate::resolve::Registry;
@@ -11,8 +11,10 @@ use crate::semver::Version;
 use crate::url;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 /// Most package bytes accepted for one package.
 pub const MAX_PACKAGE_BYTES: u64 = 16 * 1024 * 1024;
@@ -55,6 +57,11 @@ impl Registry for GitRegistry<'_> {
     fn manifest(&mut self, url: &str, commit: &str) -> Result<Manifest, String> {
         self.0.manifest(url, commit)
     }
+}
+
+/// Git's words for a repository that another process is writing.
+fn held_by_another(e: &str) -> bool {
+    e.contains(".lock'") || e.contains("shallow file has changed")
 }
 
 fn is_hex(s: &str) -> bool {
@@ -192,15 +199,55 @@ impl Cache {
         Ok(tags)
     }
 
-    fn ensure_repo(&self, url: &str) -> Result<std::path::PathBuf, String> {
+    /// The bare repository for a URL. It is made beside its place and renamed into it:
+    /// another process may be making the same one, or about to use it.
+    fn ensure_repo(&self, url: &str) -> Result<PathBuf, String> {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
         let dir = self.repo_dir(url);
-        if !dir.join("HEAD").exists() {
-            std::fs::create_dir_all(&dir)
-                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-            let d = dir.to_string_lossy().into_owned();
-            self.run_git(None, &["init", "--bare", "--quiet", "--", &d], None)?;
+        if dir.join("HEAD").exists() {
+            return Ok(dir);
+        }
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let tmp = self
+            .root
+            .join("git")
+            .join(format!(".tmp-{}-{n}", std::process::id()));
+        remove_tree(&tmp);
+        let made = self
+            .init(&tmp)
+            .map(|()| std::fs::rename(&tmp, &dir).is_ok());
+        if !matches!(made, Ok(true)) {
+            remove_tree(&tmp);
+        }
+        // Not moved: another process was first, or an unfinished folder is in the way.
+        if !made? && !dir.join("HEAD").exists() {
+            self.init(&dir)?;
         }
         Ok(dir)
+    }
+
+    fn init(&self, dir: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        let d = dir.to_string_lossy();
+        self.run_git(None, &["init", "--bare", "--quiet", "--", &d], None)
+            .map(|_| ())
+    }
+
+    /// Runs a `git fetch`, waiting a moment while another process fetches into the same
+    /// repository.
+    fn run_fetch(&self, dir: &Path, args: &[&str]) -> Result<(), String> {
+        const TRIES: u32 = 20;
+        let mut tries = 0;
+        loop {
+            match self.run_git(Some(dir), args, None) {
+                Err(e) if tries < TRIES && held_by_another(&e) => {
+                    tries += 1;
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                r => return r.map(|_| ()),
+            }
+        }
     }
 
     fn has_commit(&self, dir: &Path, commit: &str) -> bool {
@@ -217,17 +264,15 @@ impl Cache {
             "+refs/heads/*:refs/remotes/origin/*",
             "+refs/tags/*:refs/tags/*",
         ];
-        self.run_git(
-            Some(dir),
+        self.run_fetch(
+            dir,
             &["fetch", "--no-tags", "--quiet", "--", url, refs[0], refs[1]],
-            None,
         )
-        .map(|_| ())
     }
 
     /// Make `commit` available in the cache (shallow fetch, then a full fetch if refused).
     /// Returns the bare repository.
-    pub fn fetch(&self, url: &str, commit: &str) -> Result<std::path::PathBuf, String> {
+    pub fn fetch(&self, url: &str, commit: &str) -> Result<PathBuf, String> {
         self.check_url(url)?;
         check_commit(commit)?;
         let commit = commit.to_ascii_lowercase();
@@ -236,8 +281,8 @@ impl Cache {
             return Ok(dir);
         }
         self.need_network(url, "fetch")?;
-        let shallow = self.run_git(
-            Some(&dir),
+        let shallow = self.run_fetch(
+            &dir,
             &[
                 "fetch",
                 "--depth",
@@ -248,7 +293,6 @@ impl Cache {
                 url,
                 &commit,
             ],
-            None,
         );
         if shallow.is_err() || !self.has_commit(&dir, &commit) {
             self.fetch_all(&dir, url)?;

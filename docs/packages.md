@@ -96,6 +96,10 @@ always write the same bytes.
 * A moved tag cannot change a locked build: the commit is pinned. Adding,
   removing or updating another package does not change it either. To follow
   tags that moved, delete `overrust.lock`.
+* For a tag that is no version (`--tag beta`, `v1.0.0-rc.1`) the entry also
+  has `tags`, and the file is `version = 2`. OverRust 1.0.0-rc.9
+  and older refuse such a file (``unknown key `tags` ``): update OverRust.
+  Every other lockfile stays version 1.
 * Files that do not match the hash are refused, both when fetched and
   when read from the cache.
 * `--locked` fails instead of writing a changed lockfile (use it in CI);

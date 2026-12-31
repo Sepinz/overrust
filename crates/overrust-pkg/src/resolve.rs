@@ -47,6 +47,8 @@ pub struct Resolved {
     /// Git packages: the highest minimum any version requirement asked for (none for pure
     /// `tag`/`rev` pins). The lock records it so reuse is a function of the manifests.
     pub minimum: Option<Version>,
+    /// The `tag` pins that name no version, sorted. The lock records them for the same reason.
+    pub tags: Vec<String>,
     /// Names of its direct dependencies, sorted.
     pub deps: Vec<String>,
 }
@@ -131,6 +133,8 @@ enum Sel {
         version: Option<Version>,
         /// Highest minimum among the version requirements when selected.
         minimum: Option<Version>,
+        /// The `tag` pins that name no version.
+        tags: Vec<String>,
     },
     Path,
 }
@@ -433,7 +437,12 @@ impl<'a> Solver<'a> {
             },
             None => match self.fresh(id, &url, reqs) {
                 Ok(s) => s,
-                Err(p) => return Ok(Err(p)),
+                // A tag may be gone upstream, or two that were one commit no longer are:
+                // the lock still answers for the requirements it was made for.
+                Err(p) => match self.keep.and_then(|l| locked_sel(l, norm, reqs)) {
+                    Some(s) => s,
+                    None => return Ok(Err(p)),
+                },
             },
         };
         let kept = self.keep.and_then(|l| kept_commit(l, norm, reqs, &sel));
@@ -562,6 +571,7 @@ impl<'a> Solver<'a> {
                 commit,
                 version: ver,
                 minimum: highest_min(reqs),
+                tags: plain_tags(reqs),
             });
         }
         let first = vreqs[0].1.compatible_key();
@@ -590,6 +600,7 @@ impl<'a> Solver<'a> {
                 commit: c.clone(),
                 version: Some(*v),
                 minimum: Some(min),
+                tags: Vec::new(),
             }),
             None => {
                 let tags: Vec<String> = list.iter().map(|(v, _)| v.to_string()).collect();
@@ -745,11 +756,12 @@ impl<'a> Solver<'a> {
             if id == ROOT {
                 continue;
             }
-            let (source, version, minimum) = match &node.sel {
+            let (source, version, minimum, tags) = match &node.sel {
                 Sel::Git {
                     commit,
                     version,
                     minimum,
+                    tags,
                 } => (
                     Source::Git {
                         url: self.describe(id),
@@ -757,6 +769,7 @@ impl<'a> Solver<'a> {
                     },
                     *version,
                     *minimum,
+                    tags.clone(),
                 ),
                 Sel::Path => (
                     Source::Path(match self.locs.get(id) {
@@ -765,6 +778,7 @@ impl<'a> Solver<'a> {
                     }),
                     node.manifest.version,
                     None,
+                    Vec::new(),
                 ),
             };
             packages.push(Resolved {
@@ -772,6 +786,7 @@ impl<'a> Solver<'a> {
                 source,
                 version,
                 minimum,
+                tags,
                 deps: dep_names(&edges, id),
             });
         }
@@ -851,6 +866,18 @@ fn dep_names(edges: &BTreeMap<Id, Vec<(String, Id)>>, id: &str) -> Vec<String> {
     set.into_iter().cloned().collect()
 }
 
+/// The tags asked for that name no version, sorted.
+fn plain_tags(reqs: &[Contrib]) -> Vec<String> {
+    let tags: BTreeSet<&String> = reqs
+        .iter()
+        .filter_map(|c| match &c.want {
+            Want::Tag(t) if Version::parse(t).is_err() => Some(t),
+            _ => None,
+        })
+        .collect();
+    tags.into_iter().cloned().collect()
+}
+
 /// The highest minimum among the version requirements (none if there are only pins).
 fn highest_min(reqs: &[Contrib]) -> Option<Version> {
     reqs.iter()
@@ -861,13 +888,15 @@ fn highest_min(reqs: &[Contrib]) -> Option<Version> {
         .max()
 }
 
-/// `sel`, chosen fresh, at the commit the lock has for the same version of this repository.
-/// `None` where that is the same commit, or a `rev` names one itself.
+/// `sel`, chosen fresh, at the commit the lock has for the same version of this repository,
+/// or for the same tags where they name no version. `None` where that is the same commit, or
+/// a `rev` names one itself.
 fn kept_commit(lock: &Lockfile, norm: &str, reqs: &[Contrib], sel: &Sel) -> Option<Sel> {
     let Sel::Git {
         commit,
-        version: Some(version),
+        version,
         minimum,
+        tags,
     } = sel
     else {
         return None;
@@ -875,10 +904,14 @@ fn kept_commit(lock: &Lockfile, norm: &str, reqs: &[Contrib], sel: &Sel) -> Opti
     let p = lock_entry(lock, norm)?;
     let locked = p.commit.as_ref()?;
     let by_rev = reqs.iter().any(|c| matches!(c.want, Want::Rev(_)));
-    (p.version == Some(*version) && locked != commit && !by_rev).then(|| Sel::Git {
+    let same = p.version == *version
+        && (version.is_some() || !tags.is_empty())
+        && tags.iter().all(|t| p.tags.contains(t));
+    (same && locked != commit && !by_rev).then(|| Sel::Git {
         commit: locked.clone(),
-        version: Some(*version),
+        version: *version,
         minimum: *minimum,
+        tags: tags.clone(),
     })
 }
 
@@ -897,15 +930,18 @@ fn locked_sel(lock: &Lockfile, norm: &str, reqs: &[Contrib]) -> Option<Sel> {
     let commit = p.commit.clone()?;
     let ok = reqs.iter().all(|c| match &c.want {
         Want::Ver(r) => p.version.is_some_and(|v| r.matches(&v)),
-        Want::Tag(t) => Version::parse(t).ok().is_some_and(|v| p.version == Some(v)),
+        // The tags that name no version are compared below.
+        Want::Tag(t) => Version::parse(t).map_or(true, |v| p.version == Some(v)),
         Want::Rev(r) => commit.starts_with(r.as_str()),
         Want::Path => false,
     });
     let minimum = highest_min(reqs);
-    (ok && p.minimum == minimum).then_some(Sel::Git {
+    let tags = plain_tags(reqs);
+    (ok && p.minimum == minimum && p.tags == tags).then_some(Sel::Git {
         commit,
         version: p.version,
         minimum,
+        tags,
     })
 }
 
