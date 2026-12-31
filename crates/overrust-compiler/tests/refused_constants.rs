@@ -12,7 +12,7 @@ use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::{Config, Value, simulate};
 
 /// (constant, type of the use, use of `x`, what the game refuses)
-const REFUSED: [(&str, &str, &str, &str); 6] = [
+const REFUSED: [(&str, &str, &str, &str); 9] = [
     (
         "0",
         "Number",
@@ -24,6 +24,25 @@ const REFUSED: [(&str, &str, &str, &str); 6] = [
         "Number",
         "distance_between(vector(1, 2, 3), x)",
         ", 7)",
+    ),
+    // Read in the game later that day, a paste each; `false` is inferred.
+    (
+        "true",
+        "Number",
+        "distance_between(x, vector(1, 2, 3))",
+        "Distance Between(True",
+    ),
+    (
+        "false",
+        "Number",
+        "distance_between(x, vector(1, 2, 3))",
+        "Distance Between(False",
+    ),
+    (
+        "\"5\"",
+        "Number",
+        "distance_between(x, vector(1, 2, 3))",
+        "Distance Between(Custom String",
     ),
     ("7", "Number", "x_component_of(x)", "X Component Of(7"),
     ("vector(0, 0, 1)", "Bool", "!x", "Not(Vector("),
@@ -112,7 +131,8 @@ fn a_constant_of_the_right_type_stays_in_its_place() {
             "distance_between(x, vector(1, 2, 3))",
         ),
         ("true", "Bool", "!x && is_alive(host_player())"),
-        // Not refused, if the importer reads from the top (2026-12-31).
+        // Taken by the game (2026-12-31).
+        ("null", "Number", "distance_between(x, vector(1, 2, 3))"),
         ("true", "Vector", "vector(x, 5, 6)"),
         ("7", "Bool", "x && is_alive(host_player())"),
     ] {
