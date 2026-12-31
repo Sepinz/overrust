@@ -1460,7 +1460,8 @@ impl<'a> Lowerer<'a> {
     /// The leaves of a struct place, each `None` where the leaf has no
     /// variable (a constant the program never writes there). A field of
     /// the value needs only its own leaves to be variables: `l.q.p.y = 5`
-    /// is fine when `l.m` is a constant.
+    /// is fine when `l.m` is a constant, and `ls[i].x = 5` when another
+    /// field of `ls` is.
     fn place_leaves_of(&mut self, e: AstExpr) -> Option<(Type, Vec<Option<Place>>)> {
         let ast = self.ast;
         let span = self.span_of(e);
@@ -1539,7 +1540,7 @@ impl<'a> Lowerer<'a> {
                 self.pick_field(bt, places, *field)
             }
             ExprKind::Index { base, index } => {
-                let (bt, places) = self.place_leaves(*base)?;
+                let (bt, places) = self.place_leaves_of(*base)?;
                 if bt.depth == 0 {
                     let s = self.ty_str(bt);
                     self.err(
@@ -1549,7 +1550,7 @@ impl<'a> Lowerer<'a> {
                     );
                     return None;
                 }
-                if places.iter().any(|p| p.index.is_some()) {
+                if places.iter().flatten().any(|p| p.index.is_some()) {
                     self.err(
                         "E0478",
                         "nested index assignment is not supported by the Workshop",
@@ -1563,7 +1564,7 @@ impl<'a> Lowerer<'a> {
                 let places = places
                     .into_iter()
                     .map(|p| {
-                        Some(Place {
+                        p.map(|p| Place {
                             index: Some(i),
                             ty: p.ty.elem(),
                             ..p
