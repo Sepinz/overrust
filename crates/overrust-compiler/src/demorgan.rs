@@ -30,9 +30,8 @@
 //! - an operand that draws a random value: the stop at a false condition
 //!   would skip the later draws, and every draw after them moves;
 //! - an operand not known to be a Bool: `Or` gives back an operand, and
-//!   `x == False` is not `!x` for every value (`Vector(0, 0, 0)` and `""`
-//!   are falsy but not `== False`; an array whose first element is 0 is
-//!   truthy yet `== False`);
+//!   that `x == False` is `!x` was read in game for numbers, Null and an
+//!   empty array only, not for `Vector(0, 0, 0)`, `""` or `[0]`;
 //! - `!(a && b)`, which is one condition already.
 
 use crate::boolvars::{BoolVars, bool_vars, is_bool};
@@ -275,7 +274,7 @@ mod tests {
 
     #[test]
     fn an_operand_not_known_to_be_a_bool_keeps_the_condition_whole() {
-        // `v` holds a vector: `Vector(0, 0, 0)` is falsy but not `== False`.
+        // `v` holds a vector: `Vector(0, 0, 0)` is falsy, and not read against `False`.
         let sets = "\t\tGlobal.a = True;\n\t\tGlobal.v = Vector(0, 0, 0);\n";
         let c = ow_conditions("\t\t(Global.a || Global.v) == False;\n", sets);
         assert_eq!(c.len(), 1, "{c:?}");

@@ -594,8 +594,7 @@ fn unmeasured_arithmetic_is_reported() {
             Global.b = Array(Add(Array(5), 1));
         } }"#,
     ));
-    // The simulator's choices: truncated modulo, an array is its first
-    // element. The game's arcsine of 2 is 89.99982, shown 90.00 (n-ledger.ow
+    // Truncated modulo; an array is its first element (e26.ow N1). The game's arcsine of 2 is 89.99982, shown 90.00 (n-ledger.ow
     // N3, 2026-12-12) and a result beyond the ceiling is M, shown
     // 100000000 (N4); what M is, is not measured (`num.ceiling-value`).
     assert_eq!(global(&o, "a"), "{1, 90.00, 100000000}");
@@ -606,7 +605,7 @@ fn unmeasured_arithmetic_is_reported() {
         ids,
         [
             "num.ceiling-value",
-            "num.coercion",
+            "num.coercion-read",
             "num.modulo-negative-divisor",
             "num.overflow",
             "num.trig-domain"

@@ -98,7 +98,7 @@ macro_rules! registry {
 
 registry! {
     EQ_TOLERANCE = "num.eq-tolerance", Unknown,
-        "check A16 and numerics.ow N6, N8: `1 + 0.00001` is equal to 1; num-b.ow Q9 (2026-12-13, game 2.26.0.0 - 155905.1, run 12): `1 + 0.000012`, and each larger step tried up to `1 + 0.0001`, is not, nor are `1000 + 0.002` and `1000 + 0.005` equal to 1000; check X9 (2026-12-09): nor `1 + 0.001` and `1000 + 0.01`. So at 1 the band ends between 32-bit differences of 1.0014e-5 and 1.2040e-5, and a band relative to the larger number does not fit. Where in that gap it ends, and its form at magnitudes other than 1 and 1000, are not measured",
+        "check A16 and numerics.ow N6, N8: `1 + 0.00001` is equal to 1; num-b.ow Q9 (2026-12-13, game 2.26.0.0 - 155905.1, run 12): `1 + 0.000012`, and each larger step tried up to `1 + 0.0001`, is not, nor are `1000 + 0.002` and `1000 + 0.005` equal to 1000; check X9 (2026-12-09): nor `1 + 0.001` and `1000 + 0.01`. So at 1 the band ends between 32-bit differences of 1.0014e-5 and 1.2040e-5, and a band relative to the larger number does not fit. Where in that gap it ends, and its form at magnitudes other than 1 and 1000, are not measured. e26.ow Q1, Q2 (2026-12-31, two equal runs) fit the band near 0 and at 10 but not at 100: `100 + 0.000015 == 100` was True (this simulator: False), `1000 + 0.00006` and `1000 + 0.00018` False. One fixed limit does not explain all of them; no rule is claimed",
         "`==` compared two numbers less than 0.1% apart, judged equal within 1.1e-5 (absolute)";
     ORDER_TOLERANCE = "num.order-tolerance", Derived,
         "numerics.ow N8 (2026-12-09): `1 < 1.00001` False and `1 >= 1.00001` True; check X9: `1 < 1 + 0.0001` True; e02a-ordered.ow T0, T19 (2026-12-21, game 2.26.0.1 - 156318.1): `0.00001 > 0` False and `0.00001 <= Null` True",
@@ -133,12 +133,21 @@ registry! {
     TRIG_ENDS = "num.trig-ends", Unknown,
         "not read: the arcsine of -1, the arccosine of 1, arguments beyond the ends other than 2 and -2, the arcsine in radians but for 2, and the arccosine in radians",
         "an arcsine or arccosine of -1, 1 or beyond, other than those read, gave the end value of the argument read on that side (in radians the arcsine's on both, and the arccosine's exact)";
+    NUM_COERCION_READ = "num.coercion-read", Derived,
+        "e26.ow N1 to N3 (2026-12-31, two equal runs), each held in a variable: `Max(x, -9)` was 0 for the vector (3, 4, 5), the host, a hero (Ana), the text 5 and Team 1, 5 for [5, 6] and 0 for []; host + 10 and text 5 + 10 were 10. Other values of these kinds, and other places a number is expected in, follow the same way, not read",
+        "a vector, player, hero, team or text used as a number was 0, and an array its first element (an empty one 0)";
     NUM_COERCION = "num.coercion", Unknown,
-        "null, numbers and booleans as numbers are measured (checks A2, A11), and `Absolute Value` of a vector is its length (numerics.ow N9, 2026-12-09, not this entry); other uses are not",
-        "a vector, array, player, string or unknown value was used as a number (a vector's X, an array's first element, a player's slot + 1, a string 0)";
+        "null, numbers and booleans as numbers are measured (checks A2, A11), `num.coercion-read` gives the kinds read, and `Absolute Value` of a vector is its length (numerics.ow N9, 2026-12-09, not this entry); other uses are not",
+        "an enum other than a hero or team was used as a number (0), or an array whose first element is no number (what that element is as one), or an unknown value";
+    COMPONENT_OF_NUMBER = "num.component-of-number", Derived,
+        "e26.ow P1 (2026-12-31, two equal runs): `X Component Of` and `Y Component Of` a variable holding 5 were 0. No other number was read",
+        "the X or Y component of a number was 0";
+    DISTANCE_FROM_NUMBER = "num.distance-from-number", Derived,
+        "e26.ow P1 to P3 and e28 V1, V2 (2026-12-31, equal in all runs): `Distance Between` of a variable holding 5 and (5, 0, 0) was 5; of 0, Null (also written out), True and the text 5 to (3, 4, 0) it was 0, 0, 1 and 0; of the text 5 to the origin 0. One reading fits them all: the first argument comes back as a number. No other values were read, nor any of them as the second argument",
+        "`Distance Between` with a number, Bool, Null or text as its first argument gave that value as a number, whatever the second";
     VECTOR_ARGUMENT = "num.vector-argument", Unknown,
-        "not read in game",
-        "a number, Bool, text, enum or entity given where a position or vector is expected was the vector (n, 0, 0)";
+        "two forms were read (`num.component-of-number`, `num.distance-from-number`), and `Distance Between(hero, origin)` 0 (e26.ow P3), which fits; nothing else. The zero vector is taken from the components of 5",
+        "a number, Bool, text, enum or entity given where a position or vector is expected was the zero vector";
     VECTOR_PLUS_NUMBER = "num.vector-plus-number", Measured,
         "num-a.ow Q1 (2026-12-13, game 2.26.0.0 - 155905.1, run 11), with v = (1, 2, 3): `v + 1` 1, `v - 1` -1, `1 + v` 1, `v + 0` 0, `v + True` 1, `v - True` -1, and the same through Modify (`w = v; w += 1` 1, `w += True` 1, `w -= True` -1); `v + (1, 1, 1)` and `v * 2` were vectors (control), and so was `v * True`. It repeats the low-confidence rows F1j and F1k of 2026-12-12",
         "a vector plus a number or a Bool (either order), or minus one, was the number: the vector counted as 0";
@@ -235,18 +244,30 @@ registry! {
     EMPTY_ARRAY_EQ = "compare.empty-array", Measured,
         "render.ow V8 (2026-12-05): 0, 7 and Null are not equal to `Empty Array`",
         "a number or Null compared with an empty array was not equal to it";
-    COMPARE_ARRAY_NUMBER = "compare.array-number", Unknown,
-        "render.ow V8 read an empty array (`compare.empty-array`), no other",
-        "`==` of an array that is not empty and a number, Bool or Null (or of an empty one and a Bool) compared the array's first element";
+    COMPARE_ARRAY_NUMBER = "compare.array-number", Derived,
+        "e25.ow K1, K2 (2026-12-31, two equal runs), from variables: [5, 6] is not equal to 5, 6 or Null, nor [0, 7] to Null. Other arrays, one of a single element among them, follow the same way, not read",
+        "a number or Null compared with an array that is not empty was not equal to it";
+    COMPARE_NUMBER_OTHER = "compare.number-other", Derived,
+        "e25.ow K5, K6 (2026-12-31, two equal runs): 1 is not equal to the host, 5 not to the text 5, 3 not to the vector (3, 4, 5). Other values of these kinds follow the same way, not read",
+        "a number compared with a player, a text or a vector was not equal to it";
+    COMPARE_BOOL = "compare.bool-other", Derived,
+        "e25.ow K1, K2, K5, K7 (2026-12-31, two equal runs), from variables: True is equal to the host, the text 5, (1, 0, 0), a hero (Ana), Team 1 and [1, 2], and False to []. One reading fits them all: a Bool asks what the other value counts as in a condition",
+        "True was equal to a player, text, vector, hero, team or array that counts as true, or False to an empty array";
+    COMPARE_BOOL_OTHER = "compare.bool-other-unread", Assumed,
+        "`compare.bool-other` gives the forms read: True against values that count as true, and `[] == False`. False against any other value, True against one that counts as false, and enums other than a hero or a team were not read",
+        "a Bool compared with a value that is no number, Bool or Null was equal when that value counts as the same in a condition";
     COMPARE_KINDS = "compare.kinds", Assumed,
-        "nulls.ow U1 to U14 (2026-12-09, again 2026-12-10): a player, an entity's or a text's id, a hero, a team, a button, a colour, a vector and a text are not equal to Null, nor a player, an id and a hero to 0. Other pairs were not read, a Bool against a player or a text among them",
+        "nulls.ow U1 to U14 (2026-12-09, again 2026-12-10): a player, an entity's or a text's id, a hero, a team, a button, a colour, a vector and a text are not equal to Null, nor a player, an id and a hero to 0. A Bool and a number against other kinds have entries of their own; other pairs were not read",
         "`==` of two values of different kinds was False";
     LOGIC_OPERAND = "logic.operand", Derived,
         "render.ow V9 (2026-12-05): `Or(3, 0)` showed 3, `Or(0, 5)` 5, `And(True, 5)` 5 and `And(False, 5)` False: each gave an operand, the first that decides (`Or` a true one, `And` a false one) or else the second; other operands are taken the same way, not checked",
         "`And` or `Or` gave one of its operands rather than True or False";
+    TRUTHINESS_READ = "logic.truthiness-read", Derived,
+        "e25.ow T1 to T4 (2026-12-31, two equal runs), each held in a variable and read through `Not(Not(x))` in an If-Then-Else: true for the host, a hero (Ana), Team 1, (3, 4, 5), (0, 0, 1), the texts 5 and 0, and [5, 6]; false for (0, 0, 0), the empty text, [] and [0, 7]. O1 fits (`Or` of the host or a text, `And` of [5, 6]). Other values of these kinds, and other places a condition stands in, follow the same way, not read",
+        "a value that is no number, Bool or Null decided a condition, `If`, `And`, `Or`, `Not` or a filter: a player, hero and team true; a vector true unless it is zero, a text unless it is empty; an array what its first element is, an empty one false";
     TRUTHINESS = "logic.truthiness", Assumed,
-        "numbers, Bools and Null as conditions are measured (checks A11; render.ow V9); other kinds were not read",
-        "a value that is no number, Bool or Null decided a condition, `If`, `And`, `Or`, `Not` or a filter: a player, and an enum, true; a vector true unless it is zero; a text and an array true unless empty";
+        "`logic.truthiness-read` gives the kinds read; an enum other than a hero or a team, and an array whose first element is no number, were not read",
+        "a value of a kind not read decided a condition: an enum true, an array what its first element is, an unknown value one or the other";
     ARRAY_SLICE_BOUNDS = "array.slice-bounds", Derived,
         "arrays.ow R5 (2026-12-09): `slice(-1, 2)` of 4 elements has 1, `slice(2, 10)` 2, `slice(1.5, 1)` begins at index 2; other starts before 0 or fractions are taken by the same rule, not each checked",
         "an Array Slice started before 0 or at a fraction, or ran past the end: it kept the part of [start, start + length) inside the array, the start rounded to the nearest as an index is";
@@ -256,9 +277,9 @@ registry! {
     ARRAY_SLICE_COUNT_OTHER = "array.slice-count-other", Derived,
         "arrays.ow Q8d (2026-12-13, game 2.26.0.0 - 155905.1) read the lengths 1.5, 0.4 and -1",
         "an Array Slice had another fractional or negative length: taken by the rule that fits those read";
-    ARRAY_COMPARE_ARRAYS = "array.compare-arrays", Unknown,
-        "n-ledger.ow R4 (2026-12-12) measured `Array Contains` and `Index Of Array Value` (`array.contains-rows`, `array.index-of-flat`); `==` of two arrays and `Remove From Array` of an array value are not measured",
-        "`==` of two arrays, and `Remove From Array` of an array, compared the arrays element by element";
+    ARRAY_COMPARE_ARRAYS = "array.compare-arrays", Derived,
+        "e25.ow K3, K4 (2026-12-31, two equal runs): [5, 6] is equal to [5, 6], not to [5, 7] or [5, 6, 7]; `Remove From Array([5, 6, 7, 5], [5, 6])` left [7]. Arrays of other values or of arrays were not read this way (`Array Contains` and `Index Of Array Value` were: `array.contains-rows`, `array.index-of-flat`)",
+        "`==` of two arrays compared them element by element, and `Remove From Array` of an array removed each of its elements";
     ARRAY_CONTAINS_ROWS = "array.contains-rows", Measured,
         "n-ledger.ow R4a to R4h (2026-12-12, game 2.26.0.0; R4a repeats arrays.ow R4 of 2026-12-09): `Array Contains` of an array needle was True for an equal row ([5, 6] in [[1, 2], [5, 6], [7]], in [[9], [5, 6]], in [[1, 2, 3], [5, 6]], in [[5], [5, 6]], in [[5, 6], [1, 2]]) and False for the same elements in another order ([[1, 2], [6, 5]]) or flat ([1, 2, 5, 6]); a number needle (5 in [[1, 2], [5, 6]]) was False",
         "`Array Contains` compared whole elements: an array needle matched only an equal array element (element by element), a number never matched an array element (other single values were not tried)";

@@ -617,9 +617,10 @@ where
         }
     }
 
-    /// Whether expression `e` is true, as a condition takes it: a number,
-    /// a Bool and Null are measured; of any other kind of value it is the
-    /// simulator's choice (`fidelity::TRUTHINESS`).
+    /// Whether expression `e` is true, as a condition takes it: numbers,
+    /// Bools and Null are measured, other kinds read for a few values
+    /// (`fidelity::TRUTHINESS_READ`) or the simulator's choice
+    /// (`fidelity::TRUTHINESS`).
     pub(crate) fn eval_true(&mut self, e: ExprId, ev: Option<u8>) -> bool {
         let v = self.eval(e, ev);
         self.truth(&v)
@@ -627,7 +628,11 @@ where
 
     fn truth(&mut self, v: &Value) -> bool {
         if !v.is_numeric() {
-            self.rely(super::fidelity::TRUTHINESS.dep());
+            self.rely(if super::value::known_truth(v) {
+                super::fidelity::TRUTHINESS_READ.dep()
+            } else {
+                super::fidelity::TRUTHINESS.dep()
+            });
         }
         v.truthy()
     }
@@ -681,20 +686,17 @@ where
     }
 
     /// A value used as a number. Null, numbers and booleans are measured
-    /// (checks A2, A11); a vector (its X component), an array (its first
-    /// element), a player, a string or an unknown value is the simulator's
-    /// choice (`fidelity::NUM_COERCION`).
+    /// (checks A2, A11); of a vector, an array, a player, a string, a hero
+    /// and a team one value each was read (`fidelity::NUM_COERCION_READ`);
+    /// others are the simulator's choice (`fidelity::NUM_COERCION`).
     pub(crate) fn num_rely(&mut self, v: &Value) -> f64 {
-        if matches!(
-            v,
-            Value::Vector(_)
-                | Value::Array(_)
-                | Value::Str(_)
-                | Value::Player(_)
-                | Value::Enum(..)
-                | Value::Opaque(_)
-        ) {
-            self.rely(super::fidelity::NUM_COERCION.dep());
+        if !v.is_numeric() {
+            // The same kinds as were read as conditions.
+            self.rely(if super::value::known_truth(v) {
+                super::fidelity::NUM_COERCION_READ.dep()
+            } else {
+                super::fidelity::NUM_COERCION.dep()
+            });
         }
         v.to_num()
     }
@@ -764,9 +766,9 @@ where
                 None => [0.0; 3],
             },
             Value::Null => [0.0; 3],
-            v => {
+            _ => {
                 self.rely(super::fidelity::VECTOR_ARGUMENT.dep());
-                [v.to_num(), 0.0, 0.0]
+                [0.0; 3]
             }
         }
     }
@@ -774,7 +776,8 @@ where
     /// Binary arithmetic; with a vector operand it works per component,
     /// a number standing for itself in every component, except that a
     /// vector plus or minus a number is a number, the vector counted as 0
-    /// (num-a.ow Q1, 2026-12-13: `num.vector-plus-number`).
+    /// (num-a.ow Q1, 2026-12-13: `num.vector-plus-number`), as is `Max` or
+    /// `Min` of the two (`num.coercion-read`).
     pub(crate) fn arith(&mut self, op: Arith, l: &Value, r: &Value) -> Value {
         let is_vec = |v: &Value| matches!(v, Value::Vector(_));
         if matches!(op, Arith::Add | Arith::Sub)
@@ -782,7 +785,9 @@ where
         {
             return self.vector_plus_number(op, l, r);
         }
-        if is_vec(l) || is_vec(r) {
+        // `Max` and `Min` are of numbers: a vector counts as 0 (e26.ow N1).
+        let numbers = matches!(op, Arith::Max | Arith::Min) && is_vec(l) != is_vec(r);
+        if (is_vec(l) || is_vec(r)) && !numbers {
             let spread = |s: &mut Self, v: &Value| match v {
                 Value::Vector(_) | Value::Player(_) => s.as_vec(v),
                 v => [s.num_rely(v); 3],
@@ -1456,14 +1461,31 @@ where
                 Value::vector([x, y, z])
             }
             Op::Const(v) => Value::vector(v),
-            Op::Component(k) => Value::num(self.vec_arg(args, 0, ev)[k]),
-            Op::Towards | Op::Direction | Op::Distance | Op::Dot | Op::Cross => {
+            Op::Component(k) => {
+                let v = self.arg(args, 0, ev);
+                if matches!(v, Value::Num(_)) && k < 2 {
+                    self.rely(super::fidelity::COMPONENT_OF_NUMBER.dep());
+                    return Value::ZERO;
+                }
+                Value::num(self.as_vec(&v)[k])
+            }
+            Op::Distance => {
+                let a = self.arg(args, 0, ev);
+                if a.is_numeric() || matches!(a, Value::Str(_)) {
+                    self.vec_arg(args, 1, ev);
+                    self.rely(super::fidelity::DISTANCE_FROM_NUMBER.dep());
+                    return Value::num(a.to_num());
+                }
+                let a = self.as_vec(&a);
+                let b = self.vec_arg(args, 1, ev);
+                Value::num(len3(sub3(b, a)))
+            }
+            Op::Towards | Op::Direction | Op::Dot | Op::Cross => {
                 let a = self.vec_arg(args, 0, ev);
                 let b = self.vec_arg(args, 1, ev);
                 match op {
                     Op::Towards => Value::vector(sub3(b, a)),
                     Op::Direction => Value::vector(norm3(sub3(b, a))),
-                    Op::Distance => Value::num(len3(sub3(b, a))),
                     Op::Dot => Value::num(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]),
                     _ => Value::vector([
                         a[1] * b[2] - a[2] * b[1],
