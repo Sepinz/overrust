@@ -1272,7 +1272,7 @@ where
                 sim.tick_proposed = proposed::Proposed::default();
             }
             if sim.script.next_delivery() {
-                sim.rely(fidelity::ONE_EVENT_PER_TICK.dep());
+                sim.rely(fidelity::SEVERAL_EVENTS.dep());
             }
             sim.finish_displaced();
             sim.world_deaths();
@@ -2181,7 +2181,20 @@ where
             return;
         }
         self.leaving = inst.ev.filter(|_| self.is_left_rule(inst.rule));
-        self.run_event(inst, spread);
+        let busy = inst.thread.is_some();
+        self.run_event(inst, spread, 0);
+        if let Some(event) = inst.queued.filter(|_| !busy) {
+            // The tick's other events of this kind, unless a run waits.
+            let mut nth = 1;
+            while inst.thread.is_none()
+                && !(inst.ev.is_some_and(|k| self.is_gone(usize::from(k)))
+                    && Some(event) != self.left_event)
+                && self.delivered(event, inst.ev, inst.rule, nth).is_some()
+            {
+                self.run_event(inst, spread, nth);
+                nth += 1;
+            }
+        }
         self.leaving = None;
     }
 
@@ -2191,11 +2204,13 @@ where
             if Some(*event) == self.left_event)
     }
 
-    fn run_event(&mut self, inst: &mut Instance, spread: u64) {
+    /// Starts the rule for the `nth` of the tick's events of its kind, if
+    /// it is not running, and goes on with it.
+    fn run_event(&mut self, inst: &mut Instance, spread: u64, nth: usize) {
         let mut th = inst.thread.take();
         let data = inst
             .queued
-            .and_then(|e| self.delivered(e, inst.ev, inst.rule));
+            .and_then(|e| self.delivered(e, inst.ev, inst.rule, nth));
         let fired = if data.is_some() {
             if th.is_none() && data.is_some_and(|d| d.kill) {
                 self.rely(fidelity::KILL_DEATH.dep());

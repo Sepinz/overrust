@@ -94,27 +94,18 @@ pub(crate) struct Script {
 }
 
 impl Script {
-    /// Moves the queued events to this tick's delivery: one of each
-    /// event per player, since a rule instance starts once per tick. The
-    /// others wait for the next tick, in order, so a rule that does not
-    /// wait runs once for each (a rule still running drops them, check
-    /// T13 of `verify/events.ovr`).
+    /// Moves the queued events to this tick's delivery, in order. A rule
+    /// that does not wait runs once for each of its own (e22.ow E1); one
+    /// still running drops them (check T13 of `verify/events.ovr`). Gives
+    /// whether a player has several of one kind.
     pub(crate) fn next_delivery(&mut self) -> bool {
-        let mut now: Vec<Fired> = Vec::new();
-        let mut later = Vec::new();
-        for f in std::mem::take(&mut self.queue) {
-            if now
+        self.delivering = std::mem::take(&mut self.queue);
+        let d = &self.delivering;
+        d.iter().enumerate().any(|(i, f)| {
+            d[..i]
                 .iter()
-                .any(|d| d.event == f.event && d.player == f.player)
-            {
-                later.push(f);
-            } else {
-                now.push(f);
-            }
-        }
-        self.delivering = now;
-        self.queue = later;
-        !self.queue.is_empty()
+                .any(|e| e.event == f.event && e.player == f.player)
+        })
     }
 }
 
@@ -399,21 +390,23 @@ where
         });
     }
 
-    /// The event `event` of player `k` delivered this tick to rule `rule`,
-    /// if any. A leave that only unfiltered rules see is not delivered to
+    /// The `nth` event `event` of player `k` delivered this tick to rule
+    /// `rule`, from 0, if there is one. A leave that only unfiltered rules see is not delivered to
     /// a rule with a team, slot or hero filter.
     pub(crate) fn delivered(
         &self,
         event: EventId,
         k: Option<u8>,
         rule: usize,
+        nth: usize,
     ) -> Option<EventData> {
         let k = k?;
         let f = self
             .script
             .delivering
             .iter()
-            .find(|f| f.event == event && f.player == k)?;
+            .filter(|f| f.event == event && f.player == k)
+            .nth(nth)?;
         if f.unfiltered_only
             && let crate::ir::EventHeader::Player { team, player, .. } =
                 &self.prog.rules[rule].event

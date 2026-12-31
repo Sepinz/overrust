@@ -465,11 +465,11 @@ fn the_streaks_example_passes_its_tests() {
 #[test]
 fn several_events_of_one_kind_each_run_the_rule() {
     // One kill action, three final blows for the same killer: a rule
-    // that does not wait runs for each, one tick apart.
+    // that does not wait runs for each, all in the next tick.
     passes(
-        "global blows: Number = 0;\n\
-         rule \"blow\" on final_blow { blows += 1; }\n\
-         #[test]\nfn three() {\n    let a = players_in_slot(0, Team::Team1);\n    kill(remove_from_array(all_players(), a), a);\n    wait(0.2);\n    assert_eq(blows, 3);\n}\n",
+        "global blows: Number = 0;\nglobal first_at: Number = 0;\nglobal last_at: Number = 0;\n\
+         rule \"blow\" on final_blow { blows += 1; last_at = total_time_elapsed(); if blows == 1 { first_at = last_at; } }\n\
+         #[test]\nfn three() {\n    let a = players_in_slot(0, Team::Team1);\n    kill(remove_from_array(all_players(), a), a);\n    wait(0.2);\n    assert_eq(blows, 3);\n    assert_eq(first_at, last_at);\n}\n",
     );
 }
 
