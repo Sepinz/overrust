@@ -740,8 +740,8 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     respawning: Vec<world::Respawning>,
     /// Per player: damage and healing dealt and received, as fractions.
     modifiers: Vec<world::Modifiers>,
-    /// The tick each player last lost health to one of the other team.
-    hurt_by_enemy: Vec<Option<u32>>,
+    /// When each player last lost health to one of the other team.
+    hurt_by_enemy: Vec<Option<world::Hurt>>,
     /// Per player: did the world kill it this tick (`Player Died` fires)?
     died_now: Vec<bool>,
     /// Per player: the pending death, and this tick's, came from `Kill`.
@@ -2154,6 +2154,7 @@ where
                 self.respawn_at[k] = (!how.off).then_some(self.tick + how.delay);
                 self.died_now[k] = true;
                 self.held.died(k, None);
+                self.died_since_hurt(k);
             }
         }
     }

@@ -133,6 +133,35 @@ fn what_was_not_read_of_the_reduction_is_marked_assumed() {
         assert!((n - want).abs() < 1e-6, "{wait}: {n}");
         assert!(ids.iter().any(|i| i == "world.heal-amount-other"), "{wait}");
     }
+    // Reinhardt was read 0.1 s after the damage only.
+    for (wait, want) in [(1.0, 17.0), (3.0, 20.0)] {
+        let (n, ids) = healed("", [R, HOST, "Null"], 60, wait);
+        assert!((n - want).abs() < 1e-6, "Reinhardt {wait}: {n}");
+        assert!(ids.iter().any(|i| i == "world.heal-amount-other"), "{wait}");
+    }
+    // A hero changed, or a player respawned, since the damage.
+    for (between, want) in [
+        (
+            "Start Forcing Player To Be Hero(Global.e, Hero(Reinhardt));",
+            "17",
+        ),
+        (
+            "Kill(Global.e, Null); Wait(0.05, Ignore Condition); Respawn(Global.e);",
+            "14",
+        ),
+    ] {
+        let (res, ids) = play(&format!(
+            "Damage(Global.e, Host Player, 60); Wait(0.05, Ignore Condition); {between} \
+             Damage(Global.e, Null, 60); Wait(0.05, Ignore Condition); Global.h = Health(Global.e); \
+             Heal(Global.e, Null, 20); Wait(0.05, Ignore Condition); \
+             Global.res = Health(Global.e) - Global.h;"
+        ));
+        assert_eq!(res, want, "{between}");
+        assert!(
+            ids.iter().any(|i| i == "world.heal-amount-other"),
+            "{ids:?}"
+        );
+    }
     // A hero not read.
     let genji = "Start Forcing Player To Be Hero(Global.e, Hero(Genji));";
     let (n, ids) = healed(genji, [E, HOST, "Null"], 60, 0.05);
