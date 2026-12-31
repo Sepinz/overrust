@@ -462,3 +462,36 @@ fn what_a_literal_leaves_open_is_said_once() {
         global o: Any = 0;\nrule \"R\" { let x = Wrap { inner: Bx { v: \"z\", w: 2 }, list: [8, 9] }; o = x.list; }";
     assert_eq!(codes(mixed), ["E0313"]);
 }
+
+/// A list whose elements are of several types takes that of the first local,
+/// parameter or function result, as in 1.0.0-rc.9.
+#[test]
+fn a_mixed_list_in_a_field_still_says_its_type() {
+    let of = |ty: &str, list: &str| {
+        format!(
+            "struct Bx<T> {{ v: T, w: Number }}\nglobal a: Any = 3;\nglobal o: Any;\n\
+             fn anyf() -> Any {{ a }}\nfn one() -> Number {{ 1 }}\n\
+             fn go(p: Any) -> Number {{ let ln = 4; let lt = \"t\"; let la: Any = 5; \
+             let q{ty} = Bx {{ v: {list}, w: 1 }}; o = q.v; q.w }}\n\
+             rule \"R\" {{ wait(1); o = go(a); }}"
+        )
+    };
+    for (list, ty) in [
+        ("[ln, a]", "[Number]"),
+        ("[a, ln]", "[Number]"),
+        ("[ln, \"a\"]", "[Number]"),
+        ("[\"a\", ln]", "[Number]"),
+        ("[lt, 1]", "[String]"),
+        ("[one(), a, \"a\"]", "[Number]"),
+        ("[anyf(), 1]", "[Any]"),
+        ("[1, p]", "[Any]"),
+        ("[la, ln]", "[Any]"),
+    ] {
+        assert_eq!(
+            output(&of("", list)),
+            output(&of(&format!(": Bx<{ty}>"), list)),
+            "{list}"
+        );
+    }
+    assert_eq!(codes(&of("", "[1, \"a\"]")), ["E0540"]);
+}

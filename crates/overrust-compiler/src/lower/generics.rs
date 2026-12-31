@@ -1530,13 +1530,19 @@ impl Lowerer<'_> {
         inf.bound.into_iter().collect()
     }
 
+    /// Whether `t` is of a generic struct without its type arguments.
+    fn is_template(&self, t: Type) -> bool {
+        matches!(t.base, Base::Struct(i) if !self.structs[i as usize].generics.is_empty())
+    }
+
     /// The type of a field's value from the source: `peek_value_type`, and
     /// for a generic struct which instance it is, made if it is new.
     fn field_value_type(&mut self, e: AstExpr, span: Span) -> Option<Type> {
         let ast = self.ast;
         match &ast.expr(e).kind {
             ExprKind::Paren(x) => return self.field_value_type(*x, span),
-            // The elements the source tells the type of agree on it.
+            // The type the elements agree on, of those the source tells it
+            // of; where they do not, that of the first value with a name.
             ExprKind::Array(xs) => {
                 let mut of = None;
                 for &x in xs {
@@ -1544,7 +1550,7 @@ impl Lowerer<'_> {
                         continue;
                     };
                     if of.is_some_and(|o| o != t) {
-                        return None;
+                        return self.peek_type(e).filter(|t| !self.is_template(*t));
                     }
                     of = Some(t);
                 }
@@ -1556,7 +1562,7 @@ impl Lowerer<'_> {
         let Base::Struct(si) = t.base else {
             return Some(t);
         };
-        if self.structs[si as usize].generics.is_empty() {
+        if !self.is_template(t) {
             return Some(t);
         }
         // Only the struct's name is known yet.
