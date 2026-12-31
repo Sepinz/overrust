@@ -438,8 +438,8 @@ fn several_events_of_a_kind_in_one_tick_are_recorded() {
         let d = "Damage(Players In Slot(0, Team 1), Players In Slot(0, Team 1), 1); ".repeat(n);
         scripted(&format!("Wait(0.2, Ignore Condition); {d}"))
     };
-    assert!(relies(&hits(2), "event.one-per-tick"));
-    assert!(!relies(&hits(1), "event.one-per-tick"));
+    assert!(relies(&hits(2), "event.several-in-one-tick"));
+    assert!(!relies(&hits(1), "event.several-in-one-tick"));
 }
 
 #[test]

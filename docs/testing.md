@@ -249,8 +249,8 @@ every run and sees exactly what its own actions cause:
 * An event an action causes reaches the rules in the next tick: it never
   interrupts the rule that acted. Several events of one kind for one
   player (one `kill` of three players credits the killer three final
-  blows) reach the rules one tick apart, so a rule that does not wait
-  runs for each. A rule still running for a player does not start again
+  blows) reach the rules in the same tick, in order, so a rule that does not
+  wait runs for each, one run after the other. A rule still running for a player does not start again
   for a new event of that player; the event is dropped.
 * A player who has left runs no more rules but `Player Left Match`, and
   is no longer a bot or counted.
@@ -394,7 +394,7 @@ game* are the simulator's best reading of the game, not a verified fact.
 | Healing at full health fires no event (T16) | verified in game (2026-12-01) |
 | A heal gives less for 2 to 3 seconds after damage from the other team | verified in game for three heroes (2026-12-31); the exact end and other heroes are not |
 | `set_player_health(p, 0)` leaves the player alive at 1 | verified in game (2026-12-31) |
-| Two events of one kind in one tick run a rule with no wait twice (T17) | verified in game (2026-12-01) |
+| Two events of one kind in one tick run a rule with no wait twice (T17), both in the next tick | verified in game (2026-12-01, 2026-12-31) |
 | Movement, abilities, line of sight, objectives, hero stats | not simulated: test these in game |
 
 ## How a test runs

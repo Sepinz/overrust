@@ -90,6 +90,10 @@ version may change the language.
   (1, 3 and 6). A test that waits for a respawn may need more than the
   default 10 seconds, `#[test(seconds: 15)]`, or it can call `respawn(p)`.
   `simulate`, `cost` and `compare` keep 2 seconds in their made-up lobbies.
+* **In a test, several events of one kind reach a rule in one tick.** Two
+  `damage` actions in one tick run a `took_damage` rule twice in the next
+  tick, in order, as read in the game (2026-12-31); the second run came a tick
+  later before. A rule that waits still drops the second.
 * **A generic struct literal takes its type from more values.** A list
   (`Bx { v: [1, 2], w: 3 }`), another generic literal and a function's result
   in a field say what the type parameter is; before, E0540 or E0313. And

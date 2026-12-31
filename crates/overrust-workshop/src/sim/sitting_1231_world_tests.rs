@@ -266,3 +266,55 @@ fn disabled_respawning_holds_a_player_until_enabled() {
     );
     assert_eq!(res, "{False, True, True}");
 }
+
+/// Runs two damages of `Global.e` in one tick and a rule `took` on them;
+/// gives what the rule logged.
+fn two_damages(took: &str) -> String {
+    let text = format!(
+        "variables {{ global: 0: log 1: e 2: t0 3: at }}
+        rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{
+            Wait(1, Ignore Condition); Global.log = Empty Array; Global.at = Empty Array;
+            Create Dummy Bot(Hero(Ana), Opposite Team Of(Team Of(Host Player)), 1, Vector(-3, 0, 0), Vector(0, 0, 1));
+            Global.e = Last Created Entity; Wait(0.1, Ignore Condition);
+            Global.t0 = Total Time Elapsed;
+            Damage(Global.e, Host Player, 5); Damage(Global.e, Host Player, 6);
+            Wait(0.3, Ignore Condition);
+            Global.log = Array(Global.log, Global.at);
+        }} }}
+        rule(\"took\") {{ event {{ Player Took Damage; All; All; }} actions {{ {took} }} }}"
+    );
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = parse_workshop(&text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    let cfg = Config {
+        ticks: 200,
+        players: vec![SimPlayer::new(0, 1, 0, [0.0; 3])],
+        death_period: 0,
+        scripted: true,
+        event_period: 0,
+        ..Config::from_start()
+    };
+    let o = simulate(&p, &cfg);
+    (o.globals.iter())
+        .find(|(n, _)| n == "log")
+        .map(|(_, v)| v.to_string())
+        .unwrap_or_default()
+}
+
+#[test]
+fn two_events_of_one_kind_run_a_rule_twice_in_one_tick() {
+    let log = "Modify Global Variable(log, Append To Array, Event Damage); \
+        Modify Global Variable(at, Append To Array, Round To Integer((Total Time Elapsed - Global.t0) * 1000, To Nearest));";
+    // E1: 5 and 6, both 16 ms after.
+    assert_eq!(two_damages(log), "{{5, 6}, {16, 16}}");
+    // T13: a run that waits drops the second.
+    assert_eq!(
+        two_damages(&format!("{log} Wait(0.1, Ignore Condition);")),
+        "{{5}, {16}}"
+    );
+    // A second event whose condition is false after the first starts nothing.
+    assert_eq!(
+        two_damages(&format!("Abort If(Count Of(Global.log) > 0); {log}")),
+        "{{5}, {16}}"
+    );
+}
