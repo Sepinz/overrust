@@ -211,7 +211,10 @@ every run and sees exactly what its own actions cause:
   Died` (with `Attacker` the killer, or the player itself when the killer
   is `null`) and, when the killer is another
   player, `Player Dealt Final Blow` and `Player Earned Elimination` for
-  the killer. `resurrect` and `respawn` restore the player.
+  the killer. `resurrect` and `respawn` restore the player. Otherwise a
+  dead player respawns after 10.1 seconds, as in Skirmish (other modes were
+  not read), or sooner after `set_respawn_max_time`: 2 seconds less than the
+  maximum, and at least 2.
 * `create_dummy_bot` adds a player, which fires `Player Joined Match` and
   runs the mode's player rules; `destroy_dummy_bot` and
   `destroy_all_dummy_bots` remove it, firing `Player Left Match`. Counts

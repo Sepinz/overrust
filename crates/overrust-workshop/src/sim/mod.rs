@@ -713,10 +713,10 @@ struct Instance {
     thread: Option<Thread>,
 }
 
-/// Ticks a dead player waits before respawning (2 s; the game's time
-/// depends on the mode and settings and is not modelled further). A
+/// Ticks a dead player waits before respawning: 10.1 s from the `Kill`, as
+/// read in Skirmish (e22.ow B0). Other modes are taken to be alike. A
 /// `Set Respawn Max Time` can only shorten it (`world::Respawning`).
-pub const RESPAWN_TICKS: u32 = 125;
+pub const RESPAWN_TICKS: u32 = 630;
 
 pub(crate) struct Sim<'p, const OBS: bool = false> {
     prog: &'p Program,

@@ -101,7 +101,7 @@ fn after_damage(hero: u16, ago: u32) -> (f64, bool) {
 /// How a player respawns.
 #[derive(Clone, Copy)]
 pub(crate) struct Respawning {
-    /// Ticks from death to respawn: the assumed 2 s, or less under a
+    /// Ticks from death to respawn: Skirmish's 10.1 s, or less under a
     /// `Set Respawn Max Time`.
     pub delay: u32,
     /// Built-in respawning disabled: the player stays dead.
@@ -389,8 +389,10 @@ where
         }
     }
 
-    /// `Set Respawn Max Time` (at most the assumed 2 s; the game's own
-    /// time is not modelled) and built-in respawning off or on.
+    /// `Set Respawn Max Time` and built-in respawning off or on. A maximum
+    /// of 1, 3 and 6 s gave 2, 2 and 4 s in the game (e22.ow B1, B4, B2):
+    /// 2 s less than the maximum, and at least 2 s. Other maximums follow
+    /// that rule here, unread.
     fn respawn_setting(&mut self, act: Act, who: &Value, seconds: f64) {
         for p in players(who) {
             if self.is_gone(p) {
@@ -402,8 +404,8 @@ where
             r.set = true;
             match act {
                 Act::RespawnMaxTime => {
-                    let ticks = (seconds.max(0.0) * 62.5).round();
-                    r.delay = super::RESPAWN_TICKS.min(ticks as u32);
+                    let ticks = ((seconds - 2.0).max(2.0) * 62.5).round();
+                    r.delay = super::RESPAWN_TICKS.min((ticks as u32).saturating_add(1));
                 }
                 Act::RespawningOff => r.off = true,
                 Act::RespawningOn => r.off = false,

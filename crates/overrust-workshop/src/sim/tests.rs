@@ -825,7 +825,14 @@ fn a_kill_relies_on_player_died_only_when_a_rule_listens() {
     // The 0 of a variable never set stays in front (E34).
     assert_eq!(global(&o, "a"), "{0, Player 1}");
     assert!(relies_on(&o, "event.kill-death"), "{:?}", relied(&o));
-    // The dead player came back after the assumed respawn time.
+    // The dead player comes back after the assumed respawn time.
+    let o = run_cfg(
+        &prog(kill),
+        &Config {
+            ticks: 700,
+            ..Config::from_start()
+        },
+    );
     assert!(relies_on(&o, "world.respawn-time"), "{:?}", relied(&o));
 }
 
@@ -1409,11 +1416,13 @@ fn a_tick_stops_on_work_before_the_action_cap_and_the_cap_stays_behind_it() {
 
 #[test]
 fn resurrecting_clears_the_pending_respawn() {
-    // Killed at 0.16 s, resurrected at 0.32 s, killed again at 0.96 s: the
-    // respawn the first death scheduled (about 2.2 s) must not bring the
-    // player back; the second death's comes at about 3 s.
+    // Respawns take 2 s here. Killed at 0.16 s, resurrected at 0.32 s,
+    // killed again at 0.96 s: the respawn the first death scheduled (about
+    // 2.2 s) must not bring the player back; the second death's comes at
+    // about 3 s.
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
+            Set Respawn Max Time(Value In Array(All Players(All Teams), 1), 1);
             Wait(0.16, Ignore Condition);
             Kill(Value In Array(All Players(All Teams), 1), Null);
             Wait(0.16, Ignore Condition);
@@ -1466,18 +1475,21 @@ fn set_player_health_sets_health_within_the_pool() {
 
 #[test]
 fn a_respawn_max_time_shortens_the_respawn() {
-    // Killed at 0.16 s with a 0.5 s maximum: alive again by 0.8 s, where
-    // the assumed 2 s would leave the player dead.
+    // Killed at 0.16 s with a 0.5 s maximum: alive again 2 s later, where
+    // 10 s would leave the player dead.
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
             Wait(0.016, Ignore Condition);
             Set Respawn Max Time(Value In Array(All Players(All Teams), 1), 0.5);
             Wait(0.16, Ignore Condition);
             Kill(Value In Array(All Players(All Teams), 1), Null);
-            Wait(0.64, Ignore Condition);
+            Wait(1.9, Ignore Condition);
+            Global.b = Is Alive(Value In Array(All Players(All Teams), 1));
+            Wait(0.2, Ignore Condition);
             Global.a = Is Alive(Value In Array(All Players(All Teams), 1));
         } }"#,
     ));
+    assert_eq!(global(&o, "b"), "False");
     assert_eq!(global(&o, "a"), "True");
     let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
     assert!(ids.iter().any(|i| i == "world.respawn-settings"), "{ids:?}");
@@ -1489,6 +1501,7 @@ fn disabled_respawning_keeps_a_player_dead_until_enabled() {
         &prog(
             r#"rule("r") { event { Ongoing - Global; } actions {
             Wait(0.016, Ignore Condition);
+            Set Respawn Max Time(Value In Array(All Players(All Teams), 1), 1);
             Disable Built-In Game Mode Respawning(Value In Array(All Players(All Teams), 1));
             Kill(Value In Array(All Players(All Teams), 1), Null);
             Wait(3, Ignore Condition);
@@ -1604,7 +1617,7 @@ const BOT_DEATHS: &str = r#"variables { global: 0: bot player: 0: d 1: e }
         Wait(10, Ignore Condition);
         Global.bot = Players In Slot(4, Team 2);
         Kill(Global.bot, Null);
-        Wait(10, Ignore Condition);
+        Wait(12, Ignore Condition);
         Kill(Global.bot, Null);
     } }
     rule("died") { event { Player Died; All; All; } actions {

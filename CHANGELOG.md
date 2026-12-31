@@ -83,6 +83,11 @@ version may change the language.
   ends (2 to 3 seconds after the damage; the simulator takes 2.5) and what it
   is for other heroes was not read, and a run that rests on it says so. What
   a mode does is unchanged; default and speed output can differ slightly.
+* **A dead player respawns when the game's does.** After 10.1 seconds, read
+  in Skirmish (2026-12-31; other modes were not read), where the simulator
+  took 2. `set_respawn_max_time` makes it 2 seconds less than the maximum, and
+  at least 2: that fits the maximums read, 1, 3 and 6. A test that waited 2
+  seconds for a respawn now needs `respawn(p)`, a maximum, or a longer wait.
 * **A generic struct literal takes its type from more values.** A list
   (`Bx { v: [1, 2], w: 3 }`), another generic literal and a function's result
   in a field say what the type parameter is; before, E0540 or E0313. And
