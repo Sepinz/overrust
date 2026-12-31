@@ -495,3 +495,24 @@ fn a_mixed_list_in_a_field_still_says_its_type() {
     }
     assert_eq!(codes(&of("", "[1, \"a\"]")), ["E0540"]);
 }
+
+/// A list of literals or a generic literal in a field says the type only
+/// where nothing else does: not over the `impl`'s instance, nor over another
+/// field. As in 1.0.0-rc.9.
+#[test]
+fn a_list_of_literals_is_asked_last() {
+    let in_impl = "struct Ls<T> { l: [T], w: Number }\n\
+        impl<T> Ls<T> { fn two(&self) -> Ls<T> { let q = Ls { l: [2], w: 3 }; q } }\n\
+        global a: Any = 3;\nglobal o: Any;\n\
+        rule \"R\" { wait(1); let x: Ls<Any> = Ls { l: [a], w: 1 }; let y = x.two(); o = y.l; }";
+    assert_eq!(codes(in_impl), [""; 0]);
+    assert!(output(in_impl).contains("Array(2)"));
+    let two = |ty: &str| {
+        format!(
+            "struct Vl<T> {{ v: T, l: [T], w: Number }}\nplayer pn: Number;\nglobal o: Any;\n\
+             rule \"R\" {{ wait(1); let ln = 4; \
+             let q{ty} = Vl {{ l: [host_player().pn, \"a\"], v: ln, w: 3 }}; o = q.l; o = q.v; }}"
+        )
+    };
+    assert_eq!(output(&two("")), output(&two(": Vl<Number>")));
+}
