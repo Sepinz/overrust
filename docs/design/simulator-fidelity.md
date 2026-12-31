@@ -563,9 +563,9 @@ Done so far:
   resurrected and killed again is not respawned by the first death's
   timer.
 * `Teleport` to a player moves to where that player stands.
-* `Set Player Health` sets a living player's health within 0 and the
-  maximum (`world.set-health`, unknown: pools, dead players and 0 are
-  unchecked; at 0 the player stays alive). Health reads record
+* `Set Player Health` sets a living player's health within 1 and the
+  maximum and does nothing to a dead one (`world.set-health`, read in
+  e21.ow, 2026-12-31: 0 leaves the player alive at 1). Health reads record
   `world.hero-health` (measured, heroes.ow): each hero's own pools; how
   damage takes them is `world.health-pools` (assumed).
 * `Set Respawn Max Time` shortens the respawn to the shorter of it and
@@ -576,11 +576,13 @@ Done so far:
   again, which starts a full delay (`world.respawn-settings`, unknown).
   `verify/heroes.ow` (sitting row 2g) reads every hero's pools for the
   hero data.
-* `Set Damage Dealt`, `Set Damage Received`, `Set Healing Dealt` and
-  `Set Healing Received` scale the `Damage` and `Heal` actions: the
-  amount times the dealer's dealt and the target's received percentage,
-  a negative one as 0 (`world.damage-modifiers`, unknown, since nothing
-  has checked that the actions follow them). Pools by type, armour,
+* `Set Damage Dealt` and `Set Damage Received` multiply the `Damage`
+  action (`world.damage-modifiers`, e21.ow). `Set Healing Received`
+  multiplies the `Heal` action and `Set Healing Dealt` does not
+  (`world.healing-modifiers`, e29.ow). A `Heal` soon after damage from
+  the other team gives 0.7 of its amount, 0.85 for Reinhardt
+  (`world.heal-amount`, e30.ow); when that ends, between 2 and 3 s, and
+  other heroes are assumed (`world.heal-amount-other`). Pools by type, armour,
   over-time effects and statuses wait for the hero data.
 * The bot world, `--scenario bots`: the default skirmish in which
   `Create Dummy Bot` adds a player (slot, team, its player rules) and

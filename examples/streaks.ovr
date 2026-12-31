@@ -88,7 +88,9 @@ fn final_blows_build_a_streak_and_death_ends_it() {
 fn an_unstoppable_streak_heals_the_killer() {
     let a = players_in_slot(0, Team::Team1);
     let b = players_in_slot(0, Team::Team2);
-    damage(a, b, 150);
+    // By nobody: for a while after damage from the other team, the game
+    // gives only part of a `heal`.
+    damage(a, null, 150);
     for i in 0..UNSTOPPABLE {
         kill(b, a);
         wait(0.1);

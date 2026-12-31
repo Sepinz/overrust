@@ -490,24 +490,30 @@ registry! {
     BOT_ENTITY = "world.bot-entity", Measured,
         "events.ow T18 (2026-12-09): `Last Created Entity` after `Create Dummy Bot` was the bot (entity 406, bot entity 406)",
         "`Last Created Entity` after `Create Dummy Bot` was the new bot";
-    DAMAGE_MODIFIERS = "world.damage-modifiers", Unknown,
-        "not checked in game: whether Damage and Heal actions follow the damage and healing modifiers, and how they combine",
-        "a `Damage` or `Heal` amount was multiplied by the dealer's dealt and the target's received modifier (negative percentages as 0)";
+    DAMAGE_MODIFIERS = "world.damage-modifiers", Derived,
+        "e21.ow D0 to D3 (2026-12-31, two equal runs), `Damage(enemy bot, host, 20)`: 40 with Damage Dealt 200 on the host, 10 with Damage Received 50 on the bot, 80 with both at 200. Other percentages follow the same way, not read; a negative one as 0 is assumed",
+        "a `Damage` amount was multiplied by the dealer's damage dealt and the target's damage received";
+    HEALING_MODIFIERS = "world.healing-modifiers", Derived,
+        "e29.ow (2026-12-31, two equal runs), `Heal` of 20 on an ally: 40, 10 and 0 with Healing Received 200, 50 and 0; 20 with Healing Dealt 200 or 50 on the healer, 40 with both at 200. Other percentages follow the same way, not read. Of the `Heal` action only: healing by weapons and abilities was not read",
+        "a `Heal` amount was multiplied by the target's healing received, and the healer's healing dealt changed nothing";
     RESPAWN_SETTINGS = "world.respawn-settings", Unknown,
         "not checked in game: how Set Respawn Max Time combines with the mode's respawn time, and whether disabling respawning cancels one already pending",
         "a respawn followed `Set Respawn Max Time` (the shorter of it and 2 s) or `Disable Built-In Game Mode Respawning` (no respawn until enabled, then the full delay)";
-    HEAL_AMOUNT = "world.heal-amount", Contradicted,
-        "events.ow T3: `Heal(bot, host, 20)` after `Damage(bot, host, 30)` healed 14 in Skirmish (2026-12-01, IG01 row 5b) and in Team Deathmatch (2026-12-09, 2026-12-12), as both healing events reported, with no modifier set: a factor of 0.7. world-tdm.ow Q10 (2026-12-13, game 2.26.0.0 - 155905.1, run 16, Team Deathmatch, one Ana bot, damaged by the host): heal 20 with 30 missing gave 14 again, by the host and by Null, and after Healing Received and Healing Dealt were set to 100. p9-left-writes.ow (the same day, run 25, Skirmish): 37 healed 37, by Null and by the host. So neither the healer, nor those settings, nor the mode alone is the cause. What else differs: in every run that gave 14 the host, an enemy, had just damaged the bot; in p9 the damage had no source and the bot was on the host's team. Which of these decides is not known",
-        "a `Heal` restored its whole amount (up to the maximum), where the game restored 0.7 of it in some runs";
+    HEAL_REDUCED = "world.heal-amount", Derived,
+        "e30.ow (2026-12-31, two equal runs), `Heal` of 20 after `Damage`: 14 for an Ana and a Soldier: 76 and 17 for a Reinhardt hurt by a player of the other team (the damager's hero and the amount, 60 or 1, did not matter), 0.1 s after it, and for the Ana also 1 and 2 s after; 20 after damage by nobody or by the own team. e29.ow M14: with Healing Received 200 it was 28. Before: 14 in events.ow T3 (2026-12-01, 2026-12-09, 2026-12-12), world-tdm.ow Q10 (2026-12-13) and e21.ow H4, H5, where the host, an enemy, had hurt the bot; 37 of 37 in p9-left-writes.ow, where nobody had",
+        "a `Heal` of an Ana or a Soldier: 76 within 2 s of damage from the other team restored 0.7 of its amount, of a Reinhardt 0.85";
+    HEAL_REDUCED_OTHER = "world.heal-amount-other", Assumed,
+        "`world.heal-amount` gives what was read: three heroes, and that the reduction holds 2 s after the damage and is over 3 s after (for Ana). When it ends between the two, and what it is for other heroes (Reinhardt's 0.85 may be his role's), were not read",
+        "a `Heal` within 3 s of damage from the other team, of a hero not read or later than 2 s after: 0.7 (0.85 for Reinhardt) until 2.5 s after the damage, the whole amount from there";
     SCORE_ACTIONS = "world.score-actions", Contradicted,
         "in Skirmish events.ow T14 (IG01, 2026-12-01) read 0 after `Set Player Score` 5 and `Modify Player Score` +2: neither acted. In Team Deathmatch world-tdm.ow Q11a (2026-12-13, game 2.26.0.0 - 155905.1, run 16, a bot's score, game in progress): 0 before, 0 after Set 5, 2 after Modify +2, so Set did nothing and Modify worked; the host's row F4i failed its control. T14 in Team Deathmatch (S05, S09, S12) read 1, which fits that if the bot's score stood at -1 from its self-kill in T5, as its team's score did; the score before was not read",
         "`Set Player Score` and `Modify Player Score` set and added to `Score Of` as written, where Team Deathmatch ignored the Set and Skirmish both";
     TEAM_SCORE_ACTIONS = "world.team-score-actions", Contradicted,
         "in Team Deathmatch `Modify Team Score` +3 read back (events.ow T14: -1 to 2, S09 and S12; world-tdm.ow Q11c, 2026-12-13, game 2.26.0.0 - 155905.1, run 16: 0 to 3); in Skirmish the score stayed 0 (T14, IG01, 2026-12-01). The simulator has no mode",
         "`Set Team Score` and `Modify Team Score` acted in every mode, where Skirmish ignored them";
-    SET_HEALTH = "world.set-health", Unknown,
-        "not checked in game: whether Set Player Health is bounded by the health pools, acts on a dead player, or kills at 0",
-        "`Set Player Health` set a living player's health, held within 0 and the maximum; at 0 the player stayed alive";
+    SET_HEALTH = "world.set-health", Derived,
+        "e21.ow S1 to S3 (2026-12-31, two equal runs): twice the maximum gave the maximum, 0 left the bot alive with a health of 1, and 100 on a dead bot left it dead with 0. Amounts between 0 and 1 and below 0 are taken as 0 is, not read",
+        "`Set Player Health` set a living player's health, held within 1 and the maximum, and did nothing to a dead one";
     HERO_HEALTH = "world.hero-health", Measured,
         "heroes.ow (2026-12-09, build 2.26.0.0 - 135905.1, row 2g): `Max Health` and the health, armour and shield pools of all 55 heroes, each Max Health the sum of its pools (verify/heroes-observed.txt)",
         "a player's maximum health, and `Max Health Of Type`, were their hero's measured pools";

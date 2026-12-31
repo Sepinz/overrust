@@ -198,7 +198,13 @@ every run and sees exactly what its own actions cause:
   dealt: never more than the health that was left.
 * `heal(healee, healer, amount)` fires `Player Received Healing` and
   `Player Dealt Healing` with `Healer`, `Healee` and `Event Healing`, only
-  for health actually healed (none at full health).
+  for health actually healed (none at full health). For 2 to 3 seconds
+  after damage from the other team a heal gives only part of its amount:
+  70%, or 85% to Reinhardt (Ana, Soldier: 76 and Reinhardt were read in
+  game; the simulator takes 2.5 seconds, and 70% for every other hero). To
+  hurt a player in a test without this, use `damage(p, null, amount)`.
+  `set_healing_received` changes what a heal gives; `set_healing_dealt`
+  does not.
 * Damage and healing with no source (`null`) change health but fire no
   event, as in the game.
 * `kill(player, killer)`, or damage that leaves no health, fires `Player
@@ -381,6 +387,8 @@ game* are the simulator's best reading of the game, not a verified fact.
 | A rule busy with a wait does not start again for a second event (T13) | verified in game (2026-12-01) |
 | Overkill damage reports the health left (T15) | verified in game (2026-12-01) |
 | Healing at full health fires no event (T16) | verified in game (2026-12-01) |
+| A heal gives less for 2 to 3 seconds after damage from the other team | verified in game for three heroes (2026-12-31); the exact end and other heroes are not |
+| `set_player_health(p, 0)` leaves the player alive at 1 | verified in game (2026-12-31) |
 | Two events of one kind in one tick run a rule with no wait twice (T17) | verified in game (2026-12-01) |
 | Movement, abilities, line of sight, objectives, hero stats | not simulated: test these in game |
 

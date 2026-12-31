@@ -1510,7 +1510,8 @@ fn disabled_respawning_keeps_a_player_dead_until_enabled() {
 #[test]
 fn damage_and_healing_follow_the_modifiers() {
     // Player 2 deals 50% damage, player 1 receives 200%: 30 damage from
-    // player 2 takes 30 health. Healing received at 50% halves a heal.
+    // player 2 takes 30 health. Healing received at 50% halves a heal, and
+    // player 2, of the other team, has just hurt player 1: 0.7 of that.
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
             Wait(0.016, Ignore Condition);
@@ -1527,10 +1528,14 @@ fn damage_and_healing_follow_the_modifiers() {
     ));
     // Every default player's hero has 250 (heroes.ow).
     assert_eq!(global(&o, "a"), "220");
-    assert_eq!(global(&o, "b"), "240");
+    assert_eq!(global(&o, "b"), "234");
     assert_eq!(global(&o, "c"), "220");
     let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
     assert!(ids.iter().any(|i| i == "world.damage-modifiers"), "{ids:?}");
+    assert!(
+        ids.iter().any(|i| i == "world.healing-modifiers"),
+        "{ids:?}"
+    );
 }
 
 #[test]

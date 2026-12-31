@@ -71,8 +71,18 @@ version may change the language.
   true here) and counts as true only if its first element does; `true` equals
   a player, hero, team, text or vector that counts as true; a player, team or
   vector used as a number is 0; and `distance_between` with a number, bool,
-  null or text first gives that value back. Compiled modes are unchanged:
-  tests, `simulate` and the debugger could differ from the game before.
+  null or text first gives that value back. Tests, `simulate` and the
+  debugger could differ from the game before. What a mode does is unchanged;
+  default and speed output can differ slightly, because those choices use a
+  simulated run.
+* **The simulator heals as the game does.** Read in the game (2026-12-31):
+  `set_healing_dealt` does not change what the `heal` action gives, only
+  `set_healing_received` does; for a while after damage from the other team
+  a `heal` gives 70% of its amount (85% to Reinhardt); and
+  `set_player_health(p, 0)` leaves the player alive at 1. When the reduction
+  ends (2 to 3 seconds after the damage; the simulator takes 2.5) and what it
+  is for other heroes was not read, and a run that rests on it says so. What
+  a mode does is unchanged; default and speed output can differ slightly.
 * **A generic struct literal takes its type from more values.** A list
   (`Bx { v: [1, 2], w: 3 }`), another generic literal and a function's result
   in a field say what the type parameter is; before, E0540 or E0313. And

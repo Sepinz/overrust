@@ -740,6 +740,8 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     respawning: Vec<world::Respawning>,
     /// Per player: damage and healing dealt and received, as fractions.
     modifiers: Vec<world::Modifiers>,
+    /// The tick each player last lost health to one of the other team.
+    hurt_by_enemy: Vec<Option<u32>>,
     /// Per player: did the world kill it this tick (`Player Died` fires)?
     died_now: Vec<bool>,
     /// Per player: the pending death, and this tick's, came from `Kill`.
@@ -1611,6 +1613,7 @@ where
             respawn_at: vec![None; cfg.players.len().min(255)],
             respawning: vec![world::Respawning::default(); cfg.players.len().min(255)],
             modifiers: vec![world::Modifiers::default(); cfg.players.len().min(255)],
+            hurt_by_enemy: vec![None; cfg.players.len().min(255)],
             live: entities::Live::capped(),
             recurring: Vec::new(),
             writes: recurring::Writes::default(),
@@ -3231,3 +3234,5 @@ mod reliance_tests;
 mod sitting_1213_tests;
 #[cfg(test)]
 mod sitting_1231_tests;
+#[cfg(test)]
+mod sitting_1231_world_tests;
