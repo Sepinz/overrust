@@ -13,6 +13,7 @@ pub const MODULES: &[(&str, &str)] = &[
     ("entity", include_str!("../std/entity.ovr")),
     ("hud", include_str!("../std/hud.ovr")),
     ("math", include_str!("../std/math.ovr")),
+    ("modifiers", include_str!("../std/modifiers.ovr")),
     ("players", include_str!("../std/players.ovr")),
     ("round", include_str!("../std/round.ovr")),
     ("stats", include_str!("../std/stats.ovr")),

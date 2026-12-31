@@ -31,6 +31,7 @@ slots of the game's text and entity pools) is in [std-costs.md](std-costs.md).
 | [`std::entity`](#stdmod-entity) | **Unstable.** Typed handles for what the game caps (effects, beams, icons, texts), shape helpers that create and adopt in one call, pools that destroy by owner, budget checks read from the game's own counts, and a server-load throttle. The API is provisional (RFC 0001) and may change in any release; see docs/std/entity.md, which also lists the rules a mode writes for it. |
 | [`std::hud`](#stdmod-hud) | HUDs that keep themselves up to date. Each is created once, and the game re-evaluates it when what it shows changes, so no rule has to update it. Create them in a rule that runs once (`rule "HUD" { ... }`). |
 | [`std::math`](#stdmod-math) | Arithmetic the Workshop has no single value for. Every function is inlined, and folds to a number when its arguments are constants. |
+| [`std::modifiers`](#stdmod-modifiers) | **Unstable.** Several effects on one setting of a player: a speed boost and a slow, a damage bonus and a penalty. The game keeps one number for each setting, so the last `set_move_speed` wins, and an effect that ends by setting 100 also ends every other. This module keeps each effect's share apart and works out the number to set. |
 | [`std::players`](#stdmod-players) | Questions about players a mode asks often. Each is one Workshop value, inlined where it is asked. |
 | [`std::round`](#stdmod-round) | A round-based mode's state: which phase it is in, which round, and since when. Store it in a global you declare; the rules stay yours. |
 | [`std::stats`](#stdmod-stats) | **Unstable.** What a mode counts about its players. The game keeps counts of its own, which cost no variable: `number_of_eliminations`, `number_of_final_blows`, `number_of_deaths` and `player_stat`. This module holds what it does not keep. A scoreboard over any count is `std::ui`'s `board_row` and `ranked`. |
@@ -174,6 +175,26 @@ inlined, and folds to a number when its arguments are constants.
 * `fn snap(x: Number, amount: Number) -> Number`: `x` rounded to the nearest multiple of `amount`, which must not be 0 (it is not checked).
 * `fn percent(part: Number, whole: Number) -> Number`: `part` as a whole-number percentage of `whole` (0 when `whole` is 0).
 * `fn between(x: Number, lo: Number, hi: Number) -> Bool`: Whether `x` lies between `lo` and `hi`, both included.
+
+<a id="stdmod-modifiers"></a>
+## `std::modifiers`
+
+**Unstable.** Several effects on one setting of a player: a speed boost
+and a slow, a damage bonus and a penalty. The game keeps one number for
+each setting, so the last `set_move_speed` wins, and an effect that ends
+by setting 100 also ends every other. This module keeps each effect's
+share apart and works out the number to set.
+
+Like all of std, it declares no variables and no rules, and it sets
+nothing itself: the mode does.
+
+* `struct Stack`: The effects on one setting, in percent, each under a number of its own from 0: give them names with `const`. They multiply: 150 and 50 make 75. One variable, usually of a player, for each setting. Declared with no initial value nothing is in effect. After each change, set the game's setting to `percent()`. For an effect that ends by itself, keep the time beside it; one that is renewed then lasts longer and does not count twice: Damage dealt and damage received are two settings, so they take two stacks, and the game multiplies the two itself: 200 dealt against 200 received is four times the damage. For healing, `set_healing_received` changes what the `heal` action gives and `set_healing_dealt` does not; what either does to a weapon's healing has not been read in the game.
+* `Stack::fn new() -> Self`: Nothing in effect.
+* `Stack::fn set(&mut self, effect: Number, percent: Number)`: Puts an effect at `percent` (less than 0 counts as 0), in place of what the same effect had before. The effects are numbered from 0 with no large gaps: the list is as long as the highest number used.
+* `Stack::fn clear(&mut self, effect: Number)`: Ends one effect; the others stay.
+* `Stack::fn clear_all(&mut self)`: Ends them all.
+* `Stack::fn of(&self, effect: Number) -> Number`: The percent of one effect; 100 when it is not in effect.
+* `Stack::fn percent(&self) -> Number`: All effects multiplied, in percent; 100 when there are none. It runs over the list, so use it in actions, where something changed, not in a condition.
 
 <a id="stdmod-players"></a>
 ## `std::players`

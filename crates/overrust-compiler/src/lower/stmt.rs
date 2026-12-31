@@ -880,7 +880,9 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// `a[i][j]` (any depth) as `(a[i], j)`, the parentheses dropped.
+    /// `a[i][j]` (any depth) as `(a[i], j)`, the parentheses dropped, and
+    /// `s.f[j]` as `(s.f, j)` for a field of a struct: that field can be an
+    /// element of an array itself (a packed struct, an array of structs).
     pub(crate) fn nested_index(&self, target: AstExpr) -> Option<(AstExpr, AstExpr)> {
         let strip = |mut e: AstExpr| {
             while let ExprKind::Paren(inner) = &self.ast.expr(e).kind {
@@ -892,7 +894,12 @@ impl<'a> Lowerer<'a> {
             return None;
         };
         let inner = strip(*base);
-        matches!(self.ast.expr(inner).kind, ExprKind::Index { .. }).then_some((inner, *index))
+        let nested = match &self.ast.expr(inner).kind {
+            ExprKind::Index { .. } => true,
+            ExprKind::Field { base, .. } => self.peek_struct(*base).is_some(),
+            _ => false,
+        };
+        nested.then_some((inner, *index))
     }
 
     /// The parts of `a[i]..[j]` (`inner` is `a[i]..`, `index` is `j`),
@@ -933,6 +940,12 @@ impl<'a> Lowerer<'a> {
             _ => false,
         };
         let mut tys = vec![base.ty];
+        // A field kept in an array: its position there is the outermost
+        // index.
+        if let Some(i) = base.index {
+            items.push((i, Type::NUMBER));
+            tys.insert(0, Type::ANY);
+        }
         for &ix in &indices {
             let t = *tys.last().expect("the base type");
             if !t.is_array_like() && !t.is_error() {
@@ -955,7 +968,10 @@ impl<'a> Lowerer<'a> {
         }
         let n = held.len();
         held.copy_from_slice(&items[..n]);
-        let mut base = base;
+        let mut base = Place {
+            index: None,
+            ..base
+        };
         if player && let PlaceBase::Player(_, v) = base.base {
             base.base = PlaceBase::Player(items[n].0, v);
         }
@@ -979,7 +995,8 @@ impl<'a> Lowerer<'a> {
 
     /// The Workshop sets one level of an array element only, so `a[i][j]`
     /// is set through copies: `t = a[i]`, then `t[j]` is set, then
-    /// [`Self::nested_close`] stores `a[i] = t`. Returns the place `t[j]`
+    /// [`Self::nested_close`] stores `a[i] = t`. One index alone (`s.f[j]`,
+    /// the field a variable of its own) needs no copy. Returns the place `t[j]`
     /// and the copies to store back, outermost first.
     pub(crate) fn nested_open(&mut self, n: &Nested) -> (Place, Vec<(Place, u32)>) {
         let mut rows = Vec::new();

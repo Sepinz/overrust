@@ -32,6 +32,14 @@ version may change the language.
   in a copy of `examples/flagship`.
 * **`std::stats::Streak`** (unstable): how often in a row something happened, and
   the best so far. It costs what the same two variables cost written by hand.
+* **`std::modifiers::Stack`** (unstable): several effects on one setting of a
+  player, such as a boost and a slow on the move speed. Each ends without ending
+  the others, and one renewed does not count twice. One variable for each
+  setting; the mode sets the number it gives.
+* **One element of an array field can be assigned in an array of structs**
+  (`bags[i].items[j] = v`) and in a packed struct (`#[packed]`,
+  `--experimental packed-structs`): both were refused (E0478). It is written
+  through a copy of the field.
 
 ### Changed
 

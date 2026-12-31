@@ -266,9 +266,15 @@ yet; their word goes before this order.
    (Lightline L2: three `score_row`s sort the lobby in every row, 19,122
    reevaluations a second).
 3. **`stats`** (13 projects): counters, streaks, top N. Built on 2.
-4. **`modifiers`** (14 projects; planned for M3, not built): what the
-   damage and healing settings do together is E21's to read, so its design
-   waits for that reading, not its survey.
+4. **`modifiers`** (14 projects), on `phase3/lib-modifiers`: `Stack`, the
+   effects on one setting in one array variable, multiplied when one
+   changes. A running product would take one number, but an effect of 0 %
+   could not be taken out of it again. E21 read that damage dealt and
+   received multiply, so each has its own `Stack` and nothing combines
+   them. Healing Received changes the Heal action, Healing Dealt does not
+   (sitting of 2026-12-31); weapon healing is not read.
+   Time limits stay with `std::timer`. Effects that add up instead of
+   multiplying are left out until a mode needs them.
 5. **The gaps Lightline measured**, put before `spawn` on 2026-12-26: a
    `Group` for entities without an owner (L5, done), then a
    zone of constant radius that can move (L3, koth F3, done), cheaper
