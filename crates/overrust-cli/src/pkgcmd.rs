@@ -5,11 +5,13 @@
 use crate::fixwrite::{read_whole, write_whole};
 use crate::project::{self, Flags, LOCKFILE, MANIFEST};
 use overrust_compiler::{Options, compile};
-use overrust_pkg::lock::relative;
+use overrust_pkg::cache::Cache;
+use overrust_pkg::git::GitRegistry;
+use overrust_pkg::lock::{Lockfile, relative};
 use overrust_pkg::manifest::{
     GitWant, Spec, add_dependency, new_manifest, remove_dependency, validate_name,
 };
-use overrust_pkg::resolve::Source;
+use overrust_pkg::resolve::{Registry, Source};
 use overrust_pkg::semver::{Req, Version};
 use overrust_pkg::toml::quote;
 use overrust_syntax::SourceMap;
@@ -282,16 +284,18 @@ fn add(dir: &Path, a: &AddArgs, flags: Flags) -> Result<String, String> {
     };
     validate_name(&name).map_err(|e| format!("{e} (choose another with `--name`)"))?;
     let edited = add_dependency(&text, &name, &spec)?;
-    change_manifest(dir, &text, &edited, flags)?;
+    change_manifest(dir, &text, &edited, &[], flags)?;
     Ok(format!("added `{name}` ({what})"))
 }
 
 /// Writes the edited manifest and resolves; puts the old one and the old
-/// lockfile back if that fails.
+/// lockfile back if that fails. The packages `forget` lose their locked
+/// commits.
 fn change_manifest(
     dir: &Path,
     old: &str,
     new: &str,
+    forget: &[String],
     flags: Flags,
 ) -> Result<project::Project, String> {
     if flags.locked {
@@ -303,14 +307,16 @@ fn change_manifest(
     let lock_path = dir.join(LOCKFILE);
     let old_lock = project::read_lock(&lock_path)?;
     write_whole(&path, new).map_err(|e| format!("cannot write `{}`: {e}", path.display()))?;
-    let opened = project::open(dir, flags).and_then(|p| {
-        // Nothing is left to lock.
-        if p.manifest.dependencies.is_empty() {
-            put_back(&lock_path, None)
-                .map_err(|e| format!("cannot remove `{}`: {e}", lock_path.display()))?;
-        }
-        Ok(p)
-    });
+    let opened = forget_locked(&lock_path, old_lock.as_deref(), forget)
+        .and_then(|()| project::open(dir, flags))
+        .and_then(|p| {
+            // Nothing is left to lock.
+            if p.manifest.dependencies.is_empty() {
+                put_back(&lock_path, None)
+                    .map_err(|e| format!("cannot remove `{}`: {e}", lock_path.display()))?;
+            }
+            Ok(p)
+        });
     match opened {
         Ok(p) => Ok(p),
         Err(e) => {
@@ -319,6 +325,17 @@ fn change_manifest(
             Err(format!("{e}\n({})", left_as(&manifest, &lock)))
         }
     }
+}
+
+/// Takes the packages `names` out of the lockfile: they are chosen anew.
+fn forget_locked(path: &Path, old: Option<&str>, names: &[String]) -> Result<(), String> {
+    let (Some(old), false) = (old, names.is_empty()) else {
+        return Ok(());
+    };
+    let mut lock = Lockfile::parse(old)?;
+    lock.packages.retain(|p| !names.contains(&p.name));
+    write_whole(path, &lock.to_string())
+        .map_err(|e| format!("cannot write `{}`: {e}", path.display()))
 }
 
 /// Gives the lockfile the text `old`, or removes it where that is `None`.
@@ -346,7 +363,7 @@ fn left_as(manifest: &std::io::Result<()>, lock: &std::io::Result<()>) -> String
 fn remove(dir: &Path, name: &str, flags: Flags) -> Result<String, String> {
     let (text, _) = project::read_manifest(dir)?;
     let edited = remove_dependency(&text, name)?;
-    change_manifest(dir, &text, &edited, flags)?;
+    change_manifest(dir, &text, &edited, &[], flags)?;
     Ok(format!("removed `{name}`"))
 }
 
@@ -362,16 +379,29 @@ fn update(dir: &Path, only: Option<&str>, flags: Flags) -> Result<String, String
     let cache = project::cache(flags)?;
     let mut edited = text.clone();
     let mut moved = Vec::new();
+    let mut forget = Vec::new();
+    // A lockfile with an error in it is reported when the project is opened.
+    let lock = project::read_lock(&dir.join(LOCKFILE))?.and_then(|t| Lockfile::parse(&t).ok());
     for d in &m.dependencies {
         if only.is_some_and(|n| n != d.name) {
             continue;
         }
-        let Spec::Git {
-            url,
-            want: GitWant::Version(req),
-        } = &d.spec
-        else {
-            continue;
+        let (url, req) = match &d.spec {
+            Spec::Git {
+                url,
+                want: GitWant::Version(req),
+            } => (url, req),
+            Spec::Git {
+                url,
+                want: GitWant::Tag(tag),
+            } => {
+                if let Some((from, to)) = moved_tag(&d.name, url, tag, lock.as_ref(), &cache)? {
+                    moved.push(format!("{} (tag {tag}) {from:.10} -> {to:.10}", d.name));
+                    forget.push(d.name.clone());
+                }
+                continue;
+            }
+            _ => continue,
         };
         let Some(v) = newest(url, &cache, Some(req))? else {
             continue;
@@ -386,12 +416,32 @@ fn update(dir: &Path, only: Option<&str>, flags: Flags) -> Result<String, String
             moved.push(format!("{} {} -> {v}", d.name, req.minimum()));
         }
     }
-    if edited == text {
+    if moved.is_empty() {
         project::open(dir, flags)?;
         return Ok("everything is at its newest compatible version".into());
     }
-    change_manifest(dir, &text, &edited, flags)?;
+    change_manifest(dir, &text, &edited, &forget, flags)?;
     Ok(format!("updated {}", moved.join(", ")))
+}
+
+/// The commit the lockfile has for a tag that names no version (`beta`), and
+/// the one it points to now, where they differ.
+fn moved_tag(
+    name: &str,
+    url: &str,
+    tag: &str,
+    lock: Option<&Lockfile>,
+    cache: &Cache,
+) -> Result<Option<(String, String)>, String> {
+    let entry = lock.and_then(|l| l.find(name));
+    let Some(from) = entry
+        .filter(|p| p.tags.iter().any(|t| t == tag))
+        .and_then(|p| p.commit.clone())
+    else {
+        return Ok(None);
+    };
+    let to = GitRegistry(cache).tag(url, tag)?;
+    Ok((from != to).then_some((from, to)))
 }
 
 fn fetch(dir: &Path, flags: Flags) -> Result<String, String> {

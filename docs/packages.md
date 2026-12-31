@@ -94,8 +94,10 @@ always write the same bytes.
 * With a lockfile that still matches the manifests, a build uses the
   locked commits and needs no network.
 * A moved tag cannot change a locked build: the commit is pinned. Adding,
-  removing or updating another package does not change it either. To follow
-  tags that moved, delete `overrust.lock`.
+  removing or updating another package does not change it either, unless the
+  other package asks for a newer commit of the same repository: a note then
+  names both commits. `overrust update` follows a moved tag that is no
+  version (`beta`). To follow every moved tag, delete `overrust.lock`.
 * For a tag that is no version (`--tag beta`, `v1.0.0-rc.1`) the entry also
   has `tags`, and the file is `version = 2`. OverRust 1.0.0-rc.9
   and older refuse such a file (``unknown key `tags` ``): update OverRust.
@@ -113,7 +115,7 @@ always write the same bytes.
 | `overrust add URL [--version R \| --tag T \| --rev C] [--name N]` | Adds a Git dependency. Without a version, the newest tag becomes the minimum. |
 | `overrust add PATH [--name N]` | Adds a folder dependency. |
 | `overrust remove NAME` | Removes it (and the lockfile, if nothing is left). |
-| `overrust update [NAME]` | Raises version requirements to the newest tag of the same major version: the only way versions move. |
+| `overrust update [NAME]` | Raises version requirements to the newest tag of the same major version: the only way versions move. Follows a tag that is no version (`beta`) to where it points now. |
 | `overrust fetch` | Resolves, writes the lockfile and downloads every package, for working offline later. |
 | `overrust tree` | The dependency graph, with what each package costs: elements, rules, variables. |
 

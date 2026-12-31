@@ -115,7 +115,8 @@ fn release_version(cargo: &str) -> Version {
 /// Reads and checks `dir/overrust.toml`.
 pub(crate) fn read_manifest(dir: &Path) -> Result<(String, Manifest), String> {
     let path = dir.join(MANIFEST);
-    let text = std::fs::read_to_string(&path)
+    let text = crate::fixwrite::read_whole(&path)
+        .and_then(|t| t.ok_or_else(|| std::io::ErrorKind::NotFound.into()))
         .map_err(|e| format!("cannot read `{}`: {e}", path.display()))?;
     let m = Manifest::parse(&text).map_err(|e| {
         let mut s = format!("{}:{}:{}: {}", path.display(), e.line, e.col, e.message);
@@ -189,7 +190,7 @@ pub(crate) fn read_lock(path: &Path) -> Result<Option<String>, String> {
 /// changed (unless `--locked`), and fetches what is not cached (unless
 /// `--offline`).
 pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
-    let (_, manifest) = read_manifest(dir)?;
+    let (manifest_text, manifest) = read_manifest(dir)?;
     let entry = entry_of(dir, &manifest, false);
     let lock_path = dir.join(LOCKFILE);
     if manifest.dependencies.is_empty() {
@@ -250,9 +251,13 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
                 ),
             });
         }
-        crate::fixwrite::write_whole(&lock_path, &text)
-            .map_err(|e| format!("cannot write `{}`: {e}", lock_path.display()))?;
-        for note in old.iter().flat_map(|old| moved_tags(old, &lock)) {
+        // `overrust add` or `remove` may have run since the manifest was read:
+        // the lockfile is then theirs, and this one is out of date.
+        if manifest_is(dir, &manifest_text) {
+            crate::fixwrite::write_whole(&lock_path, &text)
+                .map_err(|e| format!("cannot write `{}`: {e}", lock_path.display()))?;
+        }
+        for note in old.iter().flat_map(|old| moved_commits(old, &lock)) {
             eprintln!("note: {note}");
         }
     }
@@ -269,23 +274,28 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
     })
 }
 
-/// What to say of the packages at a plain tag (`beta`) whose commit is not
-/// the one `old` has, where `old` is from before tags were recorded.
-fn moved_tags(old: &Lockfile, new: &Lockfile) -> Vec<String> {
+/// Whether `overrust.toml` still has the text `text`.
+fn manifest_is(dir: &Path, text: &str) -> bool {
+    crate::fixwrite::read_whole(&dir.join(MANIFEST)).is_ok_and(|t| t.as_deref() == Some(text))
+}
+
+/// What to say of the packages whose commit is not the one `old` has though
+/// their version is the same, or they are at a plain tag (`beta`).
+fn moved_commits(old: &Lockfile, new: &Lockfile) -> Vec<String> {
     let commit = |p: &LockedPackage| p.commit.clone().unwrap_or_default();
     new.packages
         .iter()
-        .filter(|n| !n.tags.is_empty())
         .filter_map(|n| {
             let o = old.find(&n.name)?;
-            let unknown = o.version.is_none() && o.tags.is_empty() && o.source == n.source;
-            (unknown && o.commit != n.commit).then(|| {
+            let same = o.source == n.source && o.version == n.version;
+            // Between two `rev`s the user named the commit.
+            let named = n.version.is_none() && n.tags.is_empty();
+            (same && !named && o.commit != n.commit).then(|| {
                 format!(
-                    "`{}` is now at commit {:.10}, where the tag `{}` points; {LOCKFILE} had {:.10} and did not say for which tag. It does now, so the commit stays",
+                    "`{}` is now at commit {:.10}; {LOCKFILE} had {:.10}",
                     n.name,
                     commit(n),
-                    n.tags.join("`, `"),
-                    commit(o),
+                    commit(o)
                 )
             })
         })

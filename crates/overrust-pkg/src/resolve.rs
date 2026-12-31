@@ -438,8 +438,13 @@ impl<'a> Solver<'a> {
             None => match self.fresh(id, &url, reqs) {
                 Ok(s) => s,
                 // A tag may be gone upstream, or two that were one commit no longer are:
-                // the lock still answers for the requirements it was made for.
-                Err(p) => match self.keep.and_then(|l| locked_sel(l, norm, reqs)) {
+                // the lock still answers for the requirements it was made for. Not beside a
+                // `rev`: the lock knows that commit's version, and upstream no longer does.
+                Err(p) => match self
+                    .keep
+                    .filter(|_| !asks_rev(reqs))
+                    .and_then(|l| locked_sel(l, norm, reqs))
+                {
                     Some(s) => s,
                     None => return Ok(Err(p)),
                 },
@@ -903,16 +908,19 @@ fn kept_commit(lock: &Lockfile, norm: &str, reqs: &[Contrib], sel: &Sel) -> Opti
     };
     let p = lock_entry(lock, norm)?;
     let locked = p.commit.as_ref()?;
-    let by_rev = reqs.iter().any(|c| matches!(c.want, Want::Rev(_)));
     let same = p.version == *version
         && (version.is_some() || !tags.is_empty())
         && tags.iter().all(|t| p.tags.contains(t));
-    (same && locked != commit && !by_rev).then(|| Sel::Git {
+    (same && locked != commit && !asks_rev(reqs)).then(|| Sel::Git {
         commit: locked.clone(),
         version: *version,
         minimum: *minimum,
         tags: tags.clone(),
     })
+}
+
+fn asks_rev(reqs: &[Contrib]) -> bool {
+    reqs.iter().any(|c| matches!(c.want, Want::Rev(_)))
 }
 
 fn lock_entry<'l>(lock: &'l Lockfile, norm: &str) -> Option<&'l crate::lock::LockedPackage> {

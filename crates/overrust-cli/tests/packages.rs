@@ -416,6 +416,43 @@ fn a_tag_that_is_no_version_is_pinned_too() {
     assert!(err.contains("note: `kit` is now at commit"), "{err}");
     let o = s.run("koth", &["check"]);
     assert!(!String::from_utf8_lossy(&o.stderr).contains("is now at"));
+
+    // `update` follows the tag, and only when it moved.
+    let up = s.ok("koth", &["update"]);
+    assert!(up.contains("newest"), "{up}");
+    git(&dir, &["tag", "-f", "beta", "v1.0.0"]);
+    let before = s.read("koth/overrust.lock");
+    assert!(
+        s.fails("koth", &["update", "--locked"])
+            .contains("--locked")
+    );
+    assert_eq!(s.read("koth/overrust.lock"), before);
+    let up = s.ok("koth", &["update", "kit"]);
+    assert!(up.contains("updated kit (tag beta) "), "{up}");
+    assert_eq!(s.read("koth/overrust.lock"), lock);
+}
+
+/// A new package may ask for a commit that another one has to move to.
+#[test]
+fn a_package_that_has_to_move_is_named() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("named");
+    kit(&s);
+    let dir = s.path("kit");
+    git(&dir, &["tag", "beta", "v1.0.0"]);
+    let url = s.url("kit");
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", &url, "--tag", "beta"]);
+    git(&dir, &["tag", "-f", "beta", "v1.1.0"]);
+    git(&dir, &["tag", "rc", "v1.1.0"]);
+    s.ok("", &["new", "fx", "--lib"]);
+    s.ok("fx", &["add", &url, "--tag", "rc"]);
+    let o = s.run("koth", &["add", "../fx"]);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(o.status.success(), "{err}");
+    assert!(err.contains("note: `kit` is now at commit"), "{err}");
 }
 
 /// Git for Windows checks files out with CRLF by default.

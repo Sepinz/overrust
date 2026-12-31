@@ -562,6 +562,38 @@ fn a_good_lock_answers_where_upstream_no_longer_does() {
     assert!(with("gamma", &[]).is_err());
 }
 
+/// A `rev` beside a version whose tag has moved off that commit is refused, with a lock that
+/// knows the commit's version as without one: deleting a good lock breaks no project.
+#[test]
+fn the_lock_does_not_answer_for_a_rev() {
+    let mut f = Fake::default();
+    f.add("kit", "1.2.0", &[]);
+    let old = "ab".repeat(20);
+    f.revs.insert("abababab".into(), old.clone());
+    f.add("fx", "1.0.0", &[&git("kit", "kit", "rev = \"abababab\"")]);
+    let lock = Lockfile {
+        version: 1,
+        packages: vec![locked("kit", "kit", "1.2.0", Some("1.2.0"), &old)],
+    };
+    let m = manifest(
+        "koth",
+        &[
+            &git("kit", "kit", "version = \"1.2\""),
+            &git("fx", "fx", "version = \"1.0\""),
+        ],
+    );
+    for lock in [None, Some(&lock)] {
+        let e = err_text(resolve(
+            &m,
+            Path::new("/w/root"),
+            &mut |_| Err("no".into()),
+            &mut f,
+            lock,
+        ));
+        assert!(e.contains("is not a version that satisfies"), "{e}");
+    }
+}
+
 /// `kit`'s tag has moved since the lock was made, and another package was added: `kit` keeps
 /// its commit, and an error over that commit says why it is asked for.
 #[test]
