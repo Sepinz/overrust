@@ -64,6 +64,7 @@ use super::touch::{EV_OTHER, EV_PLAYER, EV_TESTED, MAX_KINDS, TESTED_VALUES, Tou
 use crate::control::{Control, Scope};
 use overrust_catalog::catalog;
 use overrust_workshop::count::Counter;
+use overrust_workshop::graph::{Look, any};
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Rule, Src, Stmt, SubIdx};
 use overrust_workshop::rule_size::{Shape, may_exceed_limit};
 use std::collections::{HashMap, HashSet};
@@ -150,17 +151,14 @@ fn bump(seen: &mut [(u32, Option<usize>)], i: usize) {
     }
 }
 
+/// Calls `f` with each subroutine `e` refers to, once at least.
 fn count_refs(p: &Program, e: ExprId, f: &mut impl FnMut(usize)) {
-    match p.expr(e) {
-        Expr::SubRef(SubIdx(i)) => f(usize::from(*i)),
-        Expr::Value(_, args) => {
-            for &a in args.iter() {
-                count_refs(p, a, f);
-            }
+    any(p, e, |_, x| {
+        if let Expr::SubRef(SubIdx(i)) = x {
+            f(usize::from(*i));
         }
-        Expr::Player(x, _) => count_refs(p, *x, f),
-        _ => {}
-    }
+        Look::Inside
+    });
 }
 
 /// The expressions a statement evaluates itself (not its nested blocks).
@@ -318,7 +316,8 @@ fn may_move(p: &Program, kinds: &Kinds, s: SubIdx, ri: usize, ci: usize) -> bool
 /// near the size limit.
 fn no_larger(p: &Program, ri: usize, ci: usize, new_caller: &Rule) -> bool {
     let counter = Counter::new(p);
-    let before = counter.rule(&p.rules[ci]).elements + counter.rule(&p.rules[ri]).elements;
+    let of = |i: usize| counter.rule(&p.rules[i]).elements;
+    let before = of(ci).saturating_add(of(ri));
     let after = counter.rule(new_caller).elements;
     // A rule near the size limit (W0503) grows no further: its size may
     // have been read in game (`#[allow(W0503)]`), or the author split it.

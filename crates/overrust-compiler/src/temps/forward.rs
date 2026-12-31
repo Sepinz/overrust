@@ -39,6 +39,7 @@ use overrust_catalog::catalog;
 use overrust_syntax::FxHashMap;
 use overrust_workshop::VarScope;
 use overrust_workshop::build::Builder;
+use overrust_workshop::graph::Memo;
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Src, Stmt};
 use overrust_workshop::special::Special;
 use std::cell::RefCell;
@@ -254,20 +255,30 @@ fn site(
     };
     let mut n = Occurs::default();
     for e in own {
-        occurs(b, e, t, false, &mut n);
+        occurs(b, e, t, false, &mut n, &mut Memo::default());
     }
     (n.once == 1 && !n.other).then_some((t, value))
 }
 
 #[derive(Default)]
 struct Occurs {
-    /// Reads of `t` evaluated once.
+    /// Reads of `t` evaluated once: none, one or more.
     once: u32,
     /// `t` named otherwise, read once per element, or of another player.
     other: bool,
 }
 
-fn occurs(b: &Program, e: ExprId, t: Var, repeated: bool, n: &mut Occurs) {
+fn occurs(
+    b: &Program,
+    e: ExprId,
+    t: Var,
+    repeated: bool,
+    n: &mut Occurs,
+    been: &mut Memo<(ExprId, bool), u8>,
+) {
+    if !been.enter_twice((e, repeated)) {
+        return;
+    }
     match b.expr(e) {
         Expr::Global(v) if t == (VarScope::Global, v.0) => {
             if repeated {
@@ -284,13 +295,13 @@ fn occurs(b: &Program, e: ExprId, t: Var, repeated: bool, n: &mut Occurs) {
                     n.once += 1;
                 }
             }
-            occurs(b, *p, t, repeated, n);
+            occurs(b, *p, t, repeated, n, been);
         }
         Expr::VarRef(s, v) if t == (*s, v.0) => n.other = true,
         Expr::Value(v, args) => {
             let lambda = lambdas().contains(v);
             for (k, &a) in args.iter().enumerate() {
-                occurs(b, a, t, repeated || (lambda && k > 0), n);
+                occurs(b, a, t, repeated || (lambda && k > 0), n, been);
             }
         }
         _ => {}
@@ -520,10 +531,10 @@ fn receive(b: &mut Builder, s: &mut Stmt, t: Var, value: ExprId) {
     match s {
         Stmt::Action { args, .. } => {
             for a in args.iter_mut() {
-                *a = replace(b, *a, t, value);
+                *a = replace(b, *a, t, value, &mut Memo::default());
             }
         }
-        Stmt::If { cond, .. } => *cond = replace(b, *cond, t, value),
+        Stmt::If { cond, .. } => *cond = replace(b, *cond, t, value, &mut Memo::default()),
         _ => unreachable!("`site` takes actions and Ifs only"),
     }
 }
@@ -537,13 +548,22 @@ fn is_read(b: &Program, e: ExprId, t: Var) -> bool {
     }
 }
 
-fn replace(b: &mut Builder, e: ExprId, t: Var, value: ExprId) -> ExprId {
+fn replace(
+    b: &mut Builder,
+    e: ExprId,
+    t: Var,
+    value: ExprId,
+    done: &mut Memo<ExprId, ExprId>,
+) -> ExprId {
     if is_read(&b.prog, e, t) {
         return value;
     }
-    match b.prog.expr(e).clone() {
+    if let Some(x) = done.get(e) {
+        return x;
+    }
+    let new = match b.prog.expr(e).clone() {
         Expr::Player(p, v) => {
-            let np = replace(b, p, t, value);
+            let np = replace(b, p, t, value, done);
             if np == p {
                 e
             } else {
@@ -551,7 +571,10 @@ fn replace(b: &mut Builder, e: ExprId, t: Var, value: ExprId) -> ExprId {
             }
         }
         Expr::Value(v, args) => {
-            let new: Vec<ExprId> = args.iter().map(|&a| replace(b, a, t, value)).collect();
+            let new: Vec<ExprId> = args
+                .iter()
+                .map(|&a| replace(b, a, t, value, done))
+                .collect();
             if new[..] == args[..] {
                 e
             } else {
@@ -559,5 +582,6 @@ fn replace(b: &mut Builder, e: ExprId, t: Var, value: ExprId) -> ExprId {
             }
         }
         _ => e,
-    }
+    };
+    done.keep(e, new)
 }

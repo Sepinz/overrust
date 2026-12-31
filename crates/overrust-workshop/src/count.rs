@@ -17,6 +17,7 @@
 
 use crate::ir::*;
 use crate::special::Special;
+use std::cell::{Cell, RefCell};
 
 pub const ELEMENT_LIMIT: u32 = 32_768;
 
@@ -31,6 +32,12 @@ pub struct Counts {
 pub struct Counter<'a> {
     p: &'a Program,
     sp: &'static Special,
+    /// Expressions visited so far. More than the program has: some are
+    /// shared, and the costs are kept from there on, since a shared node's
+    /// tree can be exponentially larger than its graph.
+    visits: Cell<usize>,
+    /// Elements and heroes of each expression, once known; empty before.
+    known: RefCell<Vec<(Option<u32>, Option<u32>)>>,
 }
 
 impl<'a> Counter<'a> {
@@ -38,16 +45,45 @@ impl<'a> Counter<'a> {
         Counter {
             p,
             sp: Special::get(),
+            visits: Cell::new(0),
+            known: RefCell::default(),
         }
     }
 
-    /// Cost of an expression in a nested (non-top-level) position.
+    /// Whether costs are kept by now: see [`Counter::visits`].
+    fn keeps(&self) -> bool {
+        let n = self.visits.get() + 1;
+        self.visits.set(n);
+        if n <= self.p.exprs.len() {
+            return false;
+        }
+        if self.known.borrow().is_empty() {
+            *self.known.borrow_mut() = vec![(None, None); self.p.exprs.len()];
+        }
+        true
+    }
+
+    /// Cost of an expression in a nested (non-top-level) position; at most
+    /// `u32::MAX`, as every sum here.
     pub fn expr(&self, id: ExprId) -> u32 {
+        if !matches!(self.p.expr(id), Expr::Value(_, a) if !a.is_empty()) || !self.keeps() {
+            return self.cost(id);
+        }
+        let i = id.0 as usize;
+        if let Some(n) = self.known.borrow()[i].0 {
+            return n;
+        }
+        let n = self.cost(id);
+        self.known.borrow_mut()[i].0 = Some(n);
+        n
+    }
+
+    fn cost(&self, id: ExprId) -> u32 {
         match self.p.expr(id) {
             Expr::Num(_) => 2,
             Expr::Text(_) | Expr::Literal(..) | Expr::VarRef(..) | Expr::SubRef(_) => 1,
             Expr::Global(_) => 2,
-            Expr::Player(pl, _) => 2 + self.expr(*pl),
+            Expr::Player(pl, _) => self.expr(*pl).saturating_add(2),
             Expr::Value(v, args) => {
                 let base: i32 =
                     if *v == self.sp.array || *v == self.sp.evaluate_once || *v == self.sp.string {
@@ -61,8 +97,9 @@ impl<'a> Counter<'a> {
                     } else {
                         1
                     };
-                let sum: u32 = args.iter().map(|&a| self.expr(a)).sum();
-                (base + sum as i32).max(1) as u32
+                sum(args.iter().map(|&a| self.expr(a)))
+                    .saturating_add_signed(base)
+                    .max(1)
             }
         }
     }
@@ -74,8 +111,10 @@ impl<'a> Counter<'a> {
 
     /// The elements of one action with `args`.
     pub fn action(&self, args: &[ExprId]) -> u32 {
-        let heroes: u32 = args.iter().map(|&a| self.heroes(a)).sum();
-        1 + args.iter().map(|&a| self.top(a)).sum::<u32>() + heroes / 2
+        let heroes = sum(args.iter().map(|&a| self.heroes(a)));
+        sum(args.iter().map(|&a| self.top(a)))
+            .saturating_add(1)
+            .saturating_add(heroes / 2)
     }
 
     /// `Hero(..)` values in `id`. The game counts one more element for
@@ -83,8 +122,19 @@ impl<'a> Counter<'a> {
     /// `Array` are 53 elements, not 43 (check E1, 2026-12-01).
     fn heroes(&self, id: ExprId) -> u32 {
         match self.p.expr(id) {
+            Expr::Value(_, args) if args.is_empty() => 0,
             Expr::Value(v, args) => {
-                u32::from(*v == self.sp.hero) + args.iter().map(|&a| self.heroes(a)).sum::<u32>()
+                let i = id.0 as usize;
+                let keeps = self.keeps();
+                if keeps && let Some(n) = self.known.borrow()[i].1 {
+                    return n;
+                }
+                let n = sum(args.iter().map(|&a| self.heroes(a)))
+                    .saturating_add(u32::from(*v == self.sp.hero));
+                if keeps {
+                    self.known.borrow_mut()[i].1 = Some(n);
+                }
+                n
             }
             Expr::Player(p, _) => self.heroes(*p),
             _ => 0,
@@ -95,9 +145,9 @@ impl<'a> Counter<'a> {
         // A condition is `lhs op rhs`; a non-comparison is emitted `x == True`.
         match self.p.expr(id) {
             Expr::Value(v, args) if *v == self.sp.compare => {
-                1 + self.top(args[0]) + self.top(args[2])
+                sum([1, self.top(args[0]), self.top(args[2])].into_iter())
             }
-            _ => 1 + self.top(id), // `== True`: the `True` literal top-level costs 0
+            _ => self.top(id).saturating_add(1), // `== True`: the `True` literal top-level costs 0
         }
     }
 
@@ -117,8 +167,8 @@ impl<'a> Counter<'a> {
         let mut mine = 0;
         {
             let mut add = |c: &mut Counts, n: u32| {
-                c.elements += n;
-                mine += n;
+                c.elements = c.elements.saturating_add(n);
+                mine = u32::saturating_add(mine, n);
             };
             match s {
                 Stmt::Action { args, .. } => {
@@ -134,7 +184,7 @@ impl<'a> Counter<'a> {
                 } => {
                     let (n, has_else) = (elifs.len(), els.is_some());
                     c.actions += 1 + end;
-                    add(c, self.action(&[*cond]) + end);
+                    add(c, self.action(&[*cond]).saturating_add(end));
                     self.block(then, c, tail && n == 0 && !has_else, own);
                     for (k, (e, b)) in elifs.iter().enumerate() {
                         c.actions += 1;
@@ -150,7 +200,7 @@ impl<'a> Counter<'a> {
                 Stmt::While { cond, body, .. } => {
                     // A loop's `End` is never omitted (it jumps back).
                     c.actions += 2;
-                    add(c, self.action(&[*cond]) + 1);
+                    add(c, self.action(&[*cond]).saturating_add(1));
                     self.block(body, c, false, own);
                 }
                 Stmt::For {
@@ -167,7 +217,7 @@ impl<'a> Counter<'a> {
                     if let Some(p) = player {
                         args.push(*p);
                     }
-                    add(c, self.action(&args) + 1);
+                    add(c, self.action(&args).saturating_add(1));
                     self.block(body, c, false, own);
                 }
             }
@@ -191,7 +241,7 @@ impl<'a> Counter<'a> {
         };
         for &cond in &r.conditions {
             c.conditions += 1;
-            c.elements += self.condition(cond);
+            c.elements = c.elements.saturating_add(self.condition(cond));
         }
         self.block(&r.actions, &mut c, self.p.omit_trailing_end, &mut |_, _| {});
         c
@@ -209,7 +259,7 @@ impl<'a> Counter<'a> {
         };
         for &cond in r.conditions.iter().chain(&seen.disabled_conditions) {
             c.conditions += 1;
-            c.elements += self.condition(cond);
+            c.elements = c.elements.saturating_add(self.condition(cond));
         }
         self.block(&r.actions, &mut c, false, &mut |_, _| {});
         self.block(&seen.lost, &mut c, false, &mut |_, _| {});
@@ -218,7 +268,7 @@ impl<'a> Counter<'a> {
         // it has was dropped by the reader.
         let (missing, extra) = (seen.implicit_ends, seen.stray_ends);
         c.actions = (c.actions + extra).saturating_sub(missing);
-        c.elements = (c.elements + extra)
+        c.elements = (c.elements.saturating_add(extra))
             .saturating_sub(missing)
             .saturating_sub(seen.bare_constants);
         c
@@ -234,12 +284,17 @@ impl<'a> Counter<'a> {
     }
 }
 
+/// The sum of `n`, at most `u32::MAX`.
+fn sum(n: impl Iterator<Item = u32>) -> u32 {
+    n.fold(0, u32::saturating_add)
+}
+
 pub fn count(p: &Program) -> Counts {
     let counter = Counter::new(p);
     let mut total = Counts::default();
     for r in &p.rules {
         let c = counter.rule(r);
-        total.elements += c.elements;
+        total.elements = total.elements.saturating_add(c.elements);
         total.rules += c.rules;
         total.actions += c.actions;
         total.conditions += c.conditions;
@@ -282,5 +337,39 @@ mod tests {
         // The rule (1) and its condition are not statements.
         assert_eq!(sum + 1 + c.condition(r.conditions[0]), c.rule(r).elements);
         assert_eq!(own.len(), 6);
+    }
+
+    /// Costs kept once expressions prove shared are those counted afresh,
+    /// and past `u32` a count stays at the most there is.
+    #[test]
+    fn a_shared_expression_costs_what_its_uses_do() {
+        let c = overrust_catalog::catalog();
+        let add = c.value_by_wname("Add").expect("Add");
+        let sp = Special::get();
+        let mut p = Program::default();
+        let g = p.add(Expr::Global(VarIdx(0)));
+        let ana = p.add(Expr::Literal(sp.hero_enum, 0));
+        let hero = p.add(Expr::Value(sp.hero, Box::new([ana])));
+        let first = p.add(Expr::Value(add, Box::new([g, hero])));
+        let mut levels = vec![first];
+        for _ in 0..60 {
+            let e = levels[levels.len() - 1];
+            levels.push(p.add(Expr::Value(add, Box::new([e, e]))));
+        }
+        let once = Counter::new(&p);
+        let (cost, heroes) = (once.expr(first), once.heroes(first));
+        assert_eq!(heroes, 1);
+        // An `Add` costs one more than its operands.
+        let mut want = (u64::from(cost), 1u64);
+        let kept = Counter::new(&p);
+        for &e in &levels {
+            let most = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+            assert_eq!(kept.expr(e), most(want.0));
+            assert_eq!(kept.heroes(e), most(want.1));
+            want = (
+                want.0.saturating_mul(2).saturating_add(1),
+                want.1.saturating_mul(2),
+            );
+        }
     }
 }

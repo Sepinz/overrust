@@ -71,6 +71,7 @@ use overrust_syntax::FxHashMap;
 type FxHashSet<T> = std::collections::HashSet<T, overrust_syntax::intern::FxBuild>;
 use overrust_workshop::Special;
 use overrust_workshop::build::Builder;
+use overrust_workshop::graph::Memo;
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Rule, Stmt, VarIdx, VarScope};
 
 /// Whether a global the first rule sets may be taken to hold that value
@@ -350,15 +351,21 @@ impl Cx<'_> {
 
     /// Draws no random value and uses no lambda or lambda element.
     fn pure(&self, e: ExprId) -> bool {
-        let b = &self.b.prog;
-        match b.expr(e) {
+        !crate::hoist::is_random(&self.b.prog, e) && self.no_lambda(e, &mut Memo::default())
+    }
+
+    fn no_lambda(&self, e: ExprId, been: &mut Memo<ExprId>) -> bool {
+        // One found before ended the walk.
+        if !been.enter(e) {
+            return true;
+        }
+        match self.b.prog.expr(e) {
             Expr::Value(v, args) => {
                 !self.ids.lambdas.contains(v)
                     && !self.ids.lambda_ctx.contains(v)
-                    && !crate::hoist::is_random(b, e)
-                    && args.iter().all(|&a| self.pure(a))
+                    && args.iter().all(|&a| self.no_lambda(a, been))
             }
-            Expr::Player(p, _) => self.pure(*p),
+            Expr::Player(p, _) => self.no_lambda(*p, been),
             _ => true,
         }
     }
@@ -628,12 +635,28 @@ fn same(b: &Program, x: ExprId, y: ExprId) -> bool {
 
 /// `e` with every `A[v]` replaced by `Current Array Element`.
 fn subst(b: &mut Builder, ids: &Ids, e: ExprId, is_x: &dyn Fn(&Program, ExprId) -> bool) -> ExprId {
+    subst_in(b, ids, e, is_x, &mut Memo::default())
+}
+
+fn subst_in(
+    b: &mut Builder,
+    ids: &Ids,
+    e: ExprId,
+    is_x: &dyn Fn(&Program, ExprId) -> bool,
+    done: &mut Memo<ExprId, ExprId>,
+) -> ExprId {
     if is_x(&b.prog, e) {
         return b.value0(ids.cae);
     }
-    match b.get(e).clone() {
+    if let Some(x) = done.get(e) {
+        return x;
+    }
+    let new = match b.get(e).clone() {
         Expr::Value(v, args) => {
-            let new: Vec<ExprId> = args.iter().map(|&a| subst(b, ids, a, is_x)).collect();
+            let new: Vec<ExprId> = args
+                .iter()
+                .map(|&a| subst_in(b, ids, a, is_x, done))
+                .collect();
             if new[..] == args[..] {
                 e
             } else {
@@ -641,7 +664,7 @@ fn subst(b: &mut Builder, ids: &Ids, e: ExprId, is_x: &dyn Fn(&Program, ExprId) 
             }
         }
         Expr::Player(p, v) => {
-            let np = subst(b, ids, p, is_x);
+            let np = subst_in(b, ids, p, is_x, done);
             if np == p {
                 e
             } else {
@@ -649,29 +672,45 @@ fn subst(b: &mut Builder, ids: &Ids, e: ExprId, is_x: &dyn Fn(&Program, ExprId) 
             }
         }
         _ => e,
-    }
+    };
+    done.keep(e, new)
 }
 
 /// The variables `e` reads (a bare variable name inside a value, as in
 /// `Global Variable(x)`, counts as a read).
 fn reads(b: &Program, e: ExprId) -> Vec<Var> {
     let mut out = Vec::new();
-    collect_reads(b, e, &mut out, &|_| false);
+    collect_reads(b, e, &mut out, &|_| false, &mut Memo::default());
     out
 }
 
 /// The variables `e` reads outside its occurrences of `A[v]`.
 fn reads_outside_x(b: &Program, ids: &Ids, e: ExprId, a: ExprId, v: Var) -> Vec<Var> {
     let mut out = Vec::new();
-    collect_reads(b, e, &mut out, &|x| x_of(b, ids, x, a, v));
+    collect_reads(
+        b,
+        e,
+        &mut out,
+        &|x| x_of(b, ids, x, a, v),
+        &mut Memo::default(),
+    );
     out
 }
 
-fn collect_reads(b: &Program, e: ExprId, out: &mut Vec<Var>, skip: &dyn Fn(ExprId) -> bool) {
+fn collect_reads(
+    b: &Program,
+    e: ExprId,
+    out: &mut Vec<Var>,
+    skip: &dyn Fn(ExprId) -> bool,
+    been: &mut Memo<ExprId>,
+) {
+    if !been.enter(e) {
+        return;
+    }
     if skip(e) {
         // `A[v]` itself still reads what `A` reads.
         if let Expr::Value(_, args) = b.expr(e) {
-            collect_reads(b, args[0], out, skip);
+            collect_reads(b, args[0], out, skip, been);
         }
         return;
     }
@@ -685,13 +724,15 @@ fn collect_reads(b: &Program, e: ExprId, out: &mut Vec<Var>, skip: &dyn Fn(ExprI
                 scope: VarScope::Player,
                 idx: g.0,
             });
-            collect_reads(b, *p, out, skip);
+            collect_reads(b, *p, out, skip, been);
         }
         Expr::VarRef(scope, g) => out.push(Var {
             scope: *scope,
             idx: g.0,
         }),
-        Expr::Value(_, args) => args.iter().for_each(|&a| collect_reads(b, a, out, skip)),
+        Expr::Value(_, args) => args
+            .iter()
+            .for_each(|&a| collect_reads(b, a, out, skip, been)),
         _ => {}
     }
 }
@@ -888,20 +929,29 @@ impl Kinds {
 
     /// Is `e` never an array?
     fn scalar(&self, b: &Program, e: ExprId) -> bool {
-        self.scalar_ctx(b, e, &|_| false)
+        self.scalar_ctx(b, e, &|_| false, &mut Memo::default())
     }
 
     /// Is `e` never an array, given that `A[v]` (the loop's element of an
     /// array of non-arrays) is not one?
     fn scalar_with_x(&self, b: &Program, ids: &Ids, e: ExprId, a: ExprId, v: Var) -> bool {
-        self.scalar_ctx(b, e, &|x| x_of(b, ids, x, a, v))
+        self.scalar_ctx(b, e, &|x| x_of(b, ids, x, a, v), &mut Memo::default())
     }
 
-    fn scalar_ctx(&self, b: &Program, e: ExprId, known: &dyn Fn(ExprId) -> bool) -> bool {
+    fn scalar_ctx(
+        &self,
+        b: &Program,
+        e: ExprId,
+        known: &dyn Fn(ExprId) -> bool,
+        found: &mut Memo<ExprId, bool>,
+    ) -> bool {
         if known(e) {
             return true;
         }
-        match b.expr(e) {
+        if let Some(x) = found.get(e) {
+            return x;
+        }
+        let x = match b.expr(e) {
             Expr::Num(_) | Expr::Literal(..) => true,
             Expr::Global(g) => self.global(g.0).0 && !self.global(g.0).1,
             Expr::Value(v, args) => {
@@ -910,14 +960,16 @@ impl Kinds {
                     "value_in_array" | "first_of" | "last_of" => self.scalar_array(b, args[0]),
                     "if_then_else" => {
                         args.len() == 3
-                            && self.scalar_ctx(b, args[1], known)
-                            && self.scalar_ctx(b, args[2], known)
+                            && self.scalar_ctx(b, args[1], known, found)
+                            && self.scalar_ctx(b, args[2], known, found)
                     }
                     "evaluate_once" | "update_every_frame" => {
-                        args.len() == 1 && self.scalar_ctx(b, args[0], known)
+                        args.len() == 1 && self.scalar_ctx(b, args[0], known, found)
                     }
                     "add" | "subtract" | "multiply" | "divide" | "modulo" | "raise_to_power"
-                    | "min" | "max" | "abs" => args.iter().all(|&a| self.scalar_ctx(b, a, known)),
+                    | "min" | "max" | "abs" => {
+                        args.iter().all(|&a| self.scalar_ctx(b, a, known, found))
+                    }
                     // A player or an id can be Null (`Closest Player To` with
                     // no player, `Last Created Entity` before any): whether
                     // appending Null adds an element as `Mapped Array` keeps
@@ -943,7 +995,8 @@ impl Kinds {
                 }
             }
             _ => false,
-        }
+        };
+        found.keep(e, x)
     }
 
     /// Is `e` always an array whose elements are not arrays?

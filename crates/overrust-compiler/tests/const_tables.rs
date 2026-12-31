@@ -404,7 +404,7 @@ fn without_the_flag_the_output_is_the_base_output() {
 }
 
 const PIN_TABLES: u64 = 0x2b51b764963eb5a9;
-const PIN_PLACES: u64 = 0x0878d72b0593d262;
+const PIN_PLACES: u64 = 0xe81bb98d87132ca0;
 const PIN_EVAL_ORDER: u64 = 0x2cfe8b56fff78aeb;
 
 /// Near the 128-global limit hoisting and the nesting pass compete for the

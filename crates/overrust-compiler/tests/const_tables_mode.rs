@@ -78,8 +78,10 @@ fn the_paste_is_the_compiled_mode() {
     );
 }
 
-/// Each table is written once, in the initialisation rule, and read from
-/// its variable in every place a row checks.
+/// The table of numbers is written once, in the initialisation rule, and
+/// read from its variable in every place a row checks. The table of texts
+/// is read in one rule only: hoisting shares it there, for fewer elements,
+/// and no table is made of it.
 #[test]
 fn the_paste_reads_the_tables() {
     let out = compiled();
@@ -91,7 +93,7 @@ fn the_paste_reads_the_tables() {
     let first: Vec<&str> = rest[actions..]
         .lines()
         .skip(2)
-        .take(2)
+        .take(1)
         .map(str::trim)
         .collect();
     assert!(

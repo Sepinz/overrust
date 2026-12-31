@@ -5,6 +5,7 @@
 use super::flow::Time;
 use super::resources::{Places, Runs};
 use super::{Confidence, Ctx, Finding};
+use crate::graph::Memo;
 use crate::ir::{EventHeader, Expr};
 use crate::sim::exec::Ins;
 use overrust_catalog::{ActionId, catalog};
@@ -477,7 +478,11 @@ fn reads_value(cx: &Ctx<'_>, ins: &Ins<'_>, v: overrust_catalog::ValueId) -> boo
         _ => Vec::new(),
     };
     let mut stack = roots;
+    let mut been = Memo::default();
     while let Some(e) = stack.pop() {
+        if !been.enter(e) {
+            continue;
+        }
         match cx.p.expr(e) {
             Expr::Value(id, args) => {
                 if *id == v {

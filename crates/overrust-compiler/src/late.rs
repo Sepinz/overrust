@@ -43,6 +43,7 @@ use overrust_catalog::{ActionId, ValueId, catalog};
 use overrust_syntax::FxHashMap;
 use overrust_syntax::intern::FxBuild;
 use overrust_workshop::Special;
+use overrust_workshop::graph::{Look, any};
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Rule, Stmt, SubIdx, VarScope};
 use overrust_workshop::sim::{Profile, Value, eval_with, flat_size};
 
@@ -665,19 +666,15 @@ fn open_rules(
 
 /// The variables an expression reads, each once.
 fn reads_of(p: &Program, e: ExprId) -> Vec<Var> {
-    fn go(p: &Program, e: ExprId, out: &mut Vec<Var>) {
-        match p.expr(e) {
-            Expr::Global(v) => out.push((VarScope::Global, v.0)),
-            Expr::Player(pl, v) => {
-                out.push((VarScope::Player, v.0));
-                go(p, *pl, out);
-            }
-            Expr::Value(_, args) => args.iter().for_each(|&a| go(p, a, out)),
+    let mut v = Vec::new();
+    any(p, e, |_, node| {
+        match node {
+            Expr::Global(x) => v.push((VarScope::Global, x.0)),
+            Expr::Player(_, x) => v.push((VarScope::Player, x.0)),
             _ => {}
         }
-    }
-    let mut v = Vec::new();
-    go(p, e, &mut v);
+        Look::Inside
+    });
     v.sort_unstable_by_key(|&(s, i)| (matches!(s, VarScope::Player), i));
     v.dedup();
     v

@@ -46,8 +46,25 @@ version may change the language.
   32 elements and 1 global variable less and 29% less condition work a second
   (26,395 to 18,702, 12 players, simulator).
 
+* **An expression that repeats in a larger one is computed once more often.** A
+  move out of one expression made copies of it, and the next move did not see
+  that they were equal. 16 of the 238 programs in this repository are 1 to 36
+  elements smaller at the default goal, none is larger; a few use one more
+  global variable slot or more.
+  In deep nests the text is a fraction of what it was, but it still grows: from
+  about 25 levels it doubles every four, because at most eight temporary
+  variables are used, and a program over the game's limit is refused (E0501)
+  even where a smaller form exists.
+
 ### Fixed
 
+* **Calls nested in calls no longer take gigabytes to compile.** With a function
+  that uses its argument twice, `f(f(...))` 24 deep took 1.6 to 3.2 GB; it takes
+  no more than any small program now. With a subroutine in the program,
+  `--goal size` did not end from about 30 levels on.
+* **Array functions nested in the closures of others ran out of variables**
+  (E0500) after some ten levels when a function reads its argument twice: each
+  use took a variable of its own. They share one now.
 * **The editor kept a program's old errors after an edit in a package it
   uses**, until the next key press in the program itself. Every open program
   that reads the file is checked again now, also when the file or

@@ -6,6 +6,7 @@ use super::*;
 use crate::defaults::lower_default;
 use overrust_catalog::{BaseTy, Func, Tags, ValueId};
 use overrust_syntax::ast::{Arg, ExprId as AstExpr, ExprKind};
+use overrust_workshop::graph::{Look, any};
 
 /// Method names that map to differently named catalog elements.
 const METHOD_ALIASES: &[(&str, &str)] = &[
@@ -967,26 +968,16 @@ impl<'a> Lowerer<'a> {
     /// a `Current Array Element` or `Current Array Index` that is not inside
     /// a closure of `e`'s own (those read their own element).
     fn reads_enclosing_element(&self, e: ExprId) -> bool {
-        use overrust_workshop::Expr;
-        match self.b.get(e) {
-            Expr::Value(v, args) => {
-                if *v == self.sp.current_array_element || *v == self.sp.current_array_index {
-                    return true;
-                }
-                // The array of a closure value is read here, its closure
-                // (the second argument) in its own element.
-                let own = if is_lambda_value(self.sp, *v) {
-                    1
-                } else {
-                    args.len()
-                };
-                args.iter()
-                    .take(own)
-                    .any(|&a| self.reads_enclosing_element(a))
+        let sp = self.sp;
+        any(&self.b.prog, e, |_, node| match node {
+            Expr::Value(v, _) if [sp.current_array_element, sp.current_array_index].contains(v) => {
+                Look::Found
             }
-            Expr::Player(p, _) => self.reads_enclosing_element(*p),
-            _ => false,
-        }
+            // The array of a closure value is read here, its closure (the
+            // second argument) in its own element.
+            Expr::Value(v, _) if is_lambda_value(sp, *v) => Look::First,
+            _ => Look::Inside,
+        })
     }
 
     /// `Index Of Array Value(rows, row)` on an array of arrays: the position

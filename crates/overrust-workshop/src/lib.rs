@@ -8,6 +8,7 @@ pub mod build;
 pub mod check;
 pub mod count;
 pub mod emit;
+pub mod graph;
 pub mod ir;
 pub mod numbers;
 pub mod parse;

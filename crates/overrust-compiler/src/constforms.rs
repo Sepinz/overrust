@@ -71,6 +71,7 @@ use crate::numvars::NumVars;
 use overrust_catalog::{BaseTy, catalog};
 use overrust_workshop::Special;
 use overrust_workshop::build::Builder;
+use overrust_workshop::graph::Memo;
 use overrust_workshop::ir::{Expr, ExprId, Program, Stmt};
 use overrust_workshop::read_slots;
 
@@ -159,7 +160,7 @@ const EXCLUDED: &[&str] = &[
 ];
 
 /// Where an expression sits.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum At {
     Other,
     Slot,
@@ -181,6 +182,8 @@ struct Cx {
     /// What may give a Bool or a Null (`read_only`: a `Vector` takes one).
     held: BoolHeld,
     changed: u32,
+    /// What the argument being written became, by node and place.
+    done: Memo<(ExprId, At), ExprId>,
 }
 
 /// Rewrites `prog` in the contexts `on`, in every slot the catalog types
@@ -306,6 +309,7 @@ fn run_with(prog: &mut Program, on: u32, read_only: bool) -> u32 {
         sp: Special::get(),
         held,
         changed: 0,
+        done: Memo::default(),
     };
     let mut rules = std::mem::take(&mut b.prog.rules);
     for r in &mut rules {
@@ -472,7 +476,21 @@ impl Cx {
             .is_none_or(|l| l.iter().any(|x| x == ident))
     }
 
+    /// `e` as an argument at `at`.
     fn expr(&mut self, b: &mut Builder, e: ExprId, at: At) -> ExprId {
+        self.done = Memo::default();
+        self.within(b, e, at)
+    }
+
+    fn within(&mut self, b: &mut Builder, e: ExprId, at: At) -> ExprId {
+        if let Some(x) = self.done.get((e, at)) {
+            return x;
+        }
+        let new = self.short(b, e, at);
+        self.done.keep((e, at), new)
+    }
+
+    fn short(&mut self, b: &mut Builder, e: ExprId, at: At) -> ExprId {
         match b.get(e).clone() {
             Expr::Num(n) => self.literal(b, e, n, at),
             Expr::Value(v, args) => {
@@ -506,7 +524,7 @@ impl Cx {
                     } else {
                         At::Other
                     };
-                    new.push(self.expr(b, a, child));
+                    new.push(self.within(b, a, child));
                 }
                 if new[..] == args[..] {
                     e
@@ -515,7 +533,7 @@ impl Cx {
                 }
             }
             Expr::Player(p, v) => {
-                let np = self.expr(b, p, At::Other);
+                let np = self.within(b, p, At::Other);
                 if np == p {
                     e
                 } else {

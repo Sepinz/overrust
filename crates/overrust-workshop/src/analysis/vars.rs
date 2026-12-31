@@ -5,6 +5,7 @@ use super::facts::{self, EVENT, RANDOM, UNKNOWN, VARS, Var, WORLD};
 use super::flow::Time;
 use super::resources::Runs;
 use super::{Confidence, Ctx, Finding};
+use crate::graph::Memo;
 use crate::ir::{EventHeader, Expr, ExprId, Src, VarScope};
 use crate::sim::eval::{Op, ops};
 use crate::sim::exec::Ins;
@@ -381,7 +382,10 @@ fn values(cx: &Ctx<'_>, ev: &mut Evaluator<'_>) -> Values {
                     facts::writes(cx.p, args, &mut w);
                     for v in w {
                         let set = id == cx.a.set_gv || id == cx.a.set_pv;
-                        let value = args.last().copied().filter(|&e| set && constant(cx, e));
+                        let value = args
+                            .last()
+                            .copied()
+                            .filter(|&e| set && constant(cx, e) && worth_evaluating(cx, e));
                         let val = value.map(|e| ev.expr(e));
                         vals.add(v, val);
                     }
@@ -393,12 +397,23 @@ fn values(cx: &Ctx<'_>, ev: &mut Evaluator<'_>) -> Values {
     vals
 }
 
+/// Whether `e` takes a moment to evaluate, not time to a text that can be
+/// exponentially larger than the program (`crate::graph`): one of more
+/// values than a program may have elements is refused whatever it gives.
+fn worth_evaluating(cx: &Ctx<'_>, e: ExprId) -> bool {
+    cx.f.values(e) <= crate::count::ELEMENT_LIMIT
+}
+
 /// Conditions the value-set check can decide: variables, constants and
 /// the event player only.
 fn decidable(cx: &Ctx<'_>, e: ExprId) -> bool {
     let table = ops();
     let mut stack = vec![e];
+    let mut been = Memo::default();
     while let Some(e) = stack.pop() {
+        if !been.enter(e) {
+            continue;
+        }
         match cx.p.expr(e) {
             Expr::Value(v, args) => {
                 let fl = cx.f.flags(e);
@@ -433,7 +448,11 @@ fn never_hold(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
         if cx.bodies[r].is_none() || rule.conditions.is_empty() {
             continue;
         }
-        if !rule.conditions.iter().all(|&c| decidable(cx, c)) {
+        if !rule
+            .conditions
+            .iter()
+            .all(|&c| worth_evaluating(cx, c) && decidable(cx, c))
+        {
             continue;
         }
         let mut vars = Vec::new();

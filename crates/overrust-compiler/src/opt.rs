@@ -22,22 +22,21 @@ use crate::experimental::Experimental;
 use overrust_catalog::{BaseTy, Tags, ValueId, catalog};
 use overrust_syntax::FxHashMap;
 use overrust_workshop::build::Builder;
+use overrust_workshop::graph::{Look, any};
 use overrust_workshop::{Expr, ExprId, Rule, Special, Stmt};
 
 /// Is `e` a compile-time constant (no game-state dependence)?
 pub fn is_constant(b: &Builder, e: ExprId) -> bool {
-    match b.get(e) {
-        Expr::Num(_) | Expr::Literal(..) | Expr::Text(_) | Expr::VarRef(..) | Expr::SubRef(_) => {
-            true
-        }
-        Expr::Global(_) | Expr::Player(..) => false,
-        Expr::Value(v, args) => {
-            let f = catalog().value(*v);
-            f.tags.has(Tags::CONST)
-                && !f.tags.has(Tags::CTX)
-                && args.iter().all(|&a| is_constant(b, a))
-        }
-    }
+    !any(&b.prog, e, |_, node| {
+        Look::found(match node {
+            Expr::Global(_) | Expr::Player(..) => true,
+            Expr::Value(v, _) => {
+                let tags = catalog().value(*v).tags;
+                !tags.has(Tags::CONST) || tags.has(Tags::CTX)
+            }
+            _ => false,
+        })
+    })
 }
 
 /// Reads that are cheap and whose value cannot change between two adjacent
@@ -202,14 +201,10 @@ fn literal(n: f64) -> String {
 
 /// Does evaluating `e` twice possibly give two different values?
 pub(crate) fn nondeterministic(b: &Builder, e: ExprId) -> bool {
-    match b.get(e) {
-        Expr::Value(v, args) => {
-            catalog().value(*v).ident.starts_with("random")
-                || args.iter().any(|&a| nondeterministic(b, a))
-        }
-        Expr::Player(p, _) => nondeterministic(b, *p),
-        _ => false,
-    }
+    any(&b.prog, e, |_, node| {
+        Look::found(matches!(node, Expr::Value(v, _)
+            if catalog().value(*v).ident.starts_with("random")))
+    })
 }
 
 /// Workshop number literals: the game rejects over-long numbers; we keep

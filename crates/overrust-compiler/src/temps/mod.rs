@@ -39,6 +39,7 @@ mod tests;
 use crate::Options;
 use crate::lower::{Local, Lowered, VIRTUAL_BASE};
 use overrust_catalog::{ActionId, ValueId, catalog};
+use overrust_workshop::graph::{Look, Memo, any};
 use overrust_workshop::ir::{Expr, ExprId, Program, Stmt};
 use overrust_workshop::special::Special;
 use overrust_workshop::{VarIdx, VarScope};
@@ -193,16 +194,24 @@ fn write_of(b: &Program, s: &Stmt) -> Option<Write> {
 }
 
 /// Calls `f` with every variable `e` reads (`Global`, `Player`) or names
-/// (`VarRef`, `false`), and the `Player` expressions inside.
+/// (`VarRef`, `false`), and the `Player` expressions inside. One it uses
+/// more than once is given twice at least, not each time.
 fn vars_in(b: &Program, e: ExprId, f: &mut impl FnMut(Var, bool)) {
+    vars_within(b, e, f, &mut Memo::default());
+}
+
+fn vars_within(b: &Program, e: ExprId, f: &mut impl FnMut(Var, bool), been: &mut Memo<ExprId, u8>) {
+    if !been.enter_twice(e) {
+        return;
+    }
     match b.expr(e) {
         Expr::Global(v) => f((VarScope::Global, v.0), true),
         Expr::Player(p, v) => {
             f((VarScope::Player, v.0), true);
-            vars_in(b, *p, f);
+            vars_within(b, *p, f, been);
         }
         Expr::VarRef(s, v) => f((*s, v.0), false),
-        Expr::Value(_, args) => args.iter().for_each(|&a| vars_in(b, a, f)),
+        Expr::Value(_, args) => args.iter().for_each(|&a| vars_within(b, a, f, been)),
         _ => {}
     }
 }
@@ -263,11 +272,9 @@ fn mentions(b: &Program, s: &Stmt, v: Var) -> bool {
 
 /// Whether evaluating `e` draws a random value.
 fn random(b: &Program, e: ExprId) -> bool {
-    match b.expr(e) {
-        Expr::Value(v, args) => ids().random.contains(v) || args.iter().any(|&a| random(b, a)),
-        Expr::Player(p, _) => random(b, *p),
-        _ => false,
-    }
+    any(b, e, |_, node| {
+        Look::found(matches!(node, Expr::Value(v, _) if ids().random.contains(v)))
+    })
 }
 
 /// Whether `e` is `Event Player`.

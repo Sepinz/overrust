@@ -645,11 +645,12 @@ rule("OverRust verification")
 		Global._tmp0 = True;
 		Global._hoist90 = Array(All Teams, Team 1, Team 2);
 		For Global Variable(_tmp1, 0, 3, 1);
-			Global.a12_all = All Players(Global._hoist90[Global._tmp1]);
-			Global.a12_living = All Living Players(Global._hoist90[Global._tmp1]);
-			Global.a12_dead = All Dead Players(Global._hoist90[Global._tmp1]);
-			Global.a12_ana = Players On Hero(Hero(Ana), Global._hoist90[Global._tmp1]);
-			Global._tmp0 = (((Global._tmp0 && (Count Of(Global.a12_all) == Number Of Players(Global._hoist90[Global._tmp1]))) && (Count Of(Global.a12_living) == Number Of Living Players(Global._hoist90[Global._tmp1]))) && (Count Of(Global.a12_dead) == Number Of Dead Players(Global._hoist90[Global._tmp1]))) && (Count Of(Global.a12_ana) == Number Of Heroes(Hero(Ana), Global._hoist90[Global._tmp1]));
+			Global._hoist91 = Global._hoist90[Global._tmp1];
+			Global.a12_all = All Players(Global._hoist91);
+			Global.a12_living = All Living Players(Global._hoist91);
+			Global.a12_dead = All Dead Players(Global._hoist91);
+			Global.a12_ana = Players On Hero(Hero(Ana), Global._hoist91);
+			Global._tmp0 = (((Global._tmp0 && (Count Of(Global.a12_all) == Number Of Players(Global._hoist91))) && (Count Of(Global.a12_living) == Number Of Living Players(Global._hoist91))) && (Count Of(Global.a12_dead) == Number Of Dead Players(Global._hoist91))) && (Count Of(Global.a12_ana) == Number Of Heroes(Hero(Ana), Global._hoist91));
 		End;
 		Global.a12_all = All Players(All Teams);
 		Global.a12_living = All Living Players(All Teams);
@@ -693,7 +694,7 @@ rule("OverRust verification")
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I3  sqrt(-4)"), Global.detail_25, Null, Right, 42, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Global.detail_26 = Custom String("result: {0}", Global.tenth * Global.three);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I4  0.1 * 3"), Global.detail_26, Null, Right, 43, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
-		Global.detail_27 = Custom String("OverRust predicts {0} elements: compare with the Workshop editor", 2705);
+		Global.detail_27 = Custom String("OverRust predicts {0} elements: compare with the Workshop editor", 2686);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I5  element count"), Global.detail_27, Null, Right, 44, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Global.product = Global.no;
 		Global.product *= Global.one;

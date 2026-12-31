@@ -274,7 +274,7 @@ fn best_of(
         if k < 2 {
             continue;
         }
-        let gain = (k - 1) * g.cost;
+        let gain = (k - 1).saturating_mul(g.cost);
         let price = k * CALL_COST + RULE_COST;
         if gain <= price {
             continue;
@@ -496,7 +496,7 @@ fn collect(
                 break;
             }
             hashes[j].hash(&mut h);
-            cost += costs[j];
+            cost = u32::saturating_add(cost, costs[j]);
             need |= touches[j].events;
             let t = &touches[j];
             depth = depth.max(t.depth);
