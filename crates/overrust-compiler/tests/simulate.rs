@@ -362,7 +362,7 @@ struct ",
             )
         })
     };
-    let failures = behaviour_failures(pack, &["recursion_spill.ovr", "tail_if_field_array.ovr"]);
+    let failures = behaviour_failures(pack, &["recursion_spill.ovr"]);
     assert!(
         failures.is_empty(),
         "{}",

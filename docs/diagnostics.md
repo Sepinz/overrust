@@ -142,7 +142,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0475 | cannot assign to `…` (also `&self`, loop elements and parameters bound to constants, which are read-only); or `assert`/`assert_eq` used as a value |
 | E0476 | cannot assign to constant `…`; or `--test NAME` names a test the program does not have; or a test does not fit on the mode as `compile` gives it (more variables or subroutines of its own than the mode leaves, or an initial value only the test uses that calls a subroutine) |
 | E0477 | `…` is not a player variable; or a `#[test]` function that takes parameters, returns a value or is a `#[subroutine]`, or that a rule or function of the mode calls |
-| E0478 | nested index assignment the compiler cannot write. `a[i][j] = v` and `a[i][j] += v` are written through a copy of the row and are not errors. Also a wrong `#[test(...)]` setting (unknown, given twice, negative or fractional, `seconds: 0`, more than 24 `players`) or a misplaced `#[ignore]` |
+| E0478 | nested index assignment the compiler cannot write. `a[i][j] = v` and `a[i][j] += v`, and `a[i].f[j] = v` for an array field, are written through a copy of the row and are not errors. Also a wrong `#[test(...)]` setting (unknown, given twice, negative or fractional, `seconds: 0`, more than 24 `players`) or a misplaced `#[ignore]` |
 | E0479 | cannot apply compound assignment to `…` with `…` |
 | E0480 | range bounds must be numbers |
 | E0481 | `step` is only valid with ranges |
