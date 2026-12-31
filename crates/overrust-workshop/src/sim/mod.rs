@@ -2183,7 +2183,13 @@ where
         self.leaving = inst.ev.filter(|_| self.is_left_rule(inst.rule));
         let busy = inst.thread.is_some();
         self.run_event(inst, spread, 0);
-        if let Some(event) = inst.queued.filter(|_| !busy) {
+        if let Some(event) = inst.queued.filter(|_| !busy && self.script.several) {
+            if let Some(k) = inst.ev
+                && self.delivered(event, inst.ev, inst.rule, 1).is_some()
+                && self.script.offer(event, k, inst.rule)
+            {
+                self.rely(fidelity::SEVERAL_EVENTS_RULES.dep());
+            }
             // The tick's other events of this kind, unless a run waits.
             let mut nth = 1;
             while inst.thread.is_none()

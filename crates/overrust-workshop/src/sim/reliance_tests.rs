@@ -440,6 +440,34 @@ fn several_events_of_a_kind_in_one_tick_are_recorded() {
     };
     assert!(relies(&hits(2), "event.several-in-one-tick"));
     assert!(!relies(&hits(1), "event.several-in-one-tick"));
+    // One rule on the events, or none, rests on no order between rules.
+    assert!(!relies(&hits(2), "event.several-rules-order"));
+}
+
+#[test]
+fn several_rules_on_the_same_several_events_are_recorded() {
+    let took = |name: &str, event: &str| {
+        format!(
+            "rule(\"{name}\") {{ event {{ {event}; All; All; }} actions {{ Global.b += 1; }} }} "
+        )
+    };
+    let run = |n: usize, second: &str| {
+        let d = "Damage(Players In Slot(0, Team 1), Players In Slot(0, Team 2), 1); ".repeat(n);
+        let src = format!(
+            "{VARS}rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.2, Ignore Condition); {d} }} }} {}{}",
+            took("one", "Player Took Damage"),
+            took("two", second),
+        );
+        run_cfg(&src, &world(true))
+    };
+    let order = "event.several-rules-order";
+    let both = run(2, "Player Took Damage");
+    assert_eq!(global(&both, "b"), "4");
+    assert!(relies(&both, order));
+    // One event each, or events of two kinds: no order between the runs of
+    // one rule and another's on the same events.
+    assert!(!relies(&run(1, "Player Took Damage"), order));
+    assert!(!relies(&run(2, "Player Dealt Damage"), order));
 }
 
 #[test]
