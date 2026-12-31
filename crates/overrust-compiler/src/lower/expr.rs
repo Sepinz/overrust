@@ -761,6 +761,10 @@ impl<'a> Lowerer<'a> {
         {
             return (self.b.value(v, &[b]), Type::NUMBER);
         }
+        // Said already, where the value went wrong.
+        if bt.is_error() {
+            return (self.b.null(), Type::ERROR);
+        }
         let s = self.ty_str(bt);
         let d = self.err(
             "E0420",
