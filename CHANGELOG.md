@@ -58,6 +58,17 @@ version may change the language.
 
 ### Fixed
 
+* **A constant typed `Any` no longer ends up where the game refuses it.** With
+  `fn f(x: Any) -> Number { distance_between(x, p) }`, `f(0)` compiled to
+  `Distance Between(0, ..)`, which the game does not import, and nothing said
+  so. The same for a vector used as a condition (`!x`) and for `null` as a
+  number (`vector(x, 5, 6)`), and with `let x: Any`, `const x: Any` and `as
+  Any`. The constant now goes through a variable. Where none can be set first,
+  as in a rule condition or a HUD text, it is E0536. Not covered, because the
+  game was never asked: `true`, `null` or a text as a position.
+* **A random value of the wrong type is drawn at each use.** In `a + a`, where
+  `a` is `abs(vector(random_real(0, 1), 0, 0) as Any as Number)`, both read
+  one draw.
 * **Calls nested in calls no longer take gigabytes to compile.** With a function
   that uses its argument twice, `f(f(...))` 24 deep took 1.6 to 3.2 GB; it takes
   no more than any small program now. With a subroutine in the program,
