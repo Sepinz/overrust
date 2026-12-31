@@ -277,6 +277,8 @@ fn pair_of(p: &Program, types: bool, slot: Option<Type>, arg: ExprId) -> bool {
         return false;
     };
     let literal = matches!(p.expr(arg), Expr::Num(_));
+    let null =
+        matches!(p.expr(arg), Expr::Value(w, _) if *w == overrust_workshop::Special::get().null);
     let ret = match p.expr(arg) {
         // A literal is a `Number` however the program came by it: `(2 + 0)
         // as Any` is folded to `2` before this pass runs.
@@ -284,8 +286,12 @@ fn pair_of(p: &Program, types: bool, slot: Option<Type>, arg: ExprId) -> bool {
         Expr::Value(w, _) => Type::from_catalog(catalog().value(*w).ret),
         _ => return false,
     };
-    (slot == Type::NUMBER && matches!(ret, Type::VECTOR | Type::STRING))
-        || (slot == Type::STRING && literal)
+    match slot {
+        Type::NUMBER => null || matches!(ret, Type::VECTOR | Type::STRING),
+        Type::STRING | Type::VECTOR => literal,
+        Type::BOOL => ret == Type::VECTOR,
+        _ => false,
+    }
 }
 
 impl Unnest<'_> {
@@ -314,7 +320,11 @@ impl Unnest<'_> {
     /// 2026-12-10: "Encountered a value of an incompatible type"; the probe
     /// of the same day imported `2 + 0`, `Update Every Frame(2)`, a variable
     /// holding 2 and `Custom String("{0}", 2)` there, so only a bare
-    /// literal is moved). Every other pair
+    /// literal is moved). On 2026-12-31 it refused a `Number` literal where a
+    /// `Vector` goes (`Distance Between(0, ..)`), a `Vector` where a `Bool`
+    /// goes (`Not(Vector(0, 0, 1))`) and `Null` where a `Number` goes
+    /// (`Vector(Null, False, 6)`; it named no error at `Vector(True, False, 6)`
+    /// two lines above, so it took that if it reads from the top). Every other pair
     /// is left as written: the game imported a `Vector` or a `String` where
     /// an array goes and a `Number` where a `Bool` goes (verify/render.ow),
     /// and a Bool or an array where a `Number` goes, a Vector through a
@@ -491,7 +501,9 @@ impl Unnest<'_> {
             self.refuse(Refusal::Local);
             return v;
         }
-        let t = if let Some(&t) = self.lifted.get(&v) {
+        // A random value is drawn at each of its uses.
+        let kept = self.lifted.get(&v).copied();
+        let t = if let Some(t) = kept.filter(|_| !self.info(v).random) {
             t
         } else {
             let Some(&t) = self.free.get(self.used) else {
@@ -1215,12 +1227,22 @@ mod tests {
 
     #[test]
     fn a_pair_that_is_not_the_refused_one_is_left_in_a_condition() {
-        let lines = ["If(Vector(1, 2, 3));", "	Global.result = 1;", "End;"];
+        let lines = ["If(2);", "	Global.result = 1;", "End;"];
         let mut p = program(&actions(&lines), "");
         let before = text(&p);
         let (d, n) = run(&mut p);
         assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
         assert_eq!(text(&p), before);
+    }
+
+    /// Refused as `Not(Vector(0, 0, 1))` on 2026-12-31.
+    #[test]
+    fn a_vector_as_a_condition_is_assigned_to_a_variable_first() {
+        let lines = ["If(Vector(1, 2, 3));", "	Global.result = 1;", "End;"];
+        let mut p = program(&actions(&lines), "");
+        let (d, n) = run(&mut p);
+        assert!(d.list.is_empty() && n == 1, "{:?}", d.list);
+        assert!(!text(&p).contains("If(Vector("), "{}", text(&p));
     }
 
     #[test]
