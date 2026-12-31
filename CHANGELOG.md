@@ -95,6 +95,9 @@ version may change the language.
   the game runs later (read 2026-12-31). The order of global and player rules
   is kept, but the game contradicted it in one reading, and a test that
   depends on it now says so.
+* **`overrust test` no longer says that `--fidelity strict` fails a test it
+  may pass.** Where strict can settle the doubt by running the test in another
+  order, the note says "may fail"; a strict run prints no such note.
 * **In a simulated run, several events of one kind reach a rule in one tick.**
   In tests, the debugger, `simulate`, `cost` and `compare`, two `damage`
   actions in one tick run a `took_damage` rule twice in the next tick, in

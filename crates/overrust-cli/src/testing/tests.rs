@@ -17,7 +17,7 @@ fn results(src: &str, o: RunOptions) -> (String, String, bool) {
         Ok(compile_str("t.ovr", src, opts))
     });
     (
-        human(&ran, c.tests.len()),
+        human(&ran, c.tests.len(), o.strict),
         json_lines(&ran, c.tests.len()),
         all_passed(&ran),
     )
@@ -679,6 +679,30 @@ fn strict(src: &str) -> (String, bool) {
 }
 
 #[test]
+fn a_plain_run_says_that_strict_may_fail_only_what_it_can_settle() {
+    // The order of the two rules is doubtful, and changes no verdict here.
+    let order = format!(
+        "{ORDER}#[test]\nfn either() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert_eq(a, 5);\n}}\n"
+    );
+    let (r, ok) = report(&order, None);
+    assert!(ok && r.contains("sched.order-mixed"), "{r}");
+    assert!(
+        r.contains("`overrust test --fidelity strict` may fail it"),
+        "{r}"
+    );
+    // Strict passes it, and does not say that it fails.
+    let (r, ok) = strict(&order);
+    assert!(ok, "{r}");
+    assert!(!r.contains("--fidelity strict"), "{r}");
+    // No alternative schedule settles this one.
+    let (r, _) = report(NEAR, None);
+    assert!(
+        r.contains("`overrust test --fidelity strict` fails it"),
+        "{r}"
+    );
+}
+
+#[test]
 fn strict_fails_a_test_whose_verdict_changes_with_the_rule_order() {
     let src = format!(
         "{ORDER}#[test]\nfn listed() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert_eq(b, 0);\n}}\n"
@@ -789,7 +813,7 @@ fn a_build_that_changes_the_mode_is_not_run() {
         b.output = Some(out.replace("Global.score = 6;", "Global.score = 7;"));
         Ok((b, sm))
     });
-    let h = human(&ran, c.tests.len());
+    let h = human(&ran, c.tests.len(), false);
     assert!(!all_passed(&ran), "{h}");
     assert!(
         h.contains("not run: in this test's build, rule 1 of the mode"),
@@ -802,7 +826,7 @@ fn passes_with(src: &str, opts: Options) {
     let (c, _) = compile_str("t.ovr", src, opts);
     assert!(c.output.is_some(), "{:?}", c.diags.list);
     let ran = run_all(&c, &RUN, opts, &|o| Ok(compile_str("t.ovr", src, o)));
-    assert!(all_passed(&ran), "{}", human(&ran, c.tests.len()));
+    assert!(all_passed(&ran), "{}", human(&ran, c.tests.len(), false));
 }
 
 /// Round 6 (R6-1): a test's build keeps the Inspector on, so with

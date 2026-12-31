@@ -529,8 +529,19 @@ pub fn all_passed(ran: &[Ran]) -> bool {
     counts(ran).1 == 0
 }
 
-/// The report for a person.
-pub fn human(ran: &[Ran], total: usize) -> String {
+/// Whether strict fails a passing test with this reliance whatever its
+/// alternative schedules give: something doubtful that none can settle.
+fn strict_must_fail(r: &Reliance) -> bool {
+    let settled: Vec<&str> = alternatives(r, true)
+        .iter()
+        .flat_map(|(_, ids, _)| ids.iter().copied())
+        .collect();
+    (r.items.iter()).any(|x| x.evidence().is_doubtful() && !settled.contains(&x.id().as_str()))
+}
+
+/// The report for a person. A run with `strict` has given its verdict on
+/// doubtful behaviour, so only another says what strict would do.
+pub fn human(ran: &[Ran], total: usize, strict: bool) -> String {
     let mut s = String::new();
     let plural = |n: usize| if n == 1 { "" } else { "s" };
     let _ = writeln!(s, "running {} test{}", ran.len(), plural(ran.len()));
@@ -567,14 +578,17 @@ pub fn human(ran: &[Ran], total: usize) -> String {
             }
         }
     }
-    let doubtful = ran.iter().filter(|r| r.reliance.is_doubtful()).count();
-    if doubtful > 0 {
+    let doubts: Vec<&Ran> = ran.iter().filter(|r| r.reliance.is_doubtful()).collect();
+    let doubtful = doubts.len();
+    if doubtful > 0 && !strict {
+        let sure = doubts.iter().all(|r| strict_must_fail(&r.reliance));
         let _ = writeln!(
             s,
             "\n{doubtful} test{} rel{} on behaviour the simulator does not know \
-             (unknown or contradicted): `overrust test --fidelity strict` fails {}",
+             (unknown or contradicted): `overrust test --fidelity strict` {} {}",
             plural(doubtful),
             if doubtful == 1 { "ies" } else { "y" },
+            if sure { "fails" } else { "may fail" },
             if doubtful == 1 { "it" } else { "them" },
         );
     }

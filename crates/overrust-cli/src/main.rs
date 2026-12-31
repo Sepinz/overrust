@@ -645,7 +645,7 @@ fn run(args: &Args) -> ExitCode {
             if args.json {
                 print!("{}", testing::json_lines(&ran, c.tests.len()));
             } else {
-                print!("{}", testing::human(&ran, c.tests.len()));
+                print!("{}", testing::human(&ran, c.tests.len(), o.strict));
             }
             if let Some(path) = &args.junit {
                 let suite = args.input.display().to_string();

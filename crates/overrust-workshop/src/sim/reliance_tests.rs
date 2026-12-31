@@ -161,7 +161,7 @@ fn wait_until_is_recorded_and_the_length_of_a_wait_is_not() {
     );
     check(
         "sched.wait-until",
-        Evidence::Assumed,
+        Evidence::Derived,
         &["Wait Until(Global.a == 1, 0.1);"],
         &[
             "Wait Until(Global.a == 0, 0.1);",
