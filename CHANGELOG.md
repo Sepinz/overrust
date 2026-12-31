@@ -101,12 +101,25 @@ version may change the language.
   good `overrust.lock`, `overrust add` took the new commit of every version
   tag that had moved upstream. Each package now keeps its locked commit while
   its version stays; delete `overrust.lock` to follow the tags.
+* **A package at a tag that is no version stays where it is.** With `--tag
+  beta` or `--tag v1.0.0-rc.1` every build asked upstream, so a moved tag
+  changed the code without a word and the project never built offline.
+  `overrust.lock` now records the tag, in a file of version 2; older OverRust
+  versions refuse that file (``unknown key `tags` ``). Every other lockfile stays the
+  same. With a lockfile from before, the first build asks upstream once more
+  and says so if the tag had moved. A good lockfile also answers where a tag
+  is gone upstream.
 * **`overrust remove` says when it cannot remove `overrust.lock`,** and
   changes nothing then; it said "removed" before.
 * **A failed `overrust add`, `remove` or `update` leaves both files as they
   were.** `overrust.lock` could keep the change, and if `overrust.toml` could
   not be put back, the message still said that it was. The manifest is now
-  replaced whole, so another program never reads half of it.
+  replaced whole where the system allows it, so another program does not read
+  half of it.
+* **`--locked` accepts an `overrust.lock` with CRLF line endings.** Git for
+  Windows checks files out so by default, and a fresh clone was refused.
+* **Two `overrust` runs can fetch the same new package at once.** One of them
+  could fail with a Git error about a file in the cache.
 * **`overrust test` no longer says that `--fidelity strict` fails a test it
   may pass.** Where strict can settle the doubt by running the test in another
   order, the note says "may fail"; a strict run prints no such note.

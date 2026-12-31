@@ -362,6 +362,121 @@ fn adding_a_package_keeps_the_commit_of_one_whose_tag_moved() {
     assert!(out.contains("Global.kit_state += 1;"), "{out}");
 }
 
+/// `--tag beta`: the lockfile records the tag, so a build neither asks
+/// upstream nor follows the tag when it moves. One from before tags were
+/// recorded still does for `--locked`, and says once if the tag had moved.
+#[test]
+fn a_tag_that_is_no_version_is_pinned_too() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("beta");
+    kit(&s);
+    let dir = s.path("kit");
+    git(&dir, &["tag", "beta", "v1.0.0"]);
+    s.ok("", &["new", "koth"]);
+    let main = s.read("koth/main.ovr") + "rule \"Use\" { kit::bump(); }\n";
+    s.write("koth/main.ovr", &main);
+    let url = s.url("kit");
+    s.ok("koth", &["add", &url, "--tag", "beta"]);
+    let lock = s.read("koth/overrust.lock");
+    assert!(
+        lock.contains("version = 2\n") && lock.contains("tags = [\"beta\"]"),
+        "{lock}"
+    );
+    let old = lock
+        .replace("version = 2\n", "version = 1\n")
+        .replace("tags = [\"beta\"]\n", "");
+    s.ok("koth", &["check", "--offline", "--locked"]);
+    // The old form, with nothing moved: good for `--locked`, which leaves it.
+    s.write("koth/overrust.lock", &old);
+    s.ok("koth", &["check", "--locked"]);
+    assert_eq!(s.read("koth/overrust.lock"), old);
+    let o = s.run("koth", &["check"]);
+    assert!(
+        !String::from_utf8_lossy(&o.stderr).contains("is now at"),
+        "{o:?}"
+    );
+    assert_eq!(s.read("koth/overrust.lock"), lock);
+
+    git(&dir, &["tag", "-f", "beta", "v1.1.0"]);
+    let out = s.ok("koth", &["compile"]);
+    assert!(out.contains("Global.kit_state += 1;"), "{out}");
+    s.ok("koth", &["check", "--offline"]);
+    assert_eq!(s.read("koth/overrust.lock"), lock);
+    // The old form, with the tag moved: `--locked` refuses, a build says so.
+    s.write("koth/overrust.lock", &old);
+    assert!(s.fails("koth", &["check", "--locked"]).contains("--locked"));
+    let o = s.run("koth", &["compile"]);
+    let (out, err) = (
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr),
+    );
+    assert!(out.contains("Global.kit_state += 2;"), "{out}{err}");
+    assert!(err.contains("note: `kit` is now at commit"), "{err}");
+    let o = s.run("koth", &["check"]);
+    assert!(!String::from_utf8_lossy(&o.stderr).contains("is now at"));
+}
+
+/// Git for Windows checks files out with CRLF by default.
+#[test]
+fn a_lockfile_with_crlf_is_the_same_lockfile() {
+    let s = Sandbox::new("crlf");
+    s.ok("", &["new", "zones", "--lib"]);
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", "../zones"]);
+    let crlf = s.read("koth/overrust.lock").replace('\n', "\r\n");
+    s.write("koth/overrust.lock", &crlf);
+    s.ok("koth", &["check", "--locked"]);
+    s.ok("koth", &["check"]);
+    assert_eq!(s.read("koth/overrust.lock"), crlf, "nothing to rewrite");
+    // Another difference still counts.
+    s.write("koth/overrust.lock", &crlf.replace("zones", "zonez"));
+    assert!(s.fails("koth", &["check", "--locked"]).contains("--locked"));
+}
+
+/// An editor and a terminal may both be first to need a package. And a
+/// repository that a stopped run left unfinished is finished.
+#[test]
+fn several_runs_fetch_one_new_package_at_once() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("atonce");
+    kit(&s);
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", &s.url("kit"), "--version", "1.0"]);
+    let home = s.path("home2");
+    let check = || {
+        let mut c = Command::new(EXE);
+        c.args(["check", "--locked"])
+            .current_dir(s.path("koth"))
+            .env("OVERRUST_HOME", &home)
+            .env("OVERRUST_TEST_FILE_URLS", "1")
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        c.spawn().unwrap()
+    };
+    let runs: Vec<_> = (0..8).map(|_| check()).collect();
+    for run in runs {
+        let o = run.wait_with_output().unwrap();
+        assert!(o.status.success(), "{o:?}");
+    }
+    let repos = || -> Vec<PathBuf> {
+        std::fs::read_dir(home.join("cache/git"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect()
+    };
+    let made = repos();
+    assert_eq!(made.len(), 1, "{made:?}");
+    std::fs::remove_file(made[0].join("HEAD")).unwrap();
+    std::fs::rename(home.join("cache/src"), home.join("moved")).unwrap();
+    let o = check().wait_with_output().unwrap();
+    assert!(o.status.success(), "{o:?}");
+    assert_eq!(repos(), made);
+}
+
 /// A lockfile that is there and cannot be read is not a missing one: it
 /// would be written anew, and the versions it holds could move.
 #[test]

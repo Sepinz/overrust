@@ -9,7 +9,7 @@
 use overrust_compiler::{FileLoader, PackageInfo};
 use overrust_pkg::cache::Cache;
 use overrust_pkg::git::GitRegistry;
-use overrust_pkg::lock::Lockfile;
+use overrust_pkg::lock::{LockedPackage, Lockfile};
 use overrust_pkg::manifest::Manifest;
 use overrust_pkg::resolve::{Registry, Resolution, Source, resolve};
 use overrust_pkg::semver::Version;
@@ -234,7 +234,12 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
         _ => cache.package_hash(u, c),
     })?;
     let text = lock.to_string();
-    if old_text.as_deref() != Some(text.as_str()) {
+    // A lockfile from before tags were recorded that says the same otherwise
+    // is good for `--locked`: the tags were just asked for upstream.
+    // Git for Windows checks files out with CRLF: that is the same lockfile.
+    let old_lf = old_text.as_ref().map(|t| t.replace("\r\n", "\n"));
+    let untagged = || old_lf.as_deref() == Some(lock.without_tags().to_string().as_str());
+    if old_lf.as_deref() != Some(text.as_str()) && !(flags.locked && untagged()) {
         if flags.locked {
             return Err(match old_text {
                 None => format!(
@@ -247,6 +252,9 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
         }
         crate::fixwrite::write_whole(&lock_path, &text)
             .map_err(|e| format!("cannot write `{}`: {e}", lock_path.display()))?;
+        for note in old.iter().flat_map(|old| moved_tags(old, &lock)) {
+            eprintln!("note: {note}");
+        }
     }
     let packages = materialise(&resolution, &lock, &cache)?;
     let loader = ProjectLoader {
@@ -259,6 +267,29 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
         resolution,
         loader,
     })
+}
+
+/// What to say of the packages at a plain tag (`beta`) whose commit is not
+/// the one `old` has, where `old` is from before tags were recorded.
+fn moved_tags(old: &Lockfile, new: &Lockfile) -> Vec<String> {
+    let commit = |p: &LockedPackage| p.commit.clone().unwrap_or_default();
+    new.packages
+        .iter()
+        .filter(|n| !n.tags.is_empty())
+        .filter_map(|n| {
+            let o = old.find(&n.name)?;
+            let unknown = o.version.is_none() && o.tags.is_empty() && o.source == n.source;
+            (unknown && o.commit != n.commit).then(|| {
+                format!(
+                    "`{}` is now at commit {:.10}, where the tag `{}` points; {LOCKFILE} had {:.10} and did not say for which tag. It does now, so the commit stays",
+                    n.name,
+                    commit(n),
+                    n.tags.join("`, `"),
+                    commit(o),
+                )
+            })
+        })
+        .collect()
 }
 
 /// Resolves the project's dependencies, reusing `lock` where it fits.
