@@ -592,14 +592,14 @@ where
         if self.value_only {
             return;
         }
-        let saved = (self.rng, self.reevaluating, self.read_past_end);
+        let saved = (self.rng, self.reevaluating);
         let outer = self.echo.take();
         if outer.is_some() {
             self.echo = Some(Vec::new());
         }
         self.reevaluating = true;
         self.eval(e, ev);
-        (self.rng, self.reevaluating, self.read_past_end) = saved;
+        (self.rng, self.reevaluating) = saved;
         let inner = std::mem::replace(&mut self.echo, outer);
         if let (Some(log), Some(inner)) = (self.echo.as_mut(), inner) {
             for x in inner {
@@ -1331,10 +1331,11 @@ where
         Value::array(out)
     }
 
-    /// Whether an expression is a `Value In Array`.
-    fn is_value_in(&self, e: Option<&ExprId>) -> bool {
-        matches!(e.map(|&e| self.prog.expr(e)), Some(Expr::Value(v, _))
-            if matches!(self.ops[usize::from(v.0)], Op::ValueIn))
+    /// Records what an append to `a` rests on.
+    pub(super) fn rely_on_append_to(&mut self, a: &Value) {
+        if !matches!(a, Value::Array(_) | Value::Num(_)) {
+            self.rely(super::fidelity::ARRAY_APPEND_NON_ARRAY.dep());
+        }
     }
 
     /// `Value In Array`.
@@ -1351,7 +1352,6 @@ where
             self.rely(super::fidelity::ARRAY_FRACTIONAL_INDEX.dep());
         }
         let i = fractional_index(raw);
-        self.read_past_end = is_array && i >= a.len() as f64;
         if i < 0.0 {
             self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
             return Value::ZERO;
@@ -1365,12 +1365,9 @@ where
             Op::Array => Value::array(args.iter().map(|&a| self.eval(a, ev)).collect()),
             Op::EmptyArray => Value::array(Vec::new()),
             Op::Append => {
-                self.read_past_end = false;
                 let a = self.arg(args, 0, ev);
-                if self.read_past_end && self.is_value_in(args.first()) {
-                    self.rely(super::fidelity::ARRAY_APPEND_PAST_END.dep());
-                }
                 let b = self.arg(args, 1, ev);
+                self.rely_on_append_to(&a);
                 append(&a, &b)
             }
             Op::Remove => {
@@ -2150,9 +2147,14 @@ where
     }
 }
 
-/// `Append To Array`: an array operand contributes its elements.
+/// `Append To Array`: an array operand contributes its elements. Anything
+/// else appended to is the first element, 0 and Null too: a variable never
+/// set, given 5, is `[0, 5]` in game (`array.append-non-array`).
 pub(crate) fn append(a: &Value, b: &Value) -> Value {
-    let mut out = a.items().as_ref().clone();
+    let mut out = match a {
+        Value::Array(x) => x.as_ref().clone(),
+        x => vec![x.clone()],
+    };
     match b {
         Value::Array(x) => out.extend(x.iter().cloned()),
         x => out.push(x.clone()),
@@ -2234,7 +2236,12 @@ mod tests {
             append(&a, &Value::array(vec![Value::Num(4.0)])).to_string(),
             "{1, 2, 1, 4}"
         );
-        assert_eq!(append(&Value::Null, &Value::Num(4.0)).to_string(), "{4}");
+        for first in [Value::ZERO, Value::Null, Value::Num(7.0)] {
+            let Value::Array(x) = append(&first, &Value::Num(4.0)) else {
+                panic!("no array");
+            };
+            assert_eq!((x.len(), x[0].to_num()), (2, first.to_num()));
+        }
     }
 
     /// One operation computed in f64 and rounded to 32 bits equals the

@@ -1880,7 +1880,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// The first write of a packed struct variable declared without an
-    /// initialiser: every leaf 0 (`v = Array(0, ..., 0)`), so that it is an
+    /// initialiser: every leaf 0 or empty (`v = Array(0, ..., 0)`), so that it is an
     /// array of the right length before any field is read or written.
     pub(crate) fn init_packed_zero(&mut self, k: u16) -> bool {
         let sv = &self.struct_vars[k as usize];
@@ -1889,8 +1889,13 @@ impl<'a> Lowerer<'a> {
         }
         let (ty, global, span) = (sv.ty, sv.global, sv.span);
         let p = (!global).then(|| self.b.value0(self.sp.event_player));
-        let n = self.leaf_types(ty).len();
-        let zeros: Vec<ExprId> = (0..n).map(|_| self.b.num(0.0)).collect();
+        // A list is no 0: one appended to would keep it (`list_start.rs`).
+        let zeros: Vec<ExprId> = (self.leaf_types(ty).into_iter())
+            .map(|t| match t.depth {
+                0 => self.b.num(0.0),
+                _ => self.b.value0(self.sp.empty_array),
+            })
+            .collect();
         self.write_packed_whole(k, p, zeros, span);
         true
     }

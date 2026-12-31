@@ -19,6 +19,7 @@ mod exhaust;
 mod expr;
 mod generics;
 mod leaf_names;
+mod list_start;
 mod live;
 mod option;
 mod order;
@@ -1081,6 +1082,7 @@ fn lower_by(
     let reach = l.settle_calls();
     let spills = l.check_recursion(&reach);
     l.place_spills(spills);
+    l.start_lists();
     l.warn_shared_waits(&reach);
     if indexed {
         l.index_functions();
@@ -3260,39 +3262,39 @@ impl<'a> Lowerer<'a> {
             self.cur_item = None;
             let actions = self.end_body();
             if any {
-                let all = "All";
-                let header = if global {
-                    EventHeader::Global(self.cat.event_by_ident("ongoing_global").unwrap())
-                } else {
-                    // Player Joined Match, listed after the globals'
-                    // initialiser and before every rule of the program: an
-                    // Ongoing - Each Player rule ran after a Player Joined
-                    // Match rule and wiped what it set. This runs before
-                    // the player's own rules, for the host at the start and
-                    // for a dummy bot alike (sitting 2026-12-06, row 2j: D4
-                    // and D9). Ongoing - Global rules make their first pass
-                    // before any player is in the match, so it reads the
-                    // globals' initialised values (request s1-init-order).
-                    EventHeader::Player {
-                        event: self.cat.event_by_ident("player_joined_match").unwrap(),
-                        team: all.into(),
-                        player: all.into(),
-                    }
-                };
-                let name = if global {
-                    "OverRust: initialize globals"
-                } else {
-                    "OverRust: initialize player variables"
-                };
-                self.rules.push(Rule {
-                    name: name.into(),
-                    event: header,
-                    conditions: Vec::new(),
-                    actions,
-                    disabled: false,
-                    origin: None,
-                });
+                let rule = self.init_rule(global, actions);
+                self.rules.push(rule);
             }
+        }
+    }
+
+    /// The generated rule of the globals' or the players' initial values.
+    pub(crate) fn init_rule(&self, global: bool, actions: Vec<Stmt>) -> Rule {
+        let all = "All";
+        let event = if global {
+            EventHeader::Global(self.cat.event_by_ident("ongoing_global").unwrap())
+        } else {
+            // Player Joined Match, listed after the globals' initialiser and
+            // before every rule of the program: an Ongoing - Each Player rule
+            // ran after a Player Joined Match rule and wiped what it set.
+            // This runs before the player's own rules, for the host at the
+            // start and for a dummy bot alike (sitting 2026-12-06, row 2j: D4
+            // and D9). Ongoing - Global rules make their first pass before
+            // any player is in the match, so it reads the globals'
+            // initialised values (request s1-init-order).
+            EventHeader::Player {
+                event: self.cat.event_by_ident("player_joined_match").unwrap(),
+                team: all.into(),
+                player: all.into(),
+            }
+        };
+        Rule {
+            name: if global { INIT_GLOBALS } else { INIT_PLAYERS }.into(),
+            event,
+            conditions: Vec::new(),
+            actions,
+            disabled: false,
+            origin: None,
         }
     }
 
@@ -3318,6 +3320,10 @@ impl<'a> Lowerer<'a> {
         false
     }
 }
+
+/// The generated rules of the variables' initial values.
+pub(crate) const INIT_GLOBALS: &str = crate::tables::INIT_RULE;
+pub(crate) const INIT_PLAYERS: &str = "OverRust: initialize player variables";
 
 /// Inlined calls beyond which a program stops being lowered: functions
 /// that each call the next twice double the work per level, and so many

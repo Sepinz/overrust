@@ -66,6 +66,13 @@ version may change the language.
 
 ### Fixed
 
+* **A list declared without a value no longer starts with an extra 0.** With
+  `global xs: [Number];`, `xs.push(5)` gave `[0, 5]` in the game, and nothing
+  said so: a variable starts at 0, and the game keeps that 0 as the first
+  element. Such a list, also a player's or a struct's field, is set to
+  `Empty Array` at the start now where it could show. `= []` did that already.
+  Variables declared `Any` and OverPy input are as before (docs/overpy.md).
+  The simulator gave `[5]` and hid it; it does as the game does now.
 * **A constant typed `Any` no longer ends up where the game refuses it.** With
   `fn f(x: Any) -> Number { distance_between(x, p) }`, `f(0)` compiled to
   `Distance Between(0, ..)`, which the game does not import, and nothing said

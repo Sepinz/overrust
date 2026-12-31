@@ -76,11 +76,11 @@ crates/overrust-compiler/tests/cases/format-and-variants.err.ovr	a71f3ced68635f4
 crates/overrust-compiler/tests/cases/format_numbers.ovr	ff0db278737fdf63:209	ff0db278737fdf63:209
 crates/overrust-compiler/tests/cases/game_strings.ovr	1abc8bade8603c0b:234	1abc8bade8603c0b:234
 crates/overrust-compiler/tests/cases/generic_structs.err.ovr	633dc43b8d0b19a3:3292	633dc43b8d0b19a3:3292
-crates/overrust-compiler/tests/cases/generic_structs.ovr	3b125e0b30382f2a:1038	3b125e0b30382f2a:1038
+crates/overrust-compiler/tests/cases/generic_structs.ovr	607695a4ef1f464a:1071	607695a4ef1f464a:1071
 crates/overrust-compiler/tests/cases/generics.err.ovr	ac55094dd6a62804:1830	ac55094dd6a62804:1830
 crates/overrust-compiler/tests/cases/generics.ovr	c2af2efd43b5b95a:390	c2af2efd43b5b95a:390
 crates/overrust-compiler/tests/cases/handles.err.ovr	d2dd3ebb9f17cf83:3994	d2dd3ebb9f17cf83:3994
-crates/overrust-compiler/tests/cases/handles.ovr	2ede4f913f625d6c:1255	28a9d20e24758dcc:1262
+crates/overrust-compiler/tests/cases/handles.ovr	cb395d1d03fa2adc:1376	a48410a8c6e6be3c:1383
 crates/overrust-compiler/tests/cases/impl_builtin.ovr	611622befe0048ff:1494	611622befe0048ff:1494
 crates/overrust-compiler/tests/cases/match-value.err.ovr	c3342461dc9451d9:192	c3342461dc9451d9:192
 crates/overrust-compiler/tests/cases/match_exhaustive.err.ovr	69131f600c17d8eb:3545	69131f600c17d8eb:3545

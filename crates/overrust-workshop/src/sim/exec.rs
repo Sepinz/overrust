@@ -1014,12 +1014,6 @@ where
                     let mut items = old.items().as_ref().clone();
                     let elem = items.get(i).cloned().unwrap_or(Value::ZERO);
                     let v = if m {
-                        if i >= items.len()
-                            && matches!(old, Value::Array(_))
-                            && matches!(get(rest, 1), Value::Enum(_, APPEND))
-                        {
-                            self.rely(super::fidelity::ARRAY_APPEND_PAST_END.dep());
-                        }
                         self.modify(&elem, &get(rest, 1), &get(rest, 2))
                     } else {
                         get(rest, 1)
@@ -1062,6 +1056,7 @@ where
             k if k == APPEND as usize => {
                 let n = old.items().len() as u64;
                 self.count_proposed(|u| u.array_length += n);
+                self.rely_on_append_to(old);
                 append(old, v)
             }
             9 => {

@@ -12,7 +12,9 @@
 //!   what the mode does; one the mode does not have (a test-only package's,
 //!   or one the mode never uses) gets a free slot, and its initial value
 //!   is set at the start of the test (its rule, or a rule of the test's
-//!   for player variables), not in the mode's rules;
+//!   for player variables), not in the mode's rules. A list of the mode's
+//!   that starts at 0 there, where no use tells that from an empty one, is
+//!   set to `Empty Array` at the start of the test, if it still counts none;
 //! * every other variable (the copies' parameters and locals, the test's
 //!   locals, temporaries) gets a free slot of its own;
 //! * the copies get the subroutine numbers after the mode's.
@@ -26,9 +28,10 @@
 //! much it needs.
 
 use crate::lower::{TEST_RULE, VarInfo};
+use overrust_catalog::catalog;
 use overrust_syntax::{FxHashMap, Span};
 use overrust_workshop::ir::{EventHeader, Rule, Src, Stmt, SubIdx};
-use overrust_workshop::{Expr, ExprId, Program, VarIdx, VarScope};
+use overrust_workshop::{Expr, ExprId, Program, Special, VarIdx, VarScope};
 
 /// Most variables of each scope, and subroutines, the Workshop allows.
 const MAX_VARS: usize = 128;
@@ -82,7 +85,7 @@ pub fn onto_mode(
             name: format!("{TEST_RULE}initialize {what}"),
             event: r.event.clone(),
             conditions: Vec::new(),
-            actions: inits[k].iter().map(|x| s.stmt(x)).collect(),
+            actions: inits[k].iter().map(|x| s.init(x)).collect(),
             disabled: false,
             origin: r.origin,
         });
@@ -324,7 +327,7 @@ impl<'a> Stitch<'a> {
                 continue;
             };
             for s in &r.actions {
-                if self.sets_fresh(s) {
+                if self.sets_fresh(s) || self.list_start(s).is_some() {
                     out[k].push(s.clone());
                 }
             }
@@ -359,21 +362,67 @@ impl<'a> Stitch<'a> {
 
     /// Whether `s` sets one of [`Self::fresh_users`].
     fn sets_fresh(&self, s: &Stmt) -> bool {
-        let Stmt::Action { args, .. } = s else {
-            return false;
+        (self.set_target(s)).is_some_and(|(sc, v)| self.fresh_users[sc].contains(&v))
+    }
+
+    /// The list that `s` sets to `Empty Array`, if the test uses it and the
+    /// mode has it but leaves it at 0 (`lower/list_start.rs`).
+    fn list_start(&self, s: &Stmt) -> Option<(usize, u16)> {
+        let (sc, v) = self.set_target(s)?;
+        if !is_empty_array(self.from, s) || !self.used[sc].contains(&v) {
+            return None;
+        }
+        let slot = self.mode_slot(sc, v)?;
+        let name = [INIT_GLOBALS, INIT_PLAYERS][sc];
+        let started = (self.to.rules.iter())
+            .filter(|r| r.name == name)
+            .flat_map(|r| &r.actions)
+            .any(|m| is_empty_array(&self.to, m) && target_in(&self.to, m) == Some((sc, slot)));
+        (!started).then_some((sc, v))
+    }
+
+    /// An initial value the test sets, onto the mode. A list of the mode's
+    /// may have been given elements by then: only one that counts none is set.
+    fn init(&mut self, s: &Stmt) -> Stmt {
+        let of_mode = self.list_start(s).is_some();
+        let set = self.stmt(s);
+        let read = match &set {
+            Stmt::Action { args, .. } if of_mode => match args[..] {
+                [var, _] => match self.to.expr(var) {
+                    Expr::VarRef(_, v) => Expr::Global(*v),
+                    _ => return set,
+                },
+                [who, var, _] => match self.to.expr(var) {
+                    Expr::VarRef(_, v) => Expr::Player(who, *v),
+                    _ => return set,
+                },
+                _ => return set,
+            },
+            _ => return set,
         };
-        let Some(&first) = args.first() else {
-            return false;
-        };
-        let target = match self.from.expr(first) {
-            Expr::VarRef(sc, v) => Some((scope_ix(*sc), v.0)),
-            _ => args.get(1).and_then(|&a| match self.from.expr(a) {
-                // `Set Player Variable(player, var, value)`.
-                Expr::VarRef(sc, v) => Some((scope_ix(*sc), v.0)),
-                _ => None,
-            }),
-        };
-        target.is_some_and(|(sc, v)| self.fresh_users[sc].contains(&v))
+        let sp = Special::get();
+        let read = self.to.add(read);
+        let count = self.to.add(Expr::Value(sp.count_of, [read].into()));
+        let zero = self.to.add(Expr::Num(0.0));
+        let eq = catalog()
+            .enum_(sp.operator)
+            .variant_by_wname("==")
+            .expect("Operator");
+        let eq = self.to.add(Expr::Literal(sp.operator, eq));
+        let cond = self
+            .to
+            .add(Expr::Value(sp.compare, [count, eq, zero].into()));
+        Stmt::If {
+            cond,
+            then: vec![set],
+            elifs: Vec::new(),
+            els: None,
+            src: Src::NONE,
+        }
+    }
+
+    fn set_target(&self, s: &Stmt) -> Option<(usize, u16)> {
+        target_in(self.from, s)
     }
 
     /// The mode's slot of the declared variable `i` of `from`: the
@@ -643,4 +692,24 @@ fn calls(p: &Program, s: &Stmt) -> bool {
 /// `1 subroutine`, `2 subroutines`.
 fn count(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
+/// The variable `s` sets as a whole or in part, by scope and slot.
+fn target_in(p: &Program, s: &Stmt) -> Option<(usize, u16)> {
+    let Stmt::Action { args, .. } = s else {
+        return None;
+    };
+    // `Set Global Variable(var, value)`, `Set Player Variable(player, var, value)`.
+    args.iter().take(2).find_map(|&a| match p.expr(a) {
+        Expr::VarRef(sc, v) => Some((scope_ix(*sc), v.0)),
+        _ => None,
+    })
+}
+
+/// Whether `s` sets a whole variable to `Empty Array`.
+fn is_empty_array(p: &Program, s: &Stmt) -> bool {
+    let sp = Special::get();
+    matches!(s, Stmt::Action { id, args, .. }
+        if [sp.set_global_var, sp.set_player_var].contains(id)
+            && args.last().is_some_and(|&v| matches!(p.expr(v), Expr::Value(f, _) if *f == sp.empty_array)))
 }
