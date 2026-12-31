@@ -1,9 +1,9 @@
 //! Constants of a type the place does not take, which the game refused on
 //! 2026-12-31 ("incompatible type after ..."): `Distance Between(0, ..)`,
-//! `Not(Vector(0, 0, 1))` and `Vector(Null, False, 6)`. In the same pastes it
-//! took them from variables, and `Vector(True, False, 6)` as it is. A name
-//! typed `Any` brings one to such a place without a word from the type
-//! checker, however the name is held.
+//! `Not(Vector(0, 0, 1))` and `Vector(Null, False, 6)`. That a variable may hold
+//! them is known from other pairs (2026-12-10), not from those pastes, which
+//! were refused whole. A name typed `Any` brings one to such a place without a
+//! word from the type checker, however the name is held.
 
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};
@@ -112,7 +112,7 @@ fn a_constant_of_the_right_type_stays_in_its_place() {
             "distance_between(x, vector(1, 2, 3))",
         ),
         ("true", "Bool", "!x && is_alive(host_player())"),
-        // Imported on 2026-12-31 and in 2026-12-10's probes.
+        // Not refused, if the importer reads from the top (2026-12-31).
         ("true", "Vector", "vector(x, 5, 6)"),
         ("7", "Bool", "x && is_alive(host_player())"),
     ] {

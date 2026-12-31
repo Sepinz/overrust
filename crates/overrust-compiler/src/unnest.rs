@@ -323,7 +323,8 @@ impl Unnest<'_> {
     /// literal is moved). On 2026-12-31 it refused a `Number` literal where a
     /// `Vector` goes (`Distance Between(0, ..)`), a `Vector` where a `Bool`
     /// goes (`Not(Vector(0, 0, 1))`) and `Null` where a `Number` goes
-    /// (`Vector(Null, False, 6)`; `True` there it took). Every other pair
+    /// (`Vector(Null, False, 6)`; it named no error at `Vector(True, False, 6)`
+    /// two lines above, so it took that if it reads from the top). Every other pair
     /// is left as written: the game imported a `Vector` or a `String` where
     /// an array goes and a `Number` where a `Bool` goes (verify/render.ow),
     /// and a Bool or an array where a `Number` goes, a Vector through a
