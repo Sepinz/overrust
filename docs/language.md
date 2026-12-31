@@ -187,6 +187,10 @@ group is taken for one player wherever the source calls it `Player`, as in the
 cast `(group as Player).kills = f(..)`, in a variable, parameter, field or
 function result declared `Player`, or in an array whose first element is one.
 
+One element of a row, `gs.rows[i][j] = 5`, cannot be written on several
+players at once (E0550): it goes through a copy of the row, and they would all
+get the first player's. Write it in a loop, `for p in gs { p.rows[i][j] = 5; }`.
+
 ## Expansion with `#[each]`
 
 `#[each(name: a | b | ..)]` on a `rule`, a `global` or `player` variable,

@@ -69,11 +69,15 @@ version may change the language.
 * **A constant typed `Any` no longer ends up where the game refuses it.** With
   `fn f(x: Any) -> Number { distance_between(x, p) }`, `f(0)` compiled to
   `Distance Between(0, ..)`, which the game does not import, and nothing said
-  so. The same for `true`, `false` or a text as a position, for a vector used as
-  a condition (`!x`) and for `null` as a number (`vector(x, 5, 6)`), and with
-  `let x: Any`, `const x: Any` and `as Any`. The constant now goes through a variable. Where none can be set first,
-  as in a rule condition or a HUD text, it is E0536. `null` as a position
-  stays: the game takes it.
+  so. The same for `true`, `false` or a text as a position, for a vector used
+  as a condition (`!x`) and for `null` as a number (`vector(x, 5, 6)`), and
+  with `let x: Any`, `const x: Any` and `as Any`. The constant now goes through
+  a variable. Where none can be set first, as in a rule condition or a HUD
+  text, it is E0536. `null` as a position stays: the game takes it.
+* **An element of a row written on several players at once is refused** (E0550).
+  `all_players().rows[0][0] = 50` gave every player the first player's row,
+  without a word. Where the target only may be several players, typed `Any`, it
+  is a warning (W0116). A `for` loop over the players does what was meant.
 * **A random value of the wrong type is drawn at each use.** In `a + a`, where
   `a` is `abs(vector(random_real(0, 1), 0, 0) as Any as Number)`, both read
   one draw.

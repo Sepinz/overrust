@@ -2372,6 +2372,7 @@ impl<'a> Lowerer<'a> {
                 return;
             }
             self.check_element(op, target_ty, vt, self.span_of(args[0].value));
+            self.check_group_row(&n, recv, span);
             let (place, rows) = self.nested_open(&n);
             let lit = self.b.literal(opid, vi);
             let v = self.one_element(op, target_ty, v);
