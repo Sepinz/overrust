@@ -93,7 +93,9 @@ always write the same bytes.
 
 * With a lockfile that still matches the manifests, a build uses the
   locked commits and needs no network.
-* A moved tag cannot change a locked build: the commit is pinned.
+* A moved tag cannot change a locked build: the commit is pinned. Adding,
+  removing or updating another package does not change it either. To follow
+  tags that moved, delete `overrust.lock`.
 * Files that do not match the hash are refused, both when fetched and
   when read from the cache.
 * `--locked` fails instead of writing a changed lockfile (use it in CI);

@@ -2,6 +2,7 @@
 //! `tree`. They change `overrust.toml` only when asked to, and keep the
 //! user's layout and comments when they do.
 
+use crate::fixwrite::{read_whole, write_whole};
 use crate::project::{self, Flags, LOCKFILE, MANIFEST};
 use overrust_compiler::{Options, compile};
 use overrust_pkg::lock::relative;
@@ -285,8 +286,8 @@ fn add(dir: &Path, a: &AddArgs, flags: Flags) -> Result<String, String> {
     Ok(format!("added `{name}` ({what})"))
 }
 
-/// Writes the edited manifest and resolves; puts the old one back if
-/// resolution fails.
+/// Writes the edited manifest and resolves; puts the old one and the old
+/// lockfile back if that fails.
 fn change_manifest(
     dir: &Path,
     old: &str,
@@ -299,18 +300,46 @@ fn change_manifest(
         );
     }
     let path = dir.join(MANIFEST);
-    std::fs::write(&path, new).map_err(|e| format!("cannot write `{}`: {e}", path.display()))?;
-    match project::open(dir, flags) {
-        Ok(p) => {
-            if p.manifest.dependencies.is_empty() {
-                let _ = std::fs::remove_file(dir.join(LOCKFILE));
-            }
-            Ok(p)
+    let lock_path = dir.join(LOCKFILE);
+    let old_lock = project::read_lock(&lock_path)?;
+    write_whole(&path, new).map_err(|e| format!("cannot write `{}`: {e}", path.display()))?;
+    let opened = project::open(dir, flags).and_then(|p| {
+        // Nothing is left to lock.
+        if p.manifest.dependencies.is_empty() {
+            put_back(&lock_path, None)
+                .map_err(|e| format!("cannot remove `{}`: {e}", lock_path.display()))?;
         }
+        Ok(p)
+    });
+    match opened {
+        Ok(p) => Ok(p),
         Err(e) => {
-            let _ = std::fs::write(&path, old);
-            Err(format!("{e}\n(overrust.toml was left as it was)"))
+            let manifest = write_whole(&path, old);
+            let lock = put_back(&lock_path, old_lock.as_deref());
+            Err(format!("{e}\n({})", left_as(&manifest, &lock)))
         }
+    }
+}
+
+/// Gives the lockfile the text `old`, or removes it where that is `None`.
+fn put_back(path: &Path, old: Option<&str>) -> std::io::Result<()> {
+    match (read_whole(path)?, old) {
+        (now, old) if now.as_deref() == old => Ok(()),
+        (_, Some(old)) => write_whole(path, old),
+        (_, None) => std::fs::remove_file(path),
+    }
+}
+
+/// What a failed change left, from how putting each file back went.
+fn left_as(manifest: &std::io::Result<()>, lock: &std::io::Result<()>) -> String {
+    let kept = |file: &str, e: &std::io::Error| {
+        format!("{file} could not be put back and holds the change: {e}")
+    };
+    match (manifest, lock) {
+        (Ok(()), Ok(())) => format!("{MANIFEST} was left as it was"),
+        (Err(e), Ok(())) => kept(MANIFEST, e),
+        (Ok(()), Err(e)) => kept(LOCKFILE, e),
+        (Err(m), Err(l)) => format!("{}; {}", kept(MANIFEST, m), kept(LOCKFILE, l)),
     }
 }
 
@@ -599,6 +628,40 @@ mod tests {
                 .unwrap_err()
                 .contains("does not take")
         );
+    }
+
+    #[test]
+    fn a_failed_change_says_what_it_left() {
+        let no = || Err(std::io::Error::other("refused"));
+        assert_eq!(
+            left_as(&Ok(()), &Ok(())),
+            "overrust.toml was left as it was"
+        );
+        let m = left_as(&no(), &Ok(()));
+        assert_eq!(
+            m,
+            "overrust.toml could not be put back and holds the change: refused"
+        );
+        assert!(left_as(&Ok(()), &no()).starts_with("overrust.lock could not"));
+        let both = left_as(&no(), &no());
+        assert!(both.contains("overrust.toml could") && both.contains("overrust.lock could"));
+    }
+
+    #[test]
+    fn a_lockfile_is_put_back_or_removed() {
+        let d = std::env::temp_dir().join(format!("overrust-put-back-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join(LOCKFILE);
+        // None before, none after: nothing to do.
+        put_back(&p, None).unwrap();
+        std::fs::write(&p, "new").unwrap();
+        put_back(&p, Some("old")).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "old");
+        put_back(&p, None).unwrap();
+        assert!(!p.exists());
+        put_back(&p, Some("old")).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "old");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

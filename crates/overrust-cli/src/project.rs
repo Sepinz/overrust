@@ -170,6 +170,21 @@ pub(crate) fn open_once(dir: &Path, flags: Flags) -> Result<std::sync::Arc<Proje
     Ok(p)
 }
 
+/// The lockfile's text, `None` where there is none. One that cannot be read
+/// is an error: taken as missing, it would be written anew and the versions
+/// it holds could move.
+pub(crate) fn read_lock(path: &Path) -> Result<Option<String>, String> {
+    crate::fixwrite::read_whole(path).map_err(|e| {
+        let damaged = e.kind() == std::io::ErrorKind::InvalidData;
+        let help = if damaged {
+            " (it holds the versions in use: restore it, or delete it to choose them again)"
+        } else {
+            ""
+        };
+        format!("cannot read `{}`: {e}{help}", path.display())
+    })
+}
+
 /// Opens the project in `dir`: resolves, writes the lockfile when it
 /// changed (unless `--locked`), and fetches what is not cached (unless
 /// `--offline`).
@@ -179,7 +194,7 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
     let lock_path = dir.join(LOCKFILE);
     if manifest.dependencies.is_empty() {
         if flags.locked && lock_path.is_file() {
-            let old = std::fs::read_to_string(&lock_path).unwrap_or_default();
+            let old = read_lock(&lock_path)?.unwrap_or_default();
             if Lockfile::parse(&old).is_ok_and(|l| !l.packages.is_empty()) {
                 return Err(format!(
                     "{LOCKFILE} lists packages the manifest no longer has, and `--locked` keeps it as it is"
@@ -201,7 +216,7 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
             loader,
         });
     }
-    let old_text = std::fs::read_to_string(&lock_path).ok();
+    let old_text = read_lock(&lock_path)?;
     let old = match &old_text {
         Some(t) => Some(Lockfile::parse(t).map_err(|e| format!("{}: {e}", lock_path.display()))?),
         None => None,

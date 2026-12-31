@@ -95,6 +95,18 @@ version may change the language.
   the game runs later (read 2026-12-31). The order of global and player rules
   is kept, but the game contradicted it in one reading, and a test that
   depends on it now says so.
+* **An `overrust.lock` that cannot be read is an error.** It counted as
+  missing, so it was written anew and versions could move without a word.
+* **Adding a package no longer moves another one whose tag moved.** With a
+  good `overrust.lock`, `overrust add` took the new commit of every version
+  tag that had moved upstream. Each package now keeps its locked commit while
+  its version stays; delete `overrust.lock` to follow the tags.
+* **`overrust remove` says when it cannot remove `overrust.lock`,** and
+  changes nothing then; it said "removed" before.
+* **A failed `overrust add`, `remove` or `update` leaves both files as they
+  were.** `overrust.lock` could keep the change, and if `overrust.toml` could
+  not be put back, the message still said that it was. The manifest is now
+  replaced whole, so another program never reads half of it.
 * **`overrust test` no longer says that `--fidelity strict` fails a test it
   may pass.** Where strict can settle the doubt by running the test in another
   order, the note says "may fail"; a strict run prints no such note.

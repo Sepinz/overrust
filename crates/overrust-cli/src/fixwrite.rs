@@ -1,6 +1,6 @@
 //! Writing the files `--fix` changed: all of them or, when one cannot be
-//! written, none, and never half a file. And writing `overrust.lock`, which
-//! another `overrust` may be reading.
+//! written, none, and never half a file. And writing `overrust.toml` and
+//! `overrust.lock`, which another `overrust` may be reading.
 
 use std::fs::{File, Metadata, OpenOptions};
 use std::io::Write;
@@ -130,16 +130,33 @@ pub(crate) fn write_all(files: &[Replacement<'_>]) -> Result<(), String> {
 /// a moment. They wait 190 ms in all.
 const TRIES: u64 = 20;
 
+/// Refused, as Windows does while another program replaces or holds a file
+/// (32: a sharing violation, which has no kind of its own).
+fn in_use(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::PermissionDenied
+        || cfg!(windows) && e.raw_os_error() == Some(32)
+}
+
 fn patiently<T>(mut f: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
     for wait in 0..TRIES {
         match f() {
-            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            Err(e) if in_use(&e) => {
                 std::thread::sleep(std::time::Duration::from_millis(wait));
             }
             done => return done,
         }
     }
     f()
+}
+
+/// The text of `path`, or `None` where there is no such file. Another
+/// `overrust` may be replacing it.
+pub(crate) fn read_whole(path: &Path) -> std::io::Result<Option<String>> {
+    match patiently(|| std::fs::read_to_string(path)) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// Writes `text` to `path`, new or not, so that who reads it meanwhile gets
@@ -219,10 +236,9 @@ mod tests {
                 s.spawn(|| {
                     for _ in 0..200 {
                         // Windows may refuse to open it for a moment.
-                        if let Ok(t) = std::fs::read_to_string(&p) {
-                            assert!(texts.contains(&t), "{} bytes", t.len());
-                            read.fetch_add(1, Ordering::Relaxed);
-                        }
+                        let t = read_whole(&p).unwrap().expect("it is there");
+                        assert!(texts.contains(&t), "{} bytes", t.len());
+                        read.fetch_add(1, Ordering::Relaxed);
                     }
                 });
             }

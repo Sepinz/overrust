@@ -473,6 +473,46 @@ fn lock_checks_tags() {
     assert_eq!(f.versions_calls, 0);
 }
 
+/// `kit`'s tag has moved since the lock was made, and another package was added: `kit` keeps
+/// its commit, and an error over that commit says why it is asked for.
+#[test]
+fn a_moved_tag_moves_no_package_when_another_is_added() {
+    let mut f = Fake::default();
+    f.add("kit", "1.2.0", &[]);
+    f.add("kit", "1.4.0", &[]);
+    f.add("two", "1.0.0", &[]);
+    let old = "ab".repeat(20);
+    let lock = Lockfile {
+        version: 1,
+        packages: vec![locked("kit", "kit", "1.2.0", Some("1.2.0"), &old)],
+    };
+    let two = git("two", "two", "version = \"1.0\"");
+    let mut with = |how: &str| {
+        let m = manifest("koth", &[&git("kit", "kit", how), &two]);
+        resolve(
+            &m,
+            Path::new("/w/root"),
+            &mut |_| Err("no".into()),
+            &mut f,
+            Some(&lock),
+        )
+    };
+    for how in ["version = \"1.2\"", "tag = \"v1.2.0\""] {
+        let e = err_text(with(how));
+        assert!(
+            e.contains("ababababab") && e.contains("its tag has moved"),
+            "{e}"
+        );
+    }
+    // Another version was asked for: the lock's commit is not that one's.
+    let r = with("version = \"1.4\"").unwrap();
+    let kit = r.packages.iter().find(|p| p.name == "kit").unwrap();
+    assert!(
+        matches!(&kit.source, Source::Git { commit, .. } if *commit == c("kit@1.4.0")),
+        "{kit:?}"
+    );
+}
+
 #[test]
 fn output_does_not_depend_on_order() {
     let build = |descending: bool| {

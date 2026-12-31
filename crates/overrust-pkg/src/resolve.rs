@@ -12,6 +12,8 @@
 //!   changes. Requirements that only a replaced or unreachable version made are dropped.
 //! * With a lock, locked commits are reused (no `versions` call) if every git package in the
 //!   graph is still satisfied by its lock entry; otherwise the whole resolution runs fresh.
+//!   Even then a repository selected at the version its lock entry has keeps that entry's
+//!   commit: a tag moved upstream changes no package the user did not ask to change.
 
 use crate::lock::Lockfile;
 use crate::manifest::{GitWant, Manifest, Spec};
@@ -84,6 +86,7 @@ pub fn resolve(
         }
     }
     let mut s = Solver::new(root, root_dir, path_manifest, reg, None);
+    s.keep = lock;
     let _ = s.run();
     s.finish()
 }
@@ -167,6 +170,8 @@ struct Solver<'a> {
     path_manifest: &'a mut dyn FnMut(&Path) -> Result<Manifest, String>,
     reg: &'a mut dyn Registry,
     lock: Option<&'a Lockfile>,
+    /// In a fresh run: the lock whose commits stay where the version does.
+    keep: Option<&'a Lockfile>,
     locs: BTreeMap<Id, Loc>,
     /// target -> requirer -> requirements
     contribs: BTreeMap<Id, BTreeMap<Id, Vec<Contrib>>>,
@@ -218,6 +223,7 @@ impl<'a> Solver<'a> {
             path_manifest,
             reg,
             lock,
+            keep: None,
             locs: BTreeMap::new(),
             contribs: BTreeMap::new(),
             nodes: BTreeMap::new(),
@@ -430,6 +436,9 @@ impl<'a> Solver<'a> {
                 Err(p) => return Ok(Err(p)),
             },
         };
+        let kept = self.keep.and_then(|l| kept_commit(l, norm, reqs, &sel));
+        let moved = kept.is_some();
+        let sel = kept.unwrap_or(sel);
         let Sel::Git { commit, .. } = &sel else {
             return Err(Miss);
         };
@@ -444,9 +453,14 @@ impl<'a> Solver<'a> {
             Ok(manifest) => Ok(Node { sel, manifest }),
             Err(e) => Err(problem(
                 format!(
-                    "cannot read the manifest of `{}` ({url} at {}): {e}",
+                    "cannot read the manifest of `{}` ({url} at {}): {e}{}",
                     reqs[0].name,
-                    short(commit)
+                    short(commit),
+                    if moved {
+                        " (overrust.lock holds this commit, and its tag has moved since; delete overrust.lock to follow the tags)"
+                    } else {
+                        ""
+                    }
                 ),
                 vec![0],
             )),
@@ -847,15 +861,39 @@ fn highest_min(reqs: &[Contrib]) -> Option<Version> {
         .max()
 }
 
+/// `sel`, chosen fresh, at the commit the lock has for the same version of this repository.
+/// `None` where that is the same commit, or a `rev` names one itself.
+fn kept_commit(lock: &Lockfile, norm: &str, reqs: &[Contrib], sel: &Sel) -> Option<Sel> {
+    let Sel::Git {
+        commit,
+        version: Some(version),
+        minimum,
+    } = sel
+    else {
+        return None;
+    };
+    let p = lock_entry(lock, norm)?;
+    let locked = p.commit.as_ref()?;
+    let by_rev = reqs.iter().any(|c| matches!(c.want, Want::Rev(_)));
+    (p.version == Some(*version) && locked != commit && !by_rev).then(|| Sel::Git {
+        commit: locked.clone(),
+        version: Some(*version),
+        minimum: *minimum,
+    })
+}
+
+fn lock_entry<'l>(lock: &'l Lockfile, norm: &str) -> Option<&'l crate::lock::LockedPackage> {
+    lock.packages
+        .iter()
+        .find(|p| p.git_url().is_some_and(|u| url::normalize(u) == norm))
+}
+
 /// The lock entry for this repository, if it was made for exactly these requirements: each is
 /// still satisfied, the highest minimum is the one recorded, and the pins agree. Anything
 /// else means the lock is stale and the resolution must run fresh, so the result stays a
 /// function of the manifests and not of the lock's history.
 fn locked_sel(lock: &Lockfile, norm: &str, reqs: &[Contrib]) -> Option<Sel> {
-    let p = lock
-        .packages
-        .iter()
-        .find(|p| p.git_url().is_some_and(|u| url::normalize(u) == norm))?;
+    let p = lock_entry(lock, norm)?;
     let commit = p.commit.clone()?;
     let ok = reqs.iter().all(|c| match &c.want {
         Want::Ver(r) => p.version.is_some_and(|v| r.matches(&v)),
