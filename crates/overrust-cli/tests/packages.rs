@@ -329,6 +329,102 @@ fn path_dependencies_and_errors_name_the_manifest() {
     );
 }
 
+#[test]
+fn adding_a_package_keeps_the_commit_of_one_whose_tag_moved() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("moved");
+    kit(&s);
+    s.ok("", &["new", "two", "--lib"]);
+    let two = s.path("two");
+    git(&two, &["init", "-q"]);
+    git(&two, &["add", "-A"]);
+    git(&two, &["commit", "-qm", "1"]);
+    git(&two, &["tag", "v1.0.0"]);
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", &s.url("kit"), "--version", "1.0"]);
+    let commit = |lock: &str| {
+        let kit = lock.split("[[package]]").find(|p| p.contains("\"kit\""));
+        kit.and_then(|p| p.lines().find(|l| l.starts_with("commit")))
+            .map(str::to_string)
+            .expect("kit has a commit")
+    };
+    let before = commit(&s.read("koth/overrust.lock"));
+    git(&s.path("kit"), &["tag", "-f", "v1.0.0", "v1.1.0"]);
+    s.ok("koth", &["add", &s.url("two")]);
+    let lock = s.read("koth/overrust.lock");
+    assert!(lock.contains("\"two\""), "{lock}");
+    assert_eq!(commit(&lock), before);
+    let main = s.read("koth/main.ovr") + "rule \"Use\" { kit::bump(); }\n";
+    s.write("koth/main.ovr", &main);
+    let out = s.ok("koth", &["compile", "--locked"]);
+    assert!(out.contains("Global.kit_state += 1;"), "{out}");
+}
+
+/// A lockfile that is there and cannot be read is not a missing one: it
+/// would be written anew, and the versions it holds could move.
+#[test]
+fn an_unreadable_lockfile_is_an_error_and_stays() {
+    let s = Sandbox::new("badlock");
+    s.ok("", &["new", "zones", "--lib"]);
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", "../zones"]);
+    let manifest = s.read("koth/overrust.toml");
+    let bad = b"version = 1\n\xff\xfe\n";
+    std::fs::write(s.path("koth/overrust.lock"), bad).unwrap();
+    for args in [
+        &["check"][..],
+        &["check", "--locked"],
+        &["remove", "zones"],
+        &["fetch"],
+    ] {
+        let e = s.fails("koth", args);
+        assert!(
+            e.contains("cannot read") && e.contains("overrust.lock"),
+            "{e}"
+        );
+        assert_eq!(std::fs::read(s.path("koth/overrust.lock")).unwrap(), bad);
+        assert_eq!(s.read("koth/overrust.toml"), manifest);
+    }
+    // Deleted, as the message says, it is written again.
+    std::fs::remove_file(s.path("koth/overrust.lock")).unwrap();
+    s.ok("koth", &["check"]);
+    assert!(s.read("koth/overrust.lock").contains("zones"));
+}
+
+#[test]
+fn a_failed_add_leaves_the_manifest_and_the_lockfile() {
+    let s = Sandbox::new("failedadd");
+    s.ok("", &["new", "zones", "--lib"]);
+    s.ok("", &["new", "broken", "--lib"]);
+    s.write(
+        "broken/overrust.toml",
+        "[package]\nname = \"broken\"\n\n[dependencies]\ngone = { path = \"../gone\" }\n",
+    );
+    s.ok("", &["new", "koth"]);
+    // With no lockfile yet, none is left behind.
+    let before = s.read("koth/overrust.toml");
+    let e = s.fails("koth", &["add", "../broken"]);
+    assert!(e.contains("overrust.toml was left as it was"), "{e}");
+    assert_eq!(s.read("koth/overrust.toml"), before);
+    assert!(!s.path("koth/overrust.lock").exists());
+    s.ok("koth", &["add", "../zones"]);
+    let (manifest, lock) = (s.read("koth/overrust.toml"), s.read("koth/overrust.lock"));
+    s.fails("koth", &["add", "../broken"]);
+    assert_eq!(s.read("koth/overrust.toml"), manifest);
+    assert_eq!(s.read("koth/overrust.lock"), lock);
+    // No temporary file is left.
+    let names: Vec<String> = std::fs::read_dir(s.path("koth"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        !names.iter().any(|n| n.contains("overrust-new")),
+        "{names:?}"
+    );
+}
+
 /// A package only tests use (helpers): its globals' and player variables'
 /// initial values, its subroutine and its rule are in the test's build,
 /// on the mode as `compile` gives it (rc.5 review, round 8). A mode that
