@@ -386,3 +386,19 @@ fn a_default_that_calls_its_function_is_a_recursive_call() {
     let src = "fn a(x = b()) -> Number { x }\nfn b<T>(y: T = a()) -> Number { y }\nglobal o: Number = 0;\nrule \"R\" { o = a(); }";
     assert!(codes(src).contains(&"E0459"), "{:?}", codes(src));
 }
+
+/// The first element says which instance the array is of; one of another is
+/// refused, as an array of a type written out does. Values: tests/behaviour.
+#[test]
+fn an_array_literal_takes_its_instance_from_its_first_element() {
+    let of = |ty: &str, second: &str| {
+        format!(
+            "struct Pair<T> {{ a: T, b: Number }}\nglobal o: Number = 0;\n\
+             rule \"R\" {{ wait(1); let ls{ty} = [Pair {{ a: 1, b: 2 }}, {second}]; o = ls[0].a + ls[1].b; }}"
+        )
+    };
+    let same = "Pair { a: 3, b: 4 }";
+    assert_eq!(output(&of("", same)), output(&of(": [Pair<Number>]", same)));
+    assert_eq!(codes(&of("", "Pair { a: \"x\", b: 4 }")), ["E0313"]);
+    assert!(codes(&of("", "5")).contains(&"E0313"));
+}

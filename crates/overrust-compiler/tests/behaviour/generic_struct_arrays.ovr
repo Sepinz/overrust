@@ -1,0 +1,82 @@
+//! An array literal of a generic struct takes its type from its elements,
+//! with no type written, run in the simulator in every optimisation mode
+//! (tests/simulate.rs).
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+const EXPECTED: Number = 9;
+
+struct Entry<T> {
+    value: T,
+    weight: Number,
+}
+struct Pair<A, B> {
+    a: A,
+    b: B,
+}
+
+impl<T> Entry<T> {
+    fn get(&self) -> T {
+        self.value
+    }
+}
+
+fn entry(n: Number) -> Entry<Number> {
+    Entry { value: n, weight: 1 }
+}
+fn pair<A, B>(a: A, b: B) -> Pair<A,B> {
+    Pair { a: a, b: b }
+}
+fn total(xs: [Entry<Number>]) -> Number {
+    let mut t = 0;
+    for x in xs {
+        t += x.value * x.weight;
+    }
+    t
+}
+
+global kept: [Entry<Number>];
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+rule "Arrays of a generic struct" {
+    wait(0.032);
+    let ls = [Entry { value: 1, weight: 2 }, Entry { value: 3, weight: 4 }];
+    check(ls[1].value == 3 && ls[0].weight == 2 && ls.len() == 2, "literals");
+    let names = [Entry { value: "a", weight: 2 }];
+    check(names[0].value == "a", "of a text");
+    let made = [entry(5), Entry { value: 6, weight: 7 }];
+    check(made[0].get() == 5 && made[1].weight == 7, "a function's results");
+    let pairs = [pair(1, "x"), Pair { a: 2, b: "y" }];
+    check(pairs[1].a == 2 && pairs[0].b == "x", "two parameters");
+    let mut seen = 0;
+    for x in [Entry { value: 8, weight: 1 }, entry(9)] {
+        seen += x.value;
+    }
+    check(seen == 17, "a loop over a literal");
+    check(total([Entry { value: 2, weight: 3 }, entry(4)]) == 10, "an argument");
+    kept = [entry(7)];
+    check(kept.len() == 1 && kept[0].value == 7, "stored in a global");
+    let mut grown = [Entry { value: 1, weight: 1 }];
+    grown[0].value = 4;
+    grown.push(Entry { value: 5, weight: 6 });
+    check(grown[0].value == 4 && grown[1].weight == 6, "changed after");
+    let best = [Entry { value: 1, weight: 2 }, Entry { value: 5, weight: 1 }].max_by(|e| e.value);
+    check(best.value == 5 && best.weight == 1, "a method of the literal");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}
