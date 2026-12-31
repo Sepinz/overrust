@@ -33,6 +33,7 @@ use crate::boolvars::{BoolVars, bool_vars, is_bool};
 use crate::hoist::is_random;
 use overrust_workshop::Special;
 use overrust_workshop::build::Builder;
+use overrust_workshop::graph::{Look, any};
 use overrust_workshop::ir::{Expr, ExprId, Program};
 
 /// [`run`] where it belongs: under `--goal speed` by name (not a rate,
@@ -146,13 +147,10 @@ fn and_leaves(b: &Builder, e: ExprId, out: &mut Vec<ExprId>) {
 
 /// Whether `Current Array Index` is anywhere in `e`.
 fn reads_index(b: &Builder, e: ExprId) -> bool {
-    match b.get(e) {
-        Expr::Value(v, a) => {
-            *v == Special::get().current_array_index || a.iter().any(|&x| reads_index(b, x))
-        }
-        Expr::Player(p, _) => reads_index(b, *p),
-        _ => false,
-    }
+    let index = Special::get().current_array_index;
+    any(&b.prog, e, |_, node| {
+        Look::found(matches!(node, Expr::Value(v, _) if *v == index))
+    })
 }
 
 #[cfg(test)]

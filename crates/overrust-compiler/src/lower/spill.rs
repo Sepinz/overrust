@@ -33,6 +33,7 @@
 
 use super::*;
 use overrust_workshop::Src;
+use overrust_workshop::graph::{Look, any};
 use std::collections::HashSet;
 type FxHashSet<T> = HashSet<T, overrust_syntax::intern::FxBuild>;
 
@@ -485,19 +486,14 @@ impl Flat {
 /// The variables `e` reads (`Global`, `Player`), and with `refs` also the
 /// ones it names (`VarRef`, read by Modify and the like).
 fn expr_vars(l: &Lowerer<'_>, e: ExprId, refs: bool, out: &mut Vec<u16>) {
-    let mut stack = vec![e];
-    while let Some(id) = stack.pop() {
-        match l.b.get(id) {
-            Expr::Global(v) => out.push(v.0),
-            Expr::Player(p, v) => {
-                out.push(v.0);
-                stack.push(*p);
-            }
+    any(&l.b.prog, e, |_, node| {
+        match node {
+            Expr::Global(v) | Expr::Player(_, v) => out.push(v.0),
             Expr::VarRef(_, v) if refs => out.push(v.0),
-            Expr::Value(_, args) => stack.extend(args.iter().copied()),
             _ => {}
         }
-    }
+        Look::Inside
+    });
 }
 
 /// The origin of each marked call action, by call index.

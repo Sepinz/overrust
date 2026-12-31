@@ -52,6 +52,7 @@ use overrust_syntax::intern::FxBuild;
 
 type FxHashSet<T> = std::collections::HashSet<T, FxBuild>;
 use overrust_workshop::count::Counter;
+use overrust_workshop::graph::Memo;
 use overrust_workshop::ir::{Expr, ExprId, Program, Rule, Stmt, VarIdx, VarScope};
 use overrust_workshop::sim::Profile;
 use std::sync::OnceLock;
@@ -312,7 +313,7 @@ impl Facts {
                 let lambda = ids.lambdas.contains(&v);
                 for (i, &a) in args.iter().enumerate() {
                     let k = self.shape(p, a);
-                    s.values += k.values;
+                    s.values = s.values.saturating_add(k.values);
                     // A lambda binds the element in its body.
                     s.free_ctx |= k.free_ctx && !(lambda && i > 0);
                     s.random |= k.random;
@@ -325,7 +326,7 @@ impl Facts {
             Expr::Player(pl, _) => {
                 let k = self.shape(p, pl);
                 Shape {
-                    values: k.values + 1,
+                    values: k.values.saturating_add(1),
                     ..k
                 }
             }
@@ -357,6 +358,9 @@ impl Facts {
             }
             _ => {}
         }
+        // Each variable once: an operand read twice reads the same ones.
+        out.sort_unstable();
+        out.dedup();
         self.reads.insert(e, out.clone());
         out
     }
@@ -451,10 +455,15 @@ fn with_entries(low: Vec<Runs>, high: &[Runs]) -> Vec<Runs> {
         .collect()
 }
 
-/// One evaluated occurrence of a hoistable expression.
+/// The occurrences of a hoistable expression that one operand of a
+/// statement evaluates alike.
 #[derive(Clone, Copy)]
 struct Occ {
     stmt: usize,
+    /// How many there are. Equal expressions share one node, so a node can
+    /// stand for far more occurrences than the program has nodes: they are
+    /// counted, never listed.
+    n: u64,
     evals: u64,
     /// Inside a loop of the statement: evaluated per iteration.
     looped: bool,
@@ -492,6 +501,7 @@ fn occurrences(
     looped: bool,
     straight: bool,
     (depth, trips): (u32, u64),
+    tally: &mut Tally,
     out: &mut Vec<(ExprId, Occ)>,
 ) {
     let add = |e: ExprId,
@@ -499,8 +509,9 @@ fn occurrences(
                looped: bool,
                straight: bool,
                (depth, trips): (u32, u64),
+               tally: &mut Tally,
                out: &mut Vec<(ExprId, Occ)>| {
-        walk(p, e, false, &mut |x, branch| {
+        tally.each(p, e, &mut |x, branch, n| {
             // Leaves (numbers, variables, constants) are never worth a
             // temporary.
             if !matches!(p.expr(x), Expr::Value(_, a) if !a.is_empty())
@@ -512,6 +523,7 @@ fn occurrences(
                 x,
                 Occ {
                     stmt: idx,
+                    n,
                     evals,
                     looped,
                     straight: straight && !looped && !branch,
@@ -527,7 +539,7 @@ fn occurrences(
         Stmt::Action { id, .. } if ids().reevaluate.contains(id) => {}
         Stmt::Action { args, .. } => args
             .iter()
-            .for_each(|&a| add(a, r.runs, looped, straight, (depth, trips), out)),
+            .for_each(|&a| add(a, r.runs, looped, straight, (depth, trips), tally, out)),
         Stmt::If {
             cond,
             then,
@@ -535,7 +547,7 @@ fn occurrences(
             els,
             ..
         } => {
-            add(*cond, r.runs, looped, straight, (depth, trips), out);
+            add(*cond, r.runs, looped, straight, (depth, trips), tally, out);
             let blocks = std::iter::once(then)
                 .chain(elifs.iter().map(|(_, b)| b))
                 .chain(els.iter());
@@ -543,11 +555,11 @@ fn occurrences(
                 let rk = r.kids.get(k);
                 for (i, s) in b.iter().enumerate() {
                     let ri = rk.and_then(|v| v.get(i)).cloned().unwrap_or_default();
-                    occurrences(p, s, &ri, idx, looped, false, (depth, trips), out);
+                    occurrences(p, s, &ri, idx, looped, false, (depth, trips), tally, out);
                 }
             }
             for (c, _) in elifs {
-                add(*c, r.runs, looped, false, (depth, trips), out);
+                add(*c, r.runs, looped, false, (depth, trips), tally, out);
             }
         }
         Stmt::While { cond, body, .. } => {
@@ -557,9 +569,10 @@ fn occurrences(
                 true,
                 false,
                 (depth + 1, trips),
+                tally,
                 out,
             );
-            body_occ(p, body, r, idx, (depth + 1, trips), out);
+            body_occ(p, body, r, idx, (depth + 1, trips), tally, out);
         }
         Stmt::For {
             player,
@@ -570,15 +583,15 @@ fn occurrences(
             ..
         } => {
             for &e in player.iter().chain([start]) {
-                add(e, r.runs, looped, straight, (depth, trips), out);
+                add(e, r.runs, looped, straight, (depth, trips), tally, out);
             }
             let inner = (depth + 1, trips * constant_trips(p, *start, *stop, *step));
             // The simulator re-evaluates the stop and the step on every
             // iteration (an open question for the game).
             for &e in [stop, step] {
-                add(e, r.runs + r.iters, true, false, inner, out);
+                add(e, r.runs + r.iters, true, false, inner, tally, out);
             }
-            body_occ(p, body, r, idx, inner, out);
+            body_occ(p, body, r, idx, inner, tally, out);
         }
     }
 }
@@ -589,33 +602,87 @@ fn body_occ(
     r: &Runs,
     idx: usize,
     inside: (u32, u64),
+    tally: &mut Tally,
     out: &mut Vec<(ExprId, Occ)>,
 ) {
     let rk = r.kids.first();
     for (i, s) in body.iter().enumerate() {
         let ri = rk.and_then(|v| v.get(i)).cloned().unwrap_or_default();
-        occurrences(p, s, &ri, idx, true, false, inside, out);
+        occurrences(p, s, &ri, idx, true, false, inside, tally, out);
     }
 }
 
-/// Calls `f` on `e` and its sub-expressions, not entering lambda bodies.
-/// `branch` is set below a branch of an `If-Then-Else`, which is evaluated
-/// only when taken.
-fn walk(p: &Program, e: ExprId, branch: bool, f: &mut dyn FnMut(ExprId, bool)) {
-    f(e, branch);
+/// Counts how often each node below an expression occurs in it, in time
+/// to the nodes and not to the occurrences: `f(f(f(x)))` with an `f` that
+/// reads its argument twice has 4 nodes and 15 occurrences.
+#[derive(Default)]
+struct Tally {
+    /// For each expression: the occurrences evaluated always, and those in
+    /// a branch of an `If-Then-Else`. All zero between calls.
+    counts: Vec<[u64; 2]>,
+    seen: Vec<bool>,
+    /// The nodes below the expression, each after its operands.
+    order: Vec<ExprId>,
+}
+
+impl Tally {
+    /// Calls `f` with each node of `e`, not entering lambda bodies, whether
+    /// it is below a branch of an `If-Then-Else` (evaluated only when
+    /// taken), and how many times it occurs so.
+    fn each(&mut self, p: &Program, e: ExprId, f: &mut dyn FnMut(ExprId, bool, u64)) {
+        if self.seen.len() < p.exprs.len() {
+            self.seen.resize(p.exprs.len(), false);
+            self.counts.resize(p.exprs.len(), [0; 2]);
+        }
+        self.visit(p, e);
+        self.counts[e.0 as usize][0] = 1;
+        // Every parent comes before its operands: its count is complete.
+        while let Some(x) = self.order.pop() {
+            self.seen[x.0 as usize] = false;
+            let [always, taken] = std::mem::take(&mut self.counts[x.0 as usize]);
+            if always > 0 {
+                f(x, false, always);
+            }
+            if taken > 0 {
+                f(x, true, taken);
+            }
+            operands(p, x, &mut |a, branch| {
+                let to = &mut self.counts[a.0 as usize];
+                if branch {
+                    to[1] = to[1].saturating_add(always.saturating_add(taken));
+                } else {
+                    to[0] = to[0].saturating_add(always);
+                    to[1] = to[1].saturating_add(taken);
+                }
+            });
+        }
+    }
+
+    fn visit(&mut self, p: &Program, e: ExprId) {
+        if std::mem::replace(&mut self.seen[e.0 as usize], true) {
+            return;
+        }
+        operands(p, e, &mut |a, _| self.visit(p, a));
+        self.order.push(e);
+    }
+}
+
+/// Calls `f` on the operands of `e` that are evaluated once with it: not a
+/// lambda's body, nor a setting's arguments, which must stay literals. With
+/// each, whether it is a branch of an `If-Then-Else`.
+fn operands(p: &Program, e: ExprId, f: &mut dyn FnMut(ExprId, bool)) {
     match p.expr(e) {
-        // A setting's arguments must stay literals.
         Expr::Value(v, _) if catalog().value(*v).tags.has(Tags::LITERAL) => {}
         Expr::Value(v, args) => {
             let lambda = ids().lambdas.contains(v);
             let choice = *v == ids().if_then_else;
             for (i, &a) in args.iter().enumerate() {
                 if !(lambda && i > 0) {
-                    walk(p, a, branch || (choice && i > 0), f);
+                    f(a, choice && i > 0);
                 }
             }
         }
-        Expr::Player(pl, _) => walk(p, *pl, branch, f),
+        Expr::Player(pl, _) => f(*pl, false),
         _ => {}
     }
 }
@@ -777,6 +844,7 @@ struct Pass {
     taken: Vec<bool>,
     hoisted: u32,
     facts: Facts,
+    tally: Tally,
     /// Saw a move out of a loop that costs elements: only the work it
     /// saves could justify it, which needs a profile.
     wants_profile: bool,
@@ -863,13 +931,13 @@ struct Scan {
 }
 
 impl Scan {
-    fn of(p: &Program, s: &Stmt, r: &Runs) -> Scan {
+    fn of(p: &Program, s: &Stmt, r: &Runs, tally: &mut Tally) -> Scan {
         let mut fx = Effects::default();
         effects(p, s, &mut fx);
         let mut occ = Vec::new();
         // The statement's index is set when the scans are grouped: moves
         // insert statements before it.
-        occurrences(p, s, r, 0, false, true, (0, 1), &mut occ);
+        occurrences(p, s, r, 0, false, true, (0, 1), tally, &mut occ);
         Scan { fx, occ }
     }
 }
@@ -905,7 +973,12 @@ impl Pass {
             at = end;
             // One occurrence outside a loop runs at most once per entry:
             // moving it costs two elements and saves no work.
-            if list.len() < 2 && !list[0].1.looped {
+            let times = |of: &dyn Fn(&Occ) -> bool| {
+                let n = |t: u64, (_, o): &(ExprId, Occ)| t.saturating_add(o.n);
+                list.iter().filter(|(_, o)| of(o)).fold(0, n)
+            };
+            let all = times(&|_| true);
+            if all < 2 && !list[0].1.looped {
                 continue;
             }
             let sh = self.facts.shape(p, e);
@@ -940,13 +1013,12 @@ impl Pass {
             let branched = list.iter().any(|(_, o)| o.branch);
             let exact =
                 |o: &Occ| !branched && o.straight && spans.exits[o.stmt] == spans.exits[first];
-            let k_exact = list.iter().filter(|(_, o)| exact(o)).count() as f64;
+            let k_exact = times(&exact) as f64;
             let others: u64 = list
                 .iter()
                 .filter(|(_, o)| !exact(o))
-                .map(|(_, o)| o.evals)
-                .sum();
-            let k = list.len() as f64;
+                .fold(0, |t, (_, o)| t.saturating_add(o.evals.saturating_mul(o.n)));
+            let k = all as f64;
             let d_elements = f64::from(c) - k * f64::from(c - 2);
             let v = sh.values as f64;
             // Work per entry: the assignment, less the exact occurrences.
@@ -1109,7 +1181,7 @@ impl Pass {
             stmts
                 .iter()
                 .zip(runs.iter())
-                .map(|(s, r)| Scan::of(p, s, r))
+                .map(|(s, r)| Scan::of(p, s, r, &mut self.tally))
                 .collect()
         } else {
             Vec::new()
@@ -1179,9 +1251,10 @@ impl Pass {
             // Only the assignment and the statements that read `e` changed.
             for (k, _) in changed.iter().enumerate().filter(|c| *c.1) {
                 let at = first + k;
-                scans[at] = Scan::of(p, &stmts[at + 1], &runs[at + 1]);
+                scans[at] = Scan::of(p, &stmts[at + 1], &runs[at + 1], &mut self.tally);
             }
-            scans.insert(first, Scan::of(p, &stmts[first], &runs[first]));
+            let assignment = Scan::of(p, &stmts[first], &runs[first], &mut self.tally);
+            scans.insert(first, assignment);
         }
         // Then inside nested blocks, with the temporaries held across the
         // (a loop's body has one more loop around it)
@@ -1268,7 +1341,22 @@ fn reads_outside(p: &Program, s: &Stmt, t: u16, skip: ExprId) -> bool {
 /// would replace it (`kept`: it would not, in a lambda body or an action
 /// that keeps re-evaluating its arguments).
 fn expr_reads(p: &Program, e: ExprId, t: u16, skip: ExprId, kept: bool) -> bool {
+    expr_reads_in(p, e, t, skip, kept, &mut Memo::default())
+}
+
+fn expr_reads_in(
+    p: &Program,
+    e: ExprId,
+    t: u16,
+    skip: ExprId,
+    kept: bool,
+    been: &mut Memo<(ExprId, bool)>,
+) -> bool {
     if e == skip && !kept {
+        return false;
+    }
+    // A read found before ended the walk.
+    if !been.enter((e, kept)) {
         return false;
     }
     match p.expr(e) {
@@ -1277,9 +1365,9 @@ fn expr_reads(p: &Program, e: ExprId, t: u16, skip: ExprId, kept: bool) -> bool 
             let lambda = ids().lambdas.contains(v);
             args.iter()
                 .enumerate()
-                .any(|(i, &a)| expr_reads(p, a, t, skip, kept || (lambda && i > 0)))
+                .any(|(i, &a)| expr_reads_in(p, a, t, skip, kept || (lambda && i > 0), been))
         }
-        Expr::Player(pl, _) => expr_reads(p, *pl, t, skip, kept),
+        Expr::Player(pl, _) => expr_reads_in(p, *pl, t, skip, kept, been),
         _ => false,
     }
 }
@@ -1372,6 +1460,7 @@ fn run(p: &mut Program, profile: Option<&Profile>, goal: Goal, probe: bool) -> H
         taken: Vec::new(),
         hoisted: 0,
         facts: Facts::default(),
+        tally: Tally::default(),
     };
     if pass.temps.is_empty() {
         return Hoisted::default();
@@ -1519,5 +1608,54 @@ mod tests {
         assert_eq!(p.exprs.len(), n);
         let r = replace(&mut p, both, &mut rp);
         assert_eq!(p.expr(r), &Expr::Value(add, Box::new([with, other])));
+    }
+
+    /// Deterministic noise.
+    fn next(seed: &mut u64) -> usize {
+        *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (*seed >> 33) as usize
+    }
+
+    /// Expressions over a few variables that share their parts, those of
+    /// `If-Then-Else` and of filters included.
+    fn shared(seed: u64) -> (Program, ExprId) {
+        let mut p = Program::default();
+        let id = |n: &str| catalog().value_by_wname(n).expect("a value");
+        let (add, choice, filter) = (id("Add"), id("If-Then-Else"), id("Filtered Array"));
+        let mut s = seed;
+        let mut es: Vec<ExprId> = (0..3).map(|i| p.add(Expr::Global(VarIdx(i)))).collect();
+        for _ in 0..12 {
+            let mut pick = || es[es.len() - 1 - next(&mut s) % es.len().min(4)];
+            let (x, y, z) = (pick(), pick(), pick());
+            let e = match next(&mut s) % 4 {
+                0 => Expr::Value(choice, Box::new([x, y, z])),
+                1 => Expr::Value(filter, Box::new([x, y])),
+                2 => Expr::Player(x, VarIdx(1)),
+                _ => Expr::Value(add, Box::new([x, y])),
+            };
+            es.push(p.add(e));
+        }
+        (p, es[es.len() - 1])
+    }
+
+    /// The occurrences counted over the graph are those a walk of the
+    /// written expression meets.
+    #[test]
+    fn a_tally_counts_what_a_walk_of_the_text_meets() {
+        type Met = FxHashMap<(ExprId, bool), u64>;
+        fn walk(p: &Program, e: ExprId, branch: bool, met: &mut Met) {
+            *met.entry((e, branch)).or_default() += 1;
+            operands(p, e, &mut |x, b| walk(p, x, branch || b, met));
+        }
+        let mut tally = Tally::default();
+        for seed in 0..200 {
+            let (p, e) = shared(seed);
+            let (mut met, mut counted) = (Met::default(), Met::default());
+            walk(&p, e, false, &mut met);
+            tally.each(&p, e, &mut |x, b, n| {
+                assert!(counted.insert((x, b), n).is_none(), "each node once");
+            });
+            assert_eq!(met, counted, "seed {seed}");
+        }
     }
 }

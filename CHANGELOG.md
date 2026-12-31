@@ -48,6 +48,10 @@ version may change the language.
 
 ### Fixed
 
+* **Calls nested in calls no longer take gigabytes to compile.** With a function
+  that uses its argument twice, `f(f(...))` 24 deep took 1.6 to 3.2 GB; it takes
+  no more than any small program now. With a subroutine in the program,
+  `--goal size` did not end from about 30 levels on.
 * **The editor kept a program's old errors after an edit in a package it
   uses**, until the next key press in the program itself. Every open program
   that reads the file is checked again now, also when the file or

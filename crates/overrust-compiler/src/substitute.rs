@@ -28,6 +28,7 @@ use crate::lower::{Local, Lowered, VIRTUAL_BASE};
 use overrust_catalog::{ActionId, ValueId, catalog};
 use overrust_syntax::FxHashMap;
 use overrust_workshop::build::Builder;
+use overrust_workshop::graph::Memo;
 use overrust_workshop::{Expr, ExprId, Stmt, VarScope};
 use std::rc::Rc;
 use std::sync::OnceLock;
@@ -85,6 +86,14 @@ fn local_of(idx: u16) -> Option<usize> {
     (idx >= VIRTUAL_BASE && idx != u16::MAX).then(|| usize::from(idx - VIRTUAL_BASE))
 }
 
+/// How often each local is used, as far as it matters: never, once, or more.
+struct Counted<'a> {
+    uses: &'a mut [Uses],
+    /// How often each expression was entered. After two, every local in it
+    /// is known to be used more than once.
+    entered: Vec<u8>,
+}
+
 #[derive(Default, Clone, Copy)]
 struct Uses {
     /// Variable references: the target of a `Set`, `Modify`, `For`, ...
@@ -92,7 +101,13 @@ struct Uses {
     reads: u32,
 }
 
-fn count_expr(b: &Builder, e: ExprId, uses: &mut [Uses]) {
+fn count_expr(b: &Builder, e: ExprId, c: &mut Counted) {
+    let times = &mut c.entered[e.0 as usize];
+    if *times == 2 {
+        return;
+    }
+    *times += 1;
+    let uses = &mut *c.uses;
     match b.get(e) {
         Expr::Global(v) => {
             if let Some(l) = local_of(v.0) {
@@ -103,22 +118,22 @@ fn count_expr(b: &Builder, e: ExprId, uses: &mut [Uses]) {
             if let Some(l) = local_of(v.0) {
                 uses[l].reads += 1;
             }
-            count_expr(b, *p, uses);
+            count_expr(b, *p, c);
         }
         Expr::VarRef(_, v) => {
             if let Some(l) = local_of(v.0) {
                 uses[l].refs += 1;
             }
         }
-        Expr::Value(_, args) => args.iter().for_each(|&a| count_expr(b, a, uses)),
+        Expr::Value(_, args) => args.iter().for_each(|&a| count_expr(b, a, c)),
         _ => {}
     }
 }
 
-fn count_block(b: &Builder, stmts: &[Stmt], uses: &mut [Uses]) {
+fn count_block(b: &Builder, stmts: &[Stmt], n: &mut Counted) {
     for s in stmts {
         match s {
-            Stmt::Action { args, .. } => args.iter().for_each(|&a| count_expr(b, a, uses)),
+            Stmt::Action { args, .. } => args.iter().for_each(|&a| count_expr(b, a, n)),
             Stmt::If {
                 cond,
                 then,
@@ -126,19 +141,19 @@ fn count_block(b: &Builder, stmts: &[Stmt], uses: &mut [Uses]) {
                 els,
                 ..
             } => {
-                count_expr(b, *cond, uses);
-                count_block(b, then, uses);
+                count_expr(b, *cond, n);
+                count_block(b, then, n);
                 for (c, body) in elifs {
-                    count_expr(b, *c, uses);
-                    count_block(b, body, uses);
+                    count_expr(b, *c, n);
+                    count_block(b, body, n);
                 }
                 if let Some(e) = els {
-                    count_block(b, e, uses);
+                    count_block(b, e, n);
                 }
             }
             Stmt::While { cond, body, .. } => {
-                count_expr(b, *cond, uses);
-                count_block(b, body, uses);
+                count_expr(b, *cond, n);
+                count_block(b, body, n);
             }
             Stmt::For {
                 player,
@@ -150,12 +165,12 @@ fn count_block(b: &Builder, stmts: &[Stmt], uses: &mut [Uses]) {
                 ..
             } => {
                 if let Some(l) = local_of(var.0) {
-                    uses[l].refs += 1;
+                    n.uses[l].refs += 1;
                 }
                 for &e in player.iter().chain([start, stop, step]) {
-                    count_expr(b, e, uses);
+                    count_expr(b, e, n);
                 }
-                count_block(b, body, uses);
+                count_block(b, body, n);
             }
         }
     }
@@ -218,17 +233,25 @@ enum Found {
 }
 
 fn find(b: &Builder, e: ExprId, target: &Expr) -> Found {
+    find_in(b, e, target, &mut Memo::default())
+}
+
+/// `without`: nodes known not to hold the target.
+fn find_in(b: &Builder, e: ExprId, target: &Expr, without: &mut Memo<ExprId>) -> Found {
     let here = b.get(e);
     if here == target {
         return Found::Once;
     }
-    match here {
-        Expr::Player(p, _) => find(b, *p, target),
+    if without.get(e).is_some() {
+        return Found::No;
+    }
+    let found = match here {
+        Expr::Player(p, _) => find_in(b, *p, target, without),
         Expr::Value(v, args) => {
             let lambda = ids().lambdas.contains(v);
             let mut found = Found::No;
             for (i, &a) in args.iter().enumerate() {
-                match find(b, a, target) {
+                match find_in(b, a, target, without) {
                     Found::No => {}
                     _ if lambda && i > 0 => return Found::Repeated,
                     f => found = f,
@@ -237,21 +260,37 @@ fn find(b: &Builder, e: ExprId, target: &Expr) -> Found {
             found
         }
         _ => Found::No,
+    };
+    if matches!(found, Found::No) {
+        without.keep(e, ());
     }
+    found
 }
 
-fn replace(b: &mut Builder, e: ExprId, target: &Expr, with: ExprId) -> ExprId {
+fn replace(
+    b: &mut Builder,
+    e: ExprId,
+    target: &Expr,
+    with: ExprId,
+    done: &mut Memo<ExprId, ExprId>,
+) -> ExprId {
     let here = b.get(e).clone();
     if &here == target {
         return with;
     }
-    match here {
+    if let Some(x) = done.get(e) {
+        return x;
+    }
+    let new = match here {
         Expr::Player(p, v) => {
-            let p = replace(b, p, target, with);
+            let p = replace(b, p, target, with, done);
             b.add(Expr::Player(p, v))
         }
         Expr::Value(v, args) => {
-            let new: Vec<ExprId> = args.iter().map(|&a| replace(b, a, target, with)).collect();
+            let new: Vec<ExprId> = args
+                .iter()
+                .map(|&a| replace(b, a, target, with, done))
+                .collect();
             if new[..] == args[..] {
                 e
             } else {
@@ -259,7 +298,8 @@ fn replace(b: &mut Builder, e: ExprId, target: &Expr, with: ExprId) -> ExprId {
             }
         }
         _ => e,
-    }
+    };
+    done.keep(e, new)
 }
 
 fn reevaluates(id: ActionId) -> bool {
@@ -354,10 +394,12 @@ fn substitute_into(b: &mut Builder, s: &mut Stmt, read: &Expr, with: ExprId) {
     match s {
         Stmt::Action { args, .. } => {
             for a in args.iter_mut() {
-                *a = replace(b, *a, read, with);
+                *a = replace(b, *a, read, with, &mut Memo::default());
             }
         }
-        Stmt::If { cond, .. } => *cond = replace(b, *cond, read, with),
+        Stmt::If { cond, .. } => {
+            *cond = replace(b, *cond, read, with, &mut Memo::default());
+        }
         _ => unreachable!("receives() accepts only actions and Ifs"),
     }
 }
@@ -523,11 +565,15 @@ impl Pass<'_> {
 /// Substitutes every safe single-use local. Returns how many it removed.
 pub fn substitute_single_use(l: &mut Lowered) -> u32 {
     let mut uses = vec![Uses::default(); l.locals.len()];
+    let mut counted = Counted {
+        uses: &mut uses,
+        entered: vec![0; l.b.prog.exprs.len()],
+    };
     for r in &l.rules {
         r.conditions
             .iter()
-            .for_each(|&c| count_expr(&l.b, c, &mut uses));
-        count_block(&l.b, &r.actions, &mut uses);
+            .for_each(|&c| count_expr(&l.b, c, &mut counted));
+        count_block(&l.b, &r.actions, &mut counted);
     }
     let mut pass = Pass {
         uses,

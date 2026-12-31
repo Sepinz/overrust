@@ -349,7 +349,7 @@ fn package_costs(
     for r in &prog.rules {
         let p = r.origin.map_or(0, |s| usize::from(pk.of(s)));
         out[p].rules += 1;
-        out[p].elements += counter.rule(r).elements;
+        out[p].elements = out[p].elements.saturating_add(counter.rule(r).elements);
     }
     let mut seen = std::collections::HashSet::new();
     for g in &lowered.globals {
@@ -709,9 +709,9 @@ fn compile_full(
     let debug = opts
         .debug_info
         .then(|| debuginfo::build(&lowered, &ast, &int, &prog, &pooled.moved()));
-    let (output, lines) = emit_in_language(&prog, opts.emit, &mut diags);
+    let (output, lines) = emit_in_language(&prog, counts.elements, opts.emit, &mut diags);
     timings.emit = t.elapsed();
-    let kept_text = opts.account.then(|| output.clone());
+    let kept_text = (opts.account && !output.is_empty()).then(|| output.clone());
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
     let rule_sizes = overrust_workshop::rule_size::by_rule(&prog);
@@ -1253,7 +1253,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
             &mut diags,
         );
     }
-    let (output, lines) = emit_in_language(&prog, opts.emit, &mut diags);
+    let (output, lines) = emit_in_language(&prog, counts.elements, opts.emit, &mut diags);
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
@@ -1692,7 +1692,10 @@ fn program_elements(
     rules: &[overrust_workshop::ir::Rule],
 ) -> u32 {
     let counter = Counter::new(prog);
-    rules.iter().map(|r| counter.rule(r).elements).sum()
+    rules
+        .iter()
+        .map(|r| counter.rule(r).elements)
+        .fold(0, u32::saturating_add)
 }
 
 /// Percent of a program's elements: if the moves out of loops that only the
@@ -1720,6 +1723,11 @@ fn optimize_passes(
     // The longer profile (`late`) is read for its counts, which is all
     // either pass prices from.
     let run = |p: &overrust_workshop::Program, ticks: u32| {
+        // A shared expression is evaluated at each of its uses, as the game
+        // would: a program far too large takes time to its text.
+        if program_elements(p, &p.rules) > FAR_TOO_LARGE {
+            return Vec::new();
+        }
         profile_scenarios(p, &worlds, true, None, lean || ticks > PROFILE_TICKS, ticks)
     };
     let short = |p: &overrust_workshop::Program| run(p, PROFILE_TICKS);
@@ -1764,7 +1772,10 @@ fn optimize_passes(
         } else {
             hoist::hoist(prog, None, opts.goal)
         };
-        if let Some(before) = before.filter(|_| done.wants_profile) {
+        // A program too large to profile is left as the first pass made it.
+        let profilable = |rules: &[_]| program_elements(prog, rules) <= FAR_TOO_LARGE;
+        let ask = before.filter(|(rules, _)| done.wants_profile && profilable(rules));
+        if let Some(before) = ask {
             // A move out of a loop that costs elements pays only in the
             // work it saves. When all of them together cost few elements,
             // the program is left as the first pass made it: simulating it
@@ -1960,13 +1971,28 @@ fn finished(
     }
 }
 
+/// More elements than this, and the program is neither profiled to optimise
+/// it nor written once refused: what is done for each element it would have
+/// in the game could take exponentially longer than what is done for each
+/// expression it has in memory (see `overrust_workshop::graph`). Below it, a
+/// refused program is still written, for `overrust stats` to say which
+/// functions its elements are of.
+const FAR_TOO_LARGE: u32 = 32 * ELEMENT_LIMIT;
+
 /// Emits the program; in another text language, what the language table
 /// cannot write is an error (E0520): the game would refuse the paste.
+///
+/// A refused program over [`FAR_TOO_LARGE`] is not written: nothing reads
+/// its text.
 fn emit_in_language(
     prog: &overrust_workshop::ir::Program,
+    elements: u32,
     opts: EmitOptions,
     diags: &mut Diagnostics,
 ) -> (String, Vec<(u32, Src)>) {
+    if diags.has_errors() && elements > FAR_TOO_LARGE {
+        return (String::new(), Vec::new());
+    }
     let (output, lines, problems) = emit_checked(prog, opts);
     if let Some(lang) = opts.lang {
         for p in problems {

@@ -10,6 +10,7 @@ use super::flow::Time;
 use super::loops::{bounded_fors, decisions, region};
 use super::resources::{Places, Runs};
 use super::{Body, Confidence, Ctx, Finding};
+use crate::graph::Memo;
 use crate::ir::{EventHeader, Expr, ExprId, Src};
 use crate::sim::TICK;
 use crate::sim::entities::{Counts, KINDS};
@@ -136,7 +137,11 @@ fn costly_conditions(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
 /// something that moves (positions, facing, the world).
 fn find_value(cx: &Ctx<'_>, e: ExprId, ids: &[ValueId]) -> Option<(ValueId, bool)> {
     let mut stack = vec![e];
+    let mut been = Memo::default();
     while let Some(e) = stack.pop() {
+        if !been.enter(e) {
+            continue;
+        }
         match cx.p.expr(e) {
             Expr::Value(id, args) => {
                 if ids.contains(id) {

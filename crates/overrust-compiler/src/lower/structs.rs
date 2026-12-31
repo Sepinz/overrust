@@ -19,6 +19,7 @@
 use super::stmt::{Place, PlaceBase};
 use super::*;
 use overrust_syntax::ast::{ExprId as AstExpr, ExprKind, FieldInit};
+use overrust_workshop::graph::{Look, any};
 
 pub struct FieldDef {
     pub name: Sym,
@@ -1590,21 +1591,13 @@ impl<'a> Lowerer<'a> {
 
     /// Whether IR `e` reads variable `var`.
     pub(crate) fn reads_var(&self, e: ExprId, var: (VarScope, VarIdx)) -> bool {
-        let mut stack = vec![e];
-        while let Some(id) = stack.pop() {
-            match self.b.get(id) {
-                Expr::Global(v) if var.0 == VarScope::Global && *v == var.1 => return true,
-                Expr::Player(p, v) => {
-                    if var.0 == VarScope::Player && *v == var.1 {
-                        return true;
-                    }
-                    stack.push(*p);
-                }
-                Expr::Value(_, args) => stack.extend(args.iter().copied()),
-                _ => {}
-            }
-        }
-        false
+        any(&self.b.prog, e, |_, node| {
+            Look::found(match node {
+                Expr::Global(v) => var == (VarScope::Global, *v),
+                Expr::Player(_, v) => var == (VarScope::Player, *v),
+                _ => false,
+            })
+        })
     }
 
     /// Values that read a variable stored into before them are read

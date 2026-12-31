@@ -24,6 +24,7 @@
 use overrust_catalog::BaseTy;
 use overrust_syntax::intern::FxBuild;
 use overrust_workshop::Special;
+use overrust_workshop::graph::Memo;
 use overrust_workshop::ir::{Expr, ExprId, Program, Rule, Stmt, VarScope};
 
 pub(crate) type BoolVars = std::collections::HashSet<(VarScope, u16), FxBuild>;
@@ -89,14 +90,20 @@ fn writes(p: &Program, stmts: &[Stmt], set: &mut BoolVars, out: &mut BoolVars) {
 /// between Bools, a value whose result is one, a node the type checker
 /// proved one (`Program::bools`), or a read of a variable of `vars`.
 pub(crate) fn is_bool(p: &Program, e: ExprId, vars: &BoolVars) -> bool {
+    is_bool_in(p, e, vars, &mut Memo::default())
+}
+
+fn is_bool_in(p: &Program, e: ExprId, vars: &BoolVars, been: &mut Memo<ExprId>) -> bool {
+    // One that is not ended the walk.
+    if !been.enter(e) {
+        return true;
+    }
     let sp = Special::get();
+    let mut both =
+        |x: ExprId, y: ExprId| is_bool_in(p, x, vars, been) && is_bool_in(p, y, vars, been);
     match p.expr(e) {
-        Expr::Value(v, a) if (*v == sp.and || *v == sp.or) && a.len() == 2 => {
-            is_bool(p, a[0], vars) && is_bool(p, a[1], vars)
-        }
-        Expr::Value(v, a) if *v == sp.if_then_else && a.len() == 3 => {
-            is_bool(p, a[1], vars) && is_bool(p, a[2], vars)
-        }
+        Expr::Value(v, a) if (*v == sp.and || *v == sp.or) && a.len() == 2 => both(a[0], a[1]),
+        Expr::Value(v, a) if *v == sp.if_then_else && a.len() == 3 => both(a[1], a[2]),
         Expr::Value(v, _) => {
             let r = overrust_catalog::catalog().value(*v).ret;
             (r.base == BaseTy::Bool && r.depth == 0) || p.bools.binary_search(&e).is_ok()

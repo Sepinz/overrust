@@ -1,5 +1,6 @@
 //! What expressions read and what actions do, as the checks need them.
 
+use crate::graph::Memo;
 use crate::ir::{Expr, ExprId, Program, VarScope};
 use crate::sim::eval::{Op, ops};
 use crate::sim::exec::Ins;
@@ -152,10 +153,15 @@ pub(crate) fn number(p: &Program, e: ExprId) -> Option<f64> {
     }
 }
 
-/// The variables an expression reads, appended to `out`.
+/// The variables an expression reads, appended to `out`, one more than once
+/// perhaps.
 pub(crate) fn reads(p: &Program, e: ExprId, out: &mut Vec<Var>) {
     let mut stack = vec![e];
+    let mut been = Memo::default();
     while let Some(e) = stack.pop() {
+        if !been.enter(e) {
+            continue;
+        }
         match p.expr(e) {
             Expr::Global(v) => out.push((VarScope::Global, v.0)),
             Expr::Player(pl, v) => {

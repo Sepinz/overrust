@@ -142,7 +142,7 @@ pub(crate) fn by_function_text(r: &Report, top: usize) -> String {
     }
     let rest = &r.rows[shown.min(r.rows.len())..];
     if !rest.is_empty() {
-        let n: u32 = rest.iter().map(|x| x.own).sum();
+        let n = rest.iter().fold(0, |n, x| u32::saturating_add(n, x.own));
         let _ = writeln!(
             s,
             "  {n:>7}                 {} more row{} (--top 0 lists them)",

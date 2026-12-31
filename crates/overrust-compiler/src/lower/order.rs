@@ -21,6 +21,7 @@ use super::structs::{Leaf, Val};
 use super::{Lowerer, VIRTUAL_BASE};
 use crate::types::Type;
 use overrust_catalog::{Tags, catalog};
+use overrust_workshop::graph::{Look, any};
 use overrust_workshop::{Expr, ExprId, Src, Stmt, VarIdx, VarScope};
 
 /// Where the current block stood before an operand was lowered.
@@ -190,23 +191,21 @@ impl Lowerer<'_> {
 
     /// Could running statements with effects `fx` change the value of `e`?
     fn changed_by(&self, e: ExprId, fx: &Effects) -> bool {
-        match self.b.get(e) {
-            Expr::Num(_)
-            | Expr::Literal(..)
-            | Expr::Text(_)
-            | Expr::VarRef(..)
-            | Expr::SubRef(_) => false,
-            Expr::Global(v) => fx.var(VarScope::Global, *v),
-            Expr::Player(p, v) => fx.var(VarScope::Player, *v) || self.changed_by(*p, fx),
-            Expr::Value(v, args) => {
-                let f = catalog().value(*v);
-                // Values of arguments only, and the event player, which
-                // stays the same for the whole run of the rule.
-                let pure = (f.tags.has(Tags::CONST) && !f.tags.has(Tags::CTX))
-                    || *v == self.sp.event_player;
-                (!pure && (fx.world || fx.all)) || args.iter().any(|&a| self.changed_by(a, fx))
-            }
-        }
+        any(&self.b.prog, e, |_, node| {
+            Look::found(match node {
+                Expr::Global(v) => fx.var(VarScope::Global, *v),
+                Expr::Player(_, v) => fx.var(VarScope::Player, *v),
+                Expr::Value(v, _) => {
+                    let tags = catalog().value(*v).tags;
+                    // Values of arguments only, and the event player, which
+                    // stays the same for the whole run of the rule.
+                    let pure = (tags.has(Tags::CONST) && !tags.has(Tags::CTX))
+                        || *v == self.sp.event_player;
+                    !pure && (fx.world || fx.all)
+                }
+                _ => false,
+            })
+        })
     }
 
     /// True if running `stmts` changes nothing but locals created since

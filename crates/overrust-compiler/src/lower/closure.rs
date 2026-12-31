@@ -25,6 +25,7 @@ use overrust_syntax::ast::{
     Arg, ExprId as AstExpr, ExprKind, FnDecl, Ident, ItemKind, Type as AstType, TypeKind,
 };
 use overrust_syntax::{DiagExt, Span};
+use overrust_workshop::graph::{Look, any};
 use overrust_workshop::{Stmt, VarIdx, VarScope};
 
 /// Most closure bodies one call, with everything it inlines, may lower.
@@ -850,12 +851,13 @@ impl Lowerer<'_> {
     /// Whether the value reads one of `vars`.
     fn reads_vars(&self, e: overrust_workshop::ExprId, vars: &[(bool, VarIdx)]) -> bool {
         use overrust_workshop::Expr;
-        match self.b.get(e) {
-            Expr::Global(v) => vars.contains(&(false, *v)),
-            Expr::Player(p, v) => vars.contains(&(true, *v)) || self.reads_vars(*p, vars),
-            Expr::Value(_, args) => args.iter().any(|&a| self.reads_vars(a, vars)),
-            _ => false,
-        }
+        any(&self.b.prog, e, |_, node| {
+            Look::found(match node {
+                Expr::Global(v) => vars.contains(&(false, *v)),
+                Expr::Player(_, v) => vars.contains(&(true, *v)),
+                _ => false,
+            })
+        })
     }
 
     fn stmts_read_vars(&self, stmts: &[overrust_workshop::Stmt], vars: &[(bool, VarIdx)]) -> bool {

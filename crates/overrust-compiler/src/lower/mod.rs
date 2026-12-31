@@ -53,6 +53,7 @@ use overrust_syntax::{
     DiagExt, Diagnostic, Diagnostics, FxHashMap, Interner, SourceMap, Span, Sym,
 };
 use overrust_workshop::build::Builder;
+use overrust_workshop::graph::{Look, any};
 use overrust_workshop::{
     EventHeader, Expr, ExprId, Rule, Special, Src, Stmt, SubIdx, VarIdx, VarScope,
 };
@@ -1503,30 +1504,19 @@ impl<'a> Lowerer<'a> {
 
     /// Records the reads of subroutine-owned locals in `e` at this position.
     pub(crate) fn note_sub_reads(&mut self, e: ExprId) {
-        let mut stack = vec![e];
-        while let Some(id) = stack.pop() {
-            let v = match self.b.get(id) {
-                Expr::Global(v) => *v,
-                Expr::Player(p, v) => {
-                    stack.push(*p);
-                    *v
-                }
-                Expr::Value(_, args) => {
-                    stack.extend(args.iter().copied());
-                    continue;
-                }
-                _ => continue,
-            };
-            if v.0 < VIRTUAL_BASE || v.0 == u16::MAX {
-                continue;
-            }
-            let l = u32::from(v.0 - VIRTUAL_BASE);
-            if (l as usize) < self.locals.len()
-                && self.locals[l as usize].owner >= subcall::SUB_OWNER_BASE
+        let (locals, reads, pos) = (&self.locals, &mut self.sub_reads, self.pos);
+        any(&self.b.prog, e, |_, node| {
+            if let Expr::Global(v) | Expr::Player(_, v) = node
+                && v.0 != u16::MAX
+                && let Some(l) = v.0.checked_sub(VIRTUAL_BASE)
+                && locals
+                    .get(usize::from(l))
+                    .is_some_and(|x| x.owner >= subcall::SUB_OWNER_BASE)
             {
-                self.sub_reads.push((l, self.pos));
+                reads.push((u32::from(l), pos));
             }
-        }
+            Look::Inside
+        });
     }
 
     /// `touch_local` for a variable index that may be a local's, keeping
@@ -1830,27 +1820,21 @@ impl<'a> Lowerer<'a> {
 
     /// Pins every local read (transitively) by expression `e`.
     pub fn pin_locals_in(&mut self, e: ExprId, later: bool) {
-        let mut stack = vec![e];
-        while let Some(id) = stack.pop() {
-            match self.b.get(id) {
-                Expr::Global(v) | Expr::Player(_, v) if v.0 >= VIRTUAL_BASE && v.0 != u16::MAX => {
-                    let local = (v.0 - VIRTUAL_BASE) as usize;
-                    if let Expr::Player(p, _) = self.b.get(id) {
-                        stack.push(*p);
-                    }
-                    if let Some(l) = self.locals.get_mut(local) {
-                        l.pinned = true;
-                        l.reeval = true;
-                        if later {
-                            self.read_later.insert(local as u32);
-                        }
-                    }
+        let (locals, read_later) = (&mut self.locals, &mut self.read_later);
+        any(&self.b.prog, e, |_, node| {
+            if let Expr::Global(v) | Expr::Player(_, v) = node
+                && v.0 != u16::MAX
+                && let Some(local) = v.0.checked_sub(VIRTUAL_BASE)
+                && let Some(l) = locals.get_mut(usize::from(local))
+            {
+                l.pinned = true;
+                l.reeval = true;
+                if later {
+                    read_later.insert(u32::from(local));
                 }
-                Expr::Player(p, _) => stack.push(*p),
-                Expr::Value(_, args) => stack.extend(args.iter().copied()),
-                _ => {}
             }
-        }
+            Look::Inside
+        });
     }
 
     /// Records a use (read or write) of local `id` at the current position.
