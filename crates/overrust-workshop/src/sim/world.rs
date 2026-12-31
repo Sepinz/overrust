@@ -12,7 +12,7 @@
 //! In every world, `Damage`, `Heal` and `Kill` with a source fire the
 //! events the game showed (rows T1 to T6 of `verify/events.ovr`), with
 //! what they dealt, beside the world's synthetic events.
-//! What the game does beyond that (armour, damage modifiers, statuses,
+//! What the game does beyond that (armour, damage of weapons, statuses,
 //! movement) is not modelled; values that depend on it stay oracles.
 
 use super::{Sim, Value};
@@ -54,6 +54,29 @@ impl Default for Modifiers {
             healing_dealt: 1.0,
             healing_received: 1.0,
         }
+    }
+}
+
+/// Ticks after damage from the other team in which a `Heal` gives less.
+/// The game's end lies between the two below (e30.ow D2 and D3); 2.5 s is
+/// assumed (`fidelity::HEAL_REDUCED_OTHER`).
+const REDUCED_TICKS: u32 = 156;
+/// The reduction was read up to here: waits of 2 s and 0.05 s.
+const REDUCED_READ_TICKS: u32 = 130;
+/// Its absence was read from here: waits of 3 s and 0.05 s.
+const UNREDUCED_TICKS: u32 = 190;
+
+/// What a `Heal` just after damage from the other team is multiplied by,
+/// and whether it was read for that hero (e30.ow Q2 to Q7).
+fn reduced(hero: u16) -> (f64, bool) {
+    static READ: OnceLock<[Option<u16>; 3]> = OnceLock::new();
+    let [ana, soldier, reinhardt] =
+        *READ.get_or_init(|| ["Ana", "Soldier: 76", "Reinhardt"].map(super::heroes::variant_named));
+    let h = Some(hero);
+    if h == reinhardt {
+        (0.85, true)
+    } else {
+        (0.7, h == ana || h == soldier)
     }
 }
 
@@ -166,19 +189,6 @@ where
         }
         // Who deals the damage or healing, for its modifier.
         let dealer = self.source(&arg(1));
-        // T3: the game healed 0.7 of the amount (`world.heal-amount`).
-        if act == Act::Heal
-            && arg(2).to_num() > 0.0
-            && players(&arg(0)).into_iter().any(|p| {
-                !self.is_gone(p)
-                    && self
-                        .world
-                        .get(p)
-                        .is_some_and(|pl| pl.alive && pl.health < pl.max_health)
-            })
-        {
-            self.rely(super::fidelity::HEAL_AMOUNT.dep());
-        }
         for p in players(&arg(0)) {
             if self.is_gone(p) {
                 continue;
@@ -192,8 +202,8 @@ where
                 self.rely(super::fidelity::HEALTH_POOLS.dep());
             }
             let scale = match act {
-                Act::Damage => self.scale(dealer, p, false),
-                Act::Heal => self.scale(dealer, p, true),
+                Act::Damage => self.damage_scale(dealer, p),
+                Act::Heal if arg(2).to_num() > 0.0 => self.heal_scale(dealer, p),
                 _ => 1.0,
             };
             let Some(pl) = self.world.get_mut(p) else {
@@ -241,10 +251,10 @@ where
                         }
                     }
                 }
-                // Within 0 and the pool; whether 0 kills is unknown
-                // (`world.set-health`), so the player stays alive.
+                // Within 1 and the pool: 0 leaves the player alive at 1
+                // (e21.ow S2, `world.set-health`).
                 Act::SetHealth if pl.alive => {
-                    pl.health = arg(1).to_num().clamp(0.0, pl.max_health);
+                    pl.health = arg(1).to_num().min(pl.max_health).max(1.0);
                 }
                 Act::SetMaxHealth => {
                     let pct = arg(1).to_num().max(0.0);
@@ -270,7 +280,13 @@ where
                 }
                 let (after, alive) = (pl.health, pl.alive);
                 match act {
-                    Act::Damage if was_alive => self.damaged(p, by, before - after),
+                    Act::Damage if was_alive => {
+                        let enemy = by.is_some_and(|k| self.world[k].team != self.world[p].team);
+                        if enemy && after < before {
+                            self.hurt_by_enemy[p] = Some(self.tick);
+                        }
+                        self.damaged(p, by, before - after);
+                    }
                     Act::Heal if was_alive => self.healed(p, by, after - before),
                     _ => {}
                 }
@@ -282,24 +298,49 @@ where
         }
     }
 
-    /// What an amount of damage (or healing) from `dealer` to `p` is
-    /// multiplied by: the dealer's dealt and the target's received
-    /// modifier.
-    fn scale(&mut self, dealer: Option<usize>, p: usize, healing: bool) -> f64 {
-        let pick = |m: &Modifiers, dealt: bool| match (healing, dealt) {
-            (false, true) => m.damage_dealt,
-            (false, false) => m.damage_received,
-            (true, true) => m.healing_dealt,
-            (true, false) => m.healing_received,
-        };
+    /// What an amount of damage from `dealer` to `p` is multiplied by: the
+    /// dealer's dealt and the target's received modifier.
+    fn damage_scale(&mut self, dealer: Option<usize>, p: usize) -> f64 {
         let d = dealer
             .and_then(|k| self.modifiers.get(k))
-            .map_or(1.0, |m| pick(m, true));
-        let r = self.modifiers.get(p).map_or(1.0, |m| pick(m, false));
+            .map_or(1.0, |m| m.damage_dealt);
+        let r = self.modifiers.get(p).map_or(1.0, |m| m.damage_received);
         if d != 1.0 || r != 1.0 {
             self.rely(super::fidelity::DAMAGE_MODIFIERS.dep());
         }
         d * r
+    }
+
+    /// What a `Heal` of `p` is multiplied by: `p`'s healing received (the
+    /// healer's healing dealt does nothing), and less for a while after
+    /// damage from the other team.
+    fn heal_scale(&mut self, dealer: Option<usize>, p: usize) -> f64 {
+        use super::fidelity as f;
+        let r = self.modifiers.get(p).map_or(1.0, |m| m.healing_received);
+        let dealt = dealer
+            .and_then(|k| self.modifiers.get(k))
+            .is_some_and(|m| m.healing_dealt != 1.0);
+        if r != 1.0 || dealt {
+            self.rely(f::HEALING_MODIFIERS.dep());
+        }
+        let hurt = self.hurt_by_enemy.get(p).copied().flatten();
+        let Some(ago) = hurt.map(|t| self.tick.saturating_sub(t)) else {
+            return r;
+        };
+        // Alive only: a dead player is not healed.
+        let Some(hero) = self.world.get(p).filter(|pl| pl.alive).map(|pl| pl.hero) else {
+            return r;
+        };
+        if ago >= UNREDUCED_TICKS {
+            return r;
+        }
+        let (factor, read) = reduced(hero);
+        self.rely(if read && ago <= REDUCED_READ_TICKS {
+            f::HEAL_REDUCED.dep()
+        } else {
+            f::HEAL_REDUCED_OTHER.dep()
+        });
+        if ago <= REDUCED_TICKS { r * factor } else { r }
     }
 
     /// `Set Damage Dealt` and its kin: a percentage, negative as 0.
