@@ -75,6 +75,10 @@ pub(crate) struct Script {
     pub queue: Vec<Fired>,
     /// Events being delivered this tick.
     pub delivering: Vec<Fired>,
+    /// Whether a player has several events of one kind among them.
+    pub several: bool,
+    /// The rules offered such events this tick, by event and player.
+    pub offered: Vec<(EventId, u8, usize)>,
     /// Players added this tick, whose rule instances are still to be made.
     pub joined: Vec<u8>,
     /// The bot the last `Create Dummy Bot` made, with the count of
@@ -100,12 +104,22 @@ impl Script {
     /// whether a player has several of one kind.
     pub(crate) fn next_delivery(&mut self) -> bool {
         self.delivering = std::mem::take(&mut self.queue);
+        self.offered.clear();
         let d = &self.delivering;
-        d.iter().enumerate().any(|(i, f)| {
+        self.several = d.iter().enumerate().any(|(i, f)| {
             d[..i]
                 .iter()
                 .any(|e| e.event == f.event && e.player == f.player)
-        })
+        });
+        self.several
+    }
+
+    /// Notes that `rule` takes the several events `event` of player `k`;
+    /// gives whether another rule took them before it this tick.
+    pub(crate) fn offer(&mut self, event: EventId, k: u8, rule: usize) -> bool {
+        let shared = (self.offered.iter()).any(|&(e, p, r)| e == event && p == k && r != rule);
+        self.offered.push((event, k, rule));
+        shared
     }
 }
 

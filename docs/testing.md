@@ -250,8 +250,10 @@ every run and sees exactly what its own actions cause:
   interrupts the rule that acted. Several events of one kind for one
   player (one `kill` of three players credits the killer three final
   blows) reach the rules in the same tick, in order, so a rule that does not
-  wait runs for each, one run after the other. A rule still running for a player does not start again
-  for a new event of that player; the event is dropped.
+  wait runs for each, one run after the other. Where several rules take them,
+  each runs for all of them before the next rule does (not checked in game).
+  A rule still running for a player does not start again for a new event of
+  that player; the event is dropped.
 * A player who has left runs no more rules but `Player Left Match`, and
   is no longer a bot or counted.
 

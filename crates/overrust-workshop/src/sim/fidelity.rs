@@ -422,8 +422,11 @@ registry! {
         "verify.ovr A1 (2026-11-28): `Damage` with no damager took health from 250 to 220 and raised no event. The reading stands in the paste's comment and in commit 7631341f, with no screenshot; a `Heal` by Null, read three times since, does the same (`event.heal-null`)",
         "a `Damage` with no damager took health and fired no `Player Took Damage`";
     SEVERAL_EVENTS = "event.several-in-one-tick", Derived,
-        "e22.ow E1 (2026-12-31, two equal runs): `Damage` of 5 and then 6 in one tick, one rule with no wait: it ran twice in the same tick, 16 ms after, for the 5 first. events.ow T17 (S05, S09, S12): twice, the tick not read; T13: a rule busy with a wait ran once. Other events follow the same way, not read; that each rule runs for all of them before the next rule runs, where several rules take them, is assumed",
+        "e22.ow E1 (2026-12-31, two equal runs): `Damage` of 5 and then 6 in one tick, one rule with no wait: it ran twice in the same tick, 16 ms after, for the 5 first. events.ow T17 (S05, S09, S12): twice, the tick not read; T13: a rule busy with a wait ran once. Other events follow the same way, not read. Nor were two cases of a rule still running when they come: one whose `Wait` ends in that tick runs for each of them here, and one that ends a tick later misses them all. Several rules on the same events: `event.several-rules-order`",
         "several events of one kind for one player in one tick ran a rule once for each, in order, in one tick";
+    SEVERAL_EVENTS_RULES = "event.several-rules-order", Assumed,
+        "not read in game: e22.ow E1 and events.ow T17 had one rule on the events (`event.several-in-one-tick`)",
+        "several rules took the same several events of one tick: each rule ran for all of them before the next rule ran";
     DESTROY_NOTHING = "entity.destroy-nothing", Measured,
         "p3-destroys-vars.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 6): destroying Null (an effect and an icon as a literal, the four text kinds through a variable), an id already destroyed, and an id with another kind's action (an icon with Destroy Effect, an effect with Destroy Icon, an in-world text with Destroy HUD Text) changed no count. At import the game refuses a literal Null in `Destroy HUD Text`, `Destroy In-World Text` and both progress bar destroys, and takes it in `Destroy Effect` (run 26, no screenshots)",
         "a destroy action given Null, an id already destroyed or an id of another kind did nothing";
