@@ -1,0 +1,94 @@
+//! **Unstable.** Several effects on one setting of a player: a speed boost
+//! and a slow, a damage bonus and a penalty. The game keeps one number for
+//! each setting, so the last `set_move_speed` wins, and an effect that ends
+//! by setting 100 also ends every other. This module keeps each effect's
+//! share apart and works out the number to set.
+//!
+//! Like all of std, it declares no variables and no rules, and it sets
+//! nothing itself: the mode does.
+
+/// The effects on one setting, in percent, each under a number of its own
+/// from 0: give them names with `const`. They multiply: 150 and 50 make 75.
+/// One variable, usually of a player, for each setting. Declared with no
+/// initial value nothing is in effect.
+///
+/// After each change, set the game's setting to `percent()`. For an effect
+/// that ends by itself, keep the time beside it; one that is renewed then
+/// lasts longer and does not count twice:
+///
+/// ```
+/// use std::modifiers::Stack;
+/// use std::timer::Countdown;
+/// const BOOST: Number = 0;
+/// const SLOW: Number = 1;
+/// player speed: Stack;
+/// player slowed: Countdown;
+/// rule "Boost" on each_player when is_crouching(event_player()) {
+///     speed.set(BOOST, 150);
+///     set_move_speed(event_player(), speed.percent());
+///     wait_until(!is_crouching(event_player()), 9999);
+///     speed.clear(BOOST);
+///     set_move_speed(event_player(), speed.percent());
+/// }
+/// rule "Slow" on player_dealt_damage {
+///     let hit = victim();
+///     hit.slowed.start(2);
+///     hit.speed.set(SLOW, 50);
+///     set_move_speed(hit, hit.speed.percent());
+/// }
+/// rule "Slow ends" on each_player when speed.of(SLOW) < 100 && slowed.is_done() {
+///     speed.clear(SLOW);
+///     set_move_speed(event_player(), speed.percent());
+/// }
+/// ```
+///
+/// Damage dealt and damage received are two settings, so they take two
+/// stacks, and the game multiplies the two itself: 200 dealt against 200
+/// received is four times the damage. For healing, `set_healing_received`
+/// changes what the `heal` action gives and `set_healing_dealt` does not;
+/// what either does to a weapon's healing has not been read in the game.
+pub struct Stack {
+    // What each effect adds to 100, so that one never set, which reads as
+    // 0, changes nothing.
+    changes: [Number],
+}
+
+impl Stack {
+    /// Nothing in effect.
+    pub fn new() -> Self {
+        Stack { changes: [] }
+    }
+
+    /// Puts an effect at `percent` (less than 0 counts as 0), in place of
+    /// what the same effect had before. The effects are numbered from 0 with
+    /// no large gaps: the list is as long as the highest number used.
+    pub fn set(&mut self, effect: Number, percent: Number) {
+        self.changes[effect] = max(0, percent) - 100;
+    }
+
+    /// Ends one effect; the others stay.
+    pub fn clear(&mut self, effect: Number) {
+        self.changes[effect] = 0;
+    }
+
+    /// Ends them all.
+    pub fn clear_all(&mut self) {
+        self.changes = [];
+    }
+
+    /// The percent of one effect; 100 when it is not in effect.
+    pub fn of(&self, effect: Number) -> Number {
+        100 + self.changes[effect]
+    }
+
+    /// All effects multiplied, in percent; 100 when there are none. It runs
+    /// over the list, so use it in actions, where something changed, not in
+    /// a condition.
+    pub fn percent(&self) -> Number {
+        let total = 100;
+        for change in self.changes {
+            total = total * (100 + change) / 100;
+        }
+        total
+    }
+}

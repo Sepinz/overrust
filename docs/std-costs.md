@@ -157,6 +157,17 @@ elements are in the caller's: price those calls with this table.
 | `fn percent(part: Number, whole: Number) -> Number` | 19 | 0 | 0 | 0 | 0 | depends on arguments: reads `whole` 2 times |
 | `fn between(x: Number, lo: Number, hi: Number) -> Bool` | 13 | 0 | 0 | 0 | 0 | depends on arguments: reads `x` 2 times |
 
+## `std::modifiers`
+
+| Function | Elements | Variables | Strings | Texts | Entities | Arguments |
+|---|---:|---:|---:|---:|---:|---|
+| `fn Stack::new() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stack::set(&mut self, effect: Number, percent: Number)` | 9 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stack::clear(&mut self, effect: Number)` | 3 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stack::clear_all(&mut self)` | 1 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stack::of(&self, effect: Number) -> Number` | 8 | 0 | 0 | 0 | 0 | fixed |
+| `fn Stack::percent(&self) -> Number` | 27 | 2 | 0 | 0 | 0 | fixed |
+
 ## `std::players`
 
 | Function | Elements | Variables | Strings | Texts | Entities | Arguments |
