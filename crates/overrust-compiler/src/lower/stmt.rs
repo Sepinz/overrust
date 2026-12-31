@@ -55,6 +55,11 @@ pub struct Nested {
 }
 
 impl Nested {
+    /// Whether a row of a player variable is copied and stored back.
+    pub(crate) fn copies_a_players_row(&self) -> bool {
+        self.idx.len() > 1 && matches!(self.base.base, PlaceBase::Player(..))
+    }
+
     /// The type of the innermost element named (the array a method changes).
     pub(crate) fn last_ty(&self) -> Type {
         self.tys.last().copied().unwrap_or(Type::ANY)
@@ -832,6 +837,7 @@ impl<'a> Lowerer<'a> {
             let Some(n) = self.nested_target(inner, index, &mut held) else {
                 return;
             };
+            self.check_group_row(&n, target, span);
             let (place, rows) = self.nested_open(&n);
             self.assign_place(op, &place, held[0].0, vt, value_span, span);
             self.nested_close(rows);

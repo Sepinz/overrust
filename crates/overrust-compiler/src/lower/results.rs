@@ -12,12 +12,12 @@
 //! The value is lowered before the target, so whether the target is one
 //! player is read from the source: from its type, where that is known.
 
-use super::stmt::PlaceBase;
+use super::stmt::{Nested, PlaceBase};
 use super::structs::{Leaf, Val};
 use super::{Binding, ItemRef, Lowerer};
 use crate::types::{Opt, Type};
-use overrust_syntax::Sym;
 use overrust_syntax::ast::{ExprId as AstExpr, ExprKind, Ident};
+use overrust_syntax::{DiagExt, Span, Sym};
 use overrust_workshop::{ExprId, VarIdx, VarScope};
 
 impl Lowerer<'_> {
@@ -81,6 +81,58 @@ impl Lowerer<'_> {
                 Leaf::V(..) => None,
             })
             .collect()
+    }
+
+    /// `g.rows[i][j] = v` goes through a copy of the row, which is one value:
+    /// written on several players, it would give all of them the first
+    /// player's row. An error where the target is several players for sure, a
+    /// warning where it may be.
+    pub(crate) fn check_group_row(&mut self, n: &Nested, target: AstExpr, span: Span) {
+        if !n.copies_a_players_row() || self.group_target.is_empty() {
+            return;
+        }
+        let note = "the Workshop sets one level of an array element only, so the row is copied, \
+                    changed and stored back; read from several players, it is the first one's row";
+        let written = self
+            .target_players(target)
+            .and_then(|e| self.player_type(e));
+        if written.is_some_and(|t| t.depth > 0) {
+            self.err(
+                "E0550",
+                "an element of a row cannot be written on several players at once",
+                span,
+            )
+            .with_note(note)
+            .with_help("write it for each player: `for p in players { p.rows[i][j] = ..; }`");
+        } else {
+            self.warn(
+                "W0116",
+                "an element of a row is written on what may be several players: all of them would \
+                 get the first player's row",
+                span,
+            )
+            .with_note(note)
+            .with_help(
+                "for one player, give it the type `Player` (`let p: Player = ..`, `x as Player`); \
+                 for several, write it for each in a `for` loop",
+            );
+        }
+    }
+
+    /// The players `target` names, if it is a player variable of some.
+    fn target_players(&self, target: AstExpr) -> Option<AstExpr> {
+        let mut e = target;
+        loop {
+            match &self.ast.expr(e).kind {
+                ExprKind::Field { base, .. } if self.peek_struct(*base).is_none() => {
+                    return Some(*base);
+                }
+                ExprKind::Paren(x)
+                | ExprKind::Index { base: x, .. }
+                | ExprKind::Field { base: x, .. } => e = *x,
+                _ => return None,
+            }
+        }
     }
 
     /// The type of the players `e` names, where the source shows it. Where
