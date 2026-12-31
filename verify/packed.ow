@@ -36,6 +36,9 @@ variables
 		18: _hoist18
 		19: _hoist19
 		20: _hoist20
+		21: _hoist21
+		22: _hoist22
+		23: _hoist23
 
 	player:
 		0: p_done
@@ -202,8 +205,12 @@ rule("OverRust packed struct verification")
 		Global._tmp0 = Host Player;
 		Global._hoist18 = Global._tmp0.hp;
 		Global._hoist19 = Global._tmp0.hq;
-		Global.detail_7 = Custom String("ran {0} (1)   hp {1} {2}", Global._tmp0.p_done, First Of(Global._hoist18), Custom String("{0} {1} (6 7 9)   hq {2}", Global._hoist18[True], Global._hoist18[2], Custom String("{0} {1} {2} (60 7 9)", First Of(Global._hoist19), Global._hoist19[True], Global._hoist19[2])));
-		If(((((((Global._tmp0.p_done == 1) && (First Of(Global._hoist18) == 6)) && (Global._hoist18[True] == 7)) && (Global._hoist18[2] == 9)) && (First Of(Global._hoist19) == 60)) && (Global._hoist19[True] == 7)) && (Global._hoist19[2] == 9));
+		Global._hoist20 = Global._hoist18[True];
+		Global._hoist21 = Global._hoist18[2];
+		Global._hoist22 = Global._hoist19[True];
+		Global._hoist23 = Global._hoist19[2];
+		Global.detail_7 = Custom String("ran {0} (1)   hp {1} {2}", Global._tmp0.p_done, First Of(Global._hoist18), Custom String("{0} {1} (6 7 9)   hq {2}", Global._hoist20, Global._hoist21, Custom String("{0} {1} {2} (60 7 9)", First Of(Global._hoist19), Global._hoist22, Global._hoist23)));
+		If(((((((Global._tmp0.p_done == 1) && (First Of(Global._hoist18) == 6)) && (Global._hoist20 == 7)) && (Global._hoist21 == 9)) && (First Of(Global._hoist19) == 60)) && (Global._hoist22 == 7)) && (Global._hoist23 == 9));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   P7  packed player variables, written and copied"), Global.detail_7, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

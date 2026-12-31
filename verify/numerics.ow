@@ -82,7 +82,8 @@ rule("OverRust numerics verification")
 		Global._hoist27 = 0 - Global._hoist31;
 		Global._hoist28 = 7 * Global.one;
 		Global._tmp0 = Global._hoist28 % Global._hoist27;
-		Global._tmp1 = (0 - Global._hoist28) % Global._hoist27;
+		Global._hoist28 = 0 - Global._hoist28;
+		Global._tmp1 = Global._hoist28 % Global._hoist27;
 		Global.detail = Custom String("7 % -3 = {0} (1)   -7 % -3 = {1} (-1)", Global._tmp0, Global._tmp1);
 		If((Global._tmp0 == 1) && (Global._tmp1 == (-1)));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   N1  modulo by a negative number is truncated"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
@@ -206,7 +207,7 @@ rule("OverRust numerics verification")
 			Global.fail_mask += 512;
 		End;
 		Global.stage = 11;
-		Global._tmp0 = (0 - Global._hoist28) / Global._hoist29;
+		Global._tmp0 = Global._hoist28 / Global._hoist29;
 		Global.detail_11 = Custom String("-7 / 0 = {0} (0)", Global._tmp0);
 		If(Global._tmp0 == 0);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   N11 -7 / 0 is 0"), Global.detail_11, Null, Left, 11, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);

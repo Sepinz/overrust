@@ -119,6 +119,11 @@ struct Unnest<'a> {
     pre: Vec<(u16, ExprId)>,
     /// Slot of each value assigned for the statement.
     lifted: FxHashMap<ExprId, u16>,
+    /// What [`Unnest::top`] and [`Unnest::slot`] made of each expression of
+    /// the statement: one that is written twice stays one expression, and
+    /// takes one temporary. One that draws is not kept: it draws at each.
+    tops: FxHashMap<ExprId, ExprId>,
+    slots: FxHashMap<ExprId, ExprId>,
     refused: Option<Refusal>,
     moved: usize,
     /// Also fix a value of a type its place does not take (OverRust
@@ -150,6 +155,8 @@ pub fn unnest(p: &mut Program, diags: &mut Diagnostics, types: bool) -> usize {
         start_peak: 0,
         pre: Vec::new(),
         lifted: FxHashMap::default(),
+        tops: FxHashMap::default(),
+        slots: FxHashMap::default(),
         refused: None,
         moved: 0,
         types,
@@ -370,6 +377,17 @@ impl Unnest<'_> {
         if !self.needs(e) {
             return e;
         }
+        if let Some(&n) = self.tops.get(&e) {
+            return n;
+        }
+        let n = self.top_anew(e);
+        if !self.info(e).random {
+            self.tops.insert(e, n);
+        }
+        n
+    }
+
+    fn top_anew(&mut self, e: ExprId) -> ExprId {
         match self.p.expr(e).clone() {
             Expr::Value(v, args) => {
                 let lambda = lambda_functions().contains(&v);
@@ -410,6 +428,17 @@ impl Unnest<'_> {
         if !i.has_lambda && !i.bad {
             return e;
         }
+        if let Some(&n) = self.slots.get(&e) {
+            return n;
+        }
+        let n = self.slot_anew(e, i);
+        if !i.random {
+            self.slots.insert(e, n);
+        }
+        n
+    }
+
+    fn slot_anew(&mut self, e: ExprId, i: Info) -> ExprId {
         if !i.free_ctx && !i.random {
             let v = self.top(e);
             // A part with only a type to fix keeps its place, its own
@@ -484,6 +513,8 @@ impl Unnest<'_> {
         self.used = 0;
         self.pre.clear();
         self.lifted.clear();
+        self.tops.clear();
+        self.slots.clear();
         self.refused = None;
     }
 

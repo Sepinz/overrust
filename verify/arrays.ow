@@ -195,8 +195,9 @@ rule("OverRust array verification")
 		Global.stage = 7;
 		Global.bare = Global._hoist27;
 		Global.bare[Global._hoist26] = 5;
-		Global.detail_7 = Custom String("length {0} (3)   elements {1}, {2}", Count Of(Global.bare), Global.bare[Global.zero], Custom String("{0}, {1} (0, 0, 5)", Global.bare[Global.one], Global.bare[Global._hoist26]));
-		If((((Count Of(Global.bare) == 3) && (Global.bare[Global.zero] == 0)) && (Global.bare[Global.one] == 0)) && (Global.bare[Global._hoist26] == 5));
+		Global._hoist26 = Global.bare[Global._hoist26];
+		Global.detail_7 = Custom String("length {0} (3)   elements {1}, {2}", Count Of(Global.bare), Global.bare[Global.zero], Custom String("{0}, {1} (0, 0, 5)", Global.bare[Global.one], Global._hoist26));
+		If((((Count Of(Global.bare) == 3) && (Global.bare[Global.zero] == 0)) && (Global.bare[Global.one] == 0)) && (Global._hoist26 == 5));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   R7  a write at an index of 0 makes an array"), Global.detail_7, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

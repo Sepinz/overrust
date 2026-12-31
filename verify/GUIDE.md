@@ -59,7 +59,7 @@ stage 99 (or the `/ 1` mark) means the mode has finished.
 
 | # | Paste | What you do | What to note | Release | Decides |
 |---|---|---|---|---|---|
-| 1 | `verify.ow` | start, walk out of the spawn room, **press Interact**, stand still about 15 s; then open **Workshop** → gauge icon (Script Diagnostics) | the screenshot, and the element count: OverRust predicts **2706** (row I5) | v0.1.1 | **Read 2026-12-09:** 27 passed, 0 failed. The mode predicted 2713 and Script Diagnostics showed 2713, a match. The 2706 here is stale (`evidence/sitting-2026-12-09/NOTES.md`, row 1). that the new start still passes every row (26 of 26 last time), and that the element counter now counts hero constants as the game does (it was one short, 2700 against 2701) |
+| 1 | `verify.ow` | start, walk out of the spawn room, **press Interact**, stand still about 15 s; then open **Workshop** → gauge icon (Script Diagnostics) | the screenshot, and the element count: OverRust predicts **2686** (row I5) | v0.1.1 | **Read 2026-12-09:** 27 passed, 0 failed. The mode predicted 2713 and Script Diagnostics showed 2713, a match. The 2706 this guide gave then was stale (`evidence/sitting-2026-12-09/NOTES.md`, row 1). that the new start still passes every row (26 of 26 last time), and that the element counter now counts hero constants as the game does (it was one short, 2700 against 2701) |
 | 2 | `audit.ow` | start, wait about 10 s (no need to move) | the screenshot; the X9 line in full | v0.1.1, not blocking | X1 to X8 passed on 2026-12-01; nothing about them changed. **X9** (information) shows how near two numbers must be for the game's `==` to call them equal: `1` against `1` plus 0.0001, 0.001, 0.01 and 0.1, `1000` against `1000` plus 0.01 and 0.1, and one `<`. The optimiser folds a comparison of two different constants only when they are at least 1 (or 1 %) apart; X9 says whether that margin is wide enough |
 | 2b | `numerics.ow` | start, wait about 10 s (no need to move) | the screenshot | Phase II (S2), not blocking | N1 to N13: the numeric behaviours the simulator models but nobody has measured (modulo by a negative number, `0 ^ 0`, arcsine of 2, overflow, tiny numbers, `!=` and vectors and array searches near equality, `<` near equality, a vector used as a number, rounding, `-7 / 0`, odd array indices). A FAIL changes the simulator to what the row shows; see the table in README.md |
 | 2c | `arrays.ow` | start, wait about 15 s (no need to move) | the screenshot | Phase II (S2, A3), not blocking | R1 to R7: whether A3's spill stack of 990 numbers survives push and pop, whether the 1,000-element limit counts the numbers inside rows (decides whether A3 may save arrays), `Index Of` on rows, `Array Slice` bounds, and what indexing or writing at an index of a plain number does (decides whether packed structs, A5, may skip their first write). See README.md |
@@ -236,7 +236,7 @@ Overwatch 2.25.1.0.155284, pastes from `feat/v0.7` 9748558.
 Copy this, fill it in and send it back (with the screenshots):
 
 ```
-1  verify.ow            passed ___ failed ___   element count: ____ (2706 predicted; 2713 read and predicted on 2026-12-09)
+1  verify.ow            passed ___ failed ___   element count: ____ (2686 predicted; 2713 read and predicted on 2026-12-09)
 2  audit.ow             passed ___ failed ___
    X9 shows   1+.0001 ___  1+.001 ___  1+.01 ___  1+.1 ___  1000+.01 ___  1000+.1 ___  1<1+.0001 ___
 2b numerics.ow          passed ___ failed ___ (screenshot)

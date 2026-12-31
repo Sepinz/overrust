@@ -171,25 +171,59 @@ to 2.24 us per element on programs of 1,000+ elements (target 1.5, not
 reached: 18 of 24 corpus programs still profile); 69 of 71 programs
 unchanged. Option e in the note reaches 1.36 and changes 20 programs.
 
-**Open: nested calls that repeat their argument** (the owner accepted it for
-rc.9 on 2026-12-25, to be followed up). `fn dbl(x: Number) -> Number { x + x }`
-nested 24 deep takes 3.2 GB, and 7.7 s of processor time at `--goal size`
-(3.5 s at the default goal; rc.8: 3.2 GB, 3.0 s at the default goal). An
-inlined call writes its argument at each use, so every level doubles the
-program before the optimiser shares the repeats. Measured on rc.9's release
-build, one run each:
+**Fixed: nested calls that repeat their argument** (accepted for rc.9 on
+2026-12-25; the owner approved the fix on 2026-12-31). `fn dbl(x: Number) ->
+Number { x + x }` nested 24 deep took 3.2 GB in rc.9. An earlier note here
+said that inlining doubles the program at every level. It does not: equal
+expressions are one node, so 20 levels are 26 nodes. Three things followed the
+written-out size, which does double, and not the nodes:
 
-| Depth | Most memory, `check` | `compile` | Text at the default goal |
-|---|---|---|---|
-| 16 | 20 MiB | 20 MiB | 5,593 bytes |
-| 18 | 37 MiB | 38 MiB | 10,761 bytes |
-| 20 | 113 MiB | 113 MiB | 20,565 bytes |
+* the hoister listed every occurrence of every expression, 56 bytes each: this
+  was the memory. It counts them over the nodes now;
+* `hoist::replace` made a new copy of a shared expression at each use, so later
+  moves no longer saw one expression. It keeps shared what was shared;
+* `unnest` rebuilt an array function in another's closure at each use, and gave
+  each copy a global variable. One is one now;
+* some thirty other walks (counting, pricing, the lints, value ranges)
+  entered a shared node once per use: this was the time. `graph::Memo` and
+  `graph::any` enter it once.
 
-`check` alone needs as much, so most of the memory goes before the goal's own
-passes; the extra time at `--goal size` is separate. Done when depth 24 needs
-no more memory than a program of its output's size, or is refused at once with
-a message, and no program of the corpus or this repository changes. No real
-program is known to nest this way, so correctness and real programs come first.
+A program more than 32 times over the element limit is refused (E0501)
+without being profiled or written out.
+
+**Nesting is not unlimited.** The hoister has at most 8 temporaries
+(`MAX_TEMPS`), so from about 25 levels the output doubles every four:
+
+| Depth of `o = f(f(..))` | 24 | 30 | 36 | 42 | 43 | 60 |
+|---|---|---|---|---|---|---|
+| Text, bytes | 3,293 | 8,499 | 21,067 | 60,435 | 79,891 | refused (E0501) |
+
+A valid program can so be refused though a smaller form of it exists. The limit
+stays (owner, 2026-12-31) until there is a reason beyond such nests.
+
+One `ci` build, `o = f(f(..))`, default goal, one run each:
+
+| Depth | Before: memory, text | After: memory, text |
+|---|---|---|
+| 10 | 15 MiB, 1,192 bytes | 15 MiB, 816 bytes |
+| 24 | 1,614 MiB, 79,676 bytes | 15 to 18 MiB, 3,390 bytes |
+| 60 | not run | 15 to 18 MiB |
+
+The first and last change nothing in the output of the 238 programs of this
+repository, at any goal. The second and third change 16 at the default goal, 6 at
+`--goal speed` and 9 at `--goal size`; each has fewer elements, and their work
+together is 0.05%, 0.14% and 0.01% less (simulator, 12 players; single programs
+go up by 0.7% at most). Compile time of the 238 is the same.
+`tests/nested_calls.rs` compiles 60 levels in 13 kinds of place.
+
+**Still slow:** at `--goal speed`, array functions nested in each other's
+closures, 13 to 18 levels deep. The profile evaluates a closure for each
+element at each level, inside one action, where the simulator's work budget is
+not looked at (12 levels: 3 s; 14: over 8 s). It was so before; such programs
+were then refused (E0500).
+
+Not changed: `v = f(f(v))` is not hoisted, because the statement writes `v`, so
+a deep one is refused for its size.
 
 ## P4 `p2/compile-speed` (M1)
 

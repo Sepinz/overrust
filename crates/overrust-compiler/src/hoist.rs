@@ -694,6 +694,10 @@ struct Replace {
     /// Whether a node holds `target` where [`replace`] looks: one that does
     /// not is kept as it is, so it need not be rebuilt.
     holds: FxHashMap<ExprId, bool>,
+    /// What each node rebuilt became: a node shared by many places stays
+    /// shared, so its copies are still seen as one expression by the next
+    /// move, and the program grows by its nodes and not by its text.
+    done: FxHashMap<ExprId, ExprId>,
 }
 
 impl Replace {
@@ -702,6 +706,7 @@ impl Replace {
             target,
             with,
             holds: FxHashMap::default(),
+            done: FxHashMap::default(),
         }
     }
 
@@ -737,7 +742,10 @@ fn replace(p: &mut Program, e: ExprId, rp: &mut Replace) -> ExprId {
     if !rp.holds(p, e) {
         return e;
     }
-    match p.expr(e).clone() {
+    if let Some(&n) = rp.done.get(&e) {
+        return n;
+    }
+    let new = match p.expr(e).clone() {
         Expr::Value(v, _) if catalog().value(v).tags.has(Tags::LITERAL) => e,
         Expr::Value(v, args) => {
             let lambda = ids().lambdas.contains(&v);
@@ -767,7 +775,9 @@ fn replace(p: &mut Program, e: ExprId, rp: &mut Replace) -> ExprId {
             }
         }
         _ => e,
-    }
+    };
+    rp.done.insert(e, new);
+    new
 }
 
 /// Replaces in `s`; whether anything changed.
@@ -1657,5 +1667,23 @@ mod tests {
             });
             assert_eq!(met, counted, "seed {seed}");
         }
+    }
+
+    /// What two places share they still share once a part is replaced, and
+    /// the program grows by one node a level.
+    #[test]
+    fn replace_keeps_what_is_shared() {
+        let mut p = Program::default();
+        let add = catalog().value_by_wname("Add").expect("Add");
+        let leaf = p.add(Expr::Global(VarIdx(1)));
+        let with = p.add(Expr::Global(VarIdx(9)));
+        let top = (0..60).fold(leaf, |e, _| p.add(Expr::Value(add, Box::new([e, e]))));
+        let n = p.exprs.len();
+        let new = replace(&mut p, top, &mut Replace::new(leaf, with));
+        assert_eq!(p.exprs.len(), n + 60);
+        let Expr::Value(_, a) = p.expr(new) else {
+            panic!("an Add")
+        };
+        assert_eq!(a[0], a[1]);
     }
 }
