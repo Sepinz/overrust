@@ -66,6 +66,9 @@ version may change the language.
 
 ### Fixed
 
+* **An array literal of a generic struct needs no type written.**
+  `let ls = [Pair { a: 1, b: 2 }];` was refused with "expected `Pair`, found
+  `Pair<Number>`" (E0313), also with elements from a function and in a `for`.
 * **Writing one field of an element of a local array of structs compiles.**
   `let mut ls = [Bag { .. }]; ls[0].last = 3;` was refused as "cannot assign to
   `ls`" (E0475) when another field was a constant that nothing writes.

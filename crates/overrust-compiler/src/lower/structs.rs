@@ -1369,7 +1369,7 @@ impl<'a> Lowerer<'a> {
                     .find_map(|&x| self.peek_struct(x))
                     .map(Type::array)
             });
-        let Some(ty) = ty else {
+        let Some(mut ty) = ty else {
             let (_, t) = self.array_expr(elems, expected);
             if let Some(want) = expected {
                 self.check_assign(want, t, span);
@@ -1384,7 +1384,7 @@ impl<'a> Lowerer<'a> {
             );
             return None;
         }
-        let tys = self.leaf_types(ty);
+        let mut tys = self.leaf_types(ty);
         if elems.is_empty() {
             let leaves = tys
                 .into_iter()
@@ -1404,6 +1404,16 @@ impl<'a> Lowerer<'a> {
             let later = self.hazard(&elems[k + 1..]);
             let mut m = self.mark();
             let (et, ls) = self.agg(x, Some(ty.elem()))?;
+            // Of a generic struct only the name was known (`[Pair { .. }]`):
+            // the first element says which one the array is of.
+            if k == 0
+                && let Some((generic, _)) = self.instance_args(et)
+                && ty.elem() == Type::of(Base::Struct(generic))
+            {
+                ty = et.array();
+                tys = self.leaf_types(ty);
+                cols = vec![Vec::with_capacity(elems.len()); tys.len()];
+            }
             if !ty.elem().accepts(et) {
                 self.check_assign(ty.elem(), et, self.span_of(x));
                 return None;
