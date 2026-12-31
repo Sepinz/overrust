@@ -213,7 +213,6 @@ pub enum Order {
     /// global, player, global, and they ran global, global, player. With
     /// one player in game; more players, and when a conditional wait
     /// resumes, not checked.
-    #[default]
     ResumedFirst,
     /// All rules in list order, a resumed wait in its rule's place (the
     /// simulator's order before Q2; an alternative).
@@ -221,6 +220,12 @@ pub enum Order {
     /// Every player rule before every global rule, each kind in list
     /// order (an alternative).
     PlayersFirst,
+    /// A trial: the player rules, then the global rules, in each kind the
+    /// waits that end first; a rule started by `Start Rule` runs right
+    /// after the turn of the rule that started it. It gives what e22.ow R0
+    /// and R1 read (2026-12-31) and what schedule.ow Q2 did.
+    #[default]
+    PlayersThenGlobals,
 }
 
 /// When the players present at the start of a run join the match. The game
@@ -1290,12 +1295,13 @@ where
             // it and their rules run.
             let first = tick == 0 && sim.seated < sim.present;
             if sim.sched.order == Order::ResumedFirst && !first {
-                sim.resume_waits(&mut instances, &mut started);
+                sim.resume_waits(&mut instances, &mut started, None);
             }
+            let split = sim.sched.order == Order::PlayersThenGlobals;
             let passes: &[Option<bool>] = match sim.sched.order {
                 _ if first => &[Some(false), Some(true)],
                 Order::ResumedFirst => &[Some(false), Some(true)],
-                Order::PlayersFirst => &[Some(true), Some(false)],
+                Order::PlayersFirst | Order::PlayersThenGlobals => &[Some(true), Some(false)],
                 Order::Listed => &[None],
             };
             'rules: for &pass in passes {
@@ -1306,6 +1312,12 @@ where
                 }
                 if pass == Some(true) && first && sim.sched.join == Join::SameTick {
                     sim.seat(sim.present);
+                }
+                if split && !first {
+                    sim.resume_waits(&mut instances, &mut started, pass);
+                    if sim.stop.is_some() {
+                        break;
+                    }
                 }
                 for inst in &mut instances {
                     if pass.is_some_and(|player| inst.ev.is_some() != player) {
@@ -1320,6 +1332,9 @@ where
                     }
                     sim.schedule(inst);
                     sim.start_threads(&mut started);
+                    if split {
+                        sim.run_started(&mut started);
+                    }
                     if sim.stop.is_some() {
                         break 'rules;
                     }
@@ -1940,8 +1955,18 @@ where
     /// When True resumes in its rule's pass, after its condition is
     /// checked, as in list order; so does an instance whose player no
     /// longer passes the rule's filter, which `schedule` ends (A22c).
-    fn resume_waits(&mut self, instances: &mut [Instance], started: &mut Vec<(usize, Thread)>) {
+    ///
+    /// `kind`: only player rules (`Some(true)`) or global rules.
+    fn resume_waits(
+        &mut self,
+        instances: &mut [Instance],
+        started: &mut Vec<(usize, Thread)>,
+        kind: Option<bool>,
+    ) {
         for inst in instances.iter_mut() {
+            if kind.is_some_and(|player| inst.ev.is_some() != player) {
+                continue;
+            }
             // No thread, nothing to resume: what follows only reads.
             if inst.thread.is_none() {
                 continue;
@@ -1967,6 +1992,9 @@ where
                     inst.thread = Some(t);
                 }
                 self.start_threads(started);
+                if kind.is_some() {
+                    self.run_started(started);
+                }
             } else {
                 inst.thread = Some(t);
             }
@@ -2442,6 +2470,25 @@ where
     }
 
     /// `Start Rule` requests made during the last turn.
+    /// Runs the started rules that begin this tick, and those they start.
+    fn run_started(&mut self, started: &mut Vec<(usize, Thread)>) {
+        let mut i = 0;
+        while i < started.len() && self.stop.is_none() {
+            let t = &mut started[i].1;
+            // Begun this tick: one that waited resumes with the others.
+            if t.slept != self.tick || t.wake > self.tick {
+                i += 1;
+                continue;
+            }
+            if self.resume(t) == Turn::Done {
+                started.remove(i);
+            } else {
+                i += 1;
+            }
+            self.start_threads(started);
+        }
+    }
+
     fn start_threads(&mut self, started: &mut Vec<(usize, Thread)>) {
         for (sub, ev, restart) in std::mem::take(&mut self.start_requests) {
             self.rely(fidelity::START_RULE.dep());

@@ -318,3 +318,48 @@ fn two_events_of_one_kind_run_a_rule_twice_in_one_tick() {
         "{{5}, {16}}"
     );
 }
+
+#[test]
+fn a_started_rule_then_global_rules_then_player_rules_a_tick_later() {
+    // e22.ow R0, R1.
+    let note = |n: u32| {
+        format!(
+            "Modify Global Variable(log, Append To Array, {n}); Modify Global Variable(at, Append To Array, Round To Integer((Total Time Elapsed - Global.t0) * 1000, To Nearest));"
+        )
+    };
+    let text = format!(
+        "variables {{ global: 0: log 1: at 2: t0 3: go }} subroutines {{ 0: sub }}
+        rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{
+            Wait(2, Ignore Condition); Global.log = Empty Array; Global.at = Empty Array;
+            Global.t0 = Total Time Elapsed; Global.go = True;
+            {} Start Rule(sub, Do Nothing); {} Wait(0.016, Ignore Condition); {}
+            Wait(0.2, Ignore Condition); Global.go = False;
+            Global.log = Array(Global.log, Global.at);
+        }} }}
+        rule(\"sub\") {{ event {{ Subroutine; sub; }} actions {{ {} }} }}
+        rule(\"g4\") {{ event {{ Ongoing - Global; }} conditions {{ Global.go == True; }} actions {{ {} }} }}
+        rule(\"p5\") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ Global.go == True; }} actions {{ {} }} }}",
+        note(1), note(2), note(3), note(6), note(4), note(5)
+    );
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = parse_workshop(&text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    let cfg = Config {
+        ticks: 300,
+        players: vec![SimPlayer::new(0, 1, 0, [0.0; 3])],
+        death_period: 0,
+        scripted: true,
+        event_period: 0,
+        ..Config::from_start()
+    };
+    let o = simulate(&p, &cfg);
+    let log = o
+        .globals
+        .iter()
+        .find(|(n, _)| n == "log")
+        .map(|(_, v)| v.to_string());
+    assert_eq!(
+        log.unwrap_or_default(),
+        "{{1, 2, 6, 4, 5, 3}, {0, 0, 0, 0, 16, 16}}"
+    );
+}
