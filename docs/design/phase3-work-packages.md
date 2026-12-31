@@ -205,22 +205,22 @@ One `ci` build, `o = f(f(..))`, default goal, one run each:
 
 | Depth | Before: memory, text | After: memory, text |
 |---|---|---|
-| 10 | 15 MiB, 1,192 bytes | 15 MiB, 816 bytes |
-| 24 | 1,614 MiB, 79,676 bytes | 15 to 18 MiB, 3,390 bytes |
+| 10 | 15 MiB, 1,095 bytes | 15 MiB, 719 bytes |
+| 24 | 1,614 MiB, 79,579 bytes | 15 to 18 MiB, 3,293 bytes |
 | 60 | not run | 15 to 18 MiB |
 
 The first and last change nothing in the output of the 238 programs of this
 repository, at any goal. The second and third change 16 at the default goal, 6 at
 `--goal speed` and 9 at `--goal size`; each has fewer elements, and their work
 together is 0.05%, 0.14% and 0.01% less (simulator, 12 players; single programs
-go up by 0.7% at most). Compile time of the 238 is the same.
+go up by 0.8% at most). Compile time of the 238 is the same.
 `tests/nested_calls.rs` compiles 60 levels in 13 kinds of place.
 
-**Still slow:** at `--goal speed`, array functions nested in each other's
-closures, 13 to 18 levels deep. The profile evaluates a closure for each
-element at each level, inside one action, where the simulator's work budget is
-not looked at (12 levels: 3 s; 14: over 8 s). It was so before; such programs
-were then refused (E0500).
+**Still slow:** at `--goal speed`, some array functions nested in each other's
+closures. It does not follow depth alone: one form took 3 s at 12 levels and
+over 8 s at 14; another 5.9 s at 8 and under 0.1 s from 12. The base took as
+long before it refused them (E0500). Probably the profile, which evaluates a
+closure for each element at each level; the step was not measured.
 
 Not changed: `v = f(f(v))` is not hoisted, because the statement writes `v`, so
 a deep one is refused for its size.
