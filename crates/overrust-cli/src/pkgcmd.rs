@@ -420,7 +420,13 @@ fn update(dir: &Path, only: Option<&str>, flags: Flags) -> Result<String, String
         project::open(dir, flags)?;
         return Ok("everything is at its newest compatible version".into());
     }
-    change_manifest(dir, &text, &edited, &forget, flags)?;
+    change_manifest(dir, &text, &edited, &forget, flags).map_err(|e| {
+        if moved.len() > 1 {
+            format!("{e}\n(nothing was updated; `overrust update NAME` updates one package)")
+        } else {
+            e
+        }
+    })?;
     Ok(format!("updated {}", moved.join(", ")))
 }
 
