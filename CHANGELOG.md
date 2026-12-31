@@ -66,6 +66,9 @@ version may change the language.
 
 ### Fixed
 
+* **Writing one field of an element of a local array of structs compiles.**
+  `let mut ls = [Bag { .. }]; ls[0].last = 3;` was refused as "cannot assign to
+  `ls`" (E0475) when another field was a constant that nothing writes.
 * **A list declared without a value no longer starts with an extra 0.** With
   `global xs: [Number];`, `xs.push(5)` gave `[0, 5]` in the game, and nothing
   said so: a variable starts at 0, and the game keeps that 0 as the first

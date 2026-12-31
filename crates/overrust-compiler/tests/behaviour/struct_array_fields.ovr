@@ -1,0 +1,76 @@
+//! Writing one field of an element of a local array of structs, whose other
+//! fields are constants no statement writes, run in the simulator in every
+//! optimisation mode (tests/simulate.rs).
+
+global checks: Number = 0;
+global failures: Number = 0;
+global ran: Number = 0;
+global bad: Number = 0;
+
+const EXPECTED: Number = 9;
+
+struct Bag {
+    items: [Number],
+    last: Number,
+}
+struct In {
+    x: Number,
+    y: Number,
+}
+struct Two {
+    p: In,
+    q: In,
+    n: Number,
+}
+
+global k: Number = 1;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+rule "Fields of an element" {
+    wait(0.032);
+    let mut ls = [Bag { items: [1], last: 1 }, Bag { items: [2], last: 2 }];
+    ls[k].last += 5;
+    check(ls[1].last == 7 && ls[0].last == 1 && ls[1].items[0] == 2, "a number, compound");
+    ls[0].last = ls[1].last + 1;
+    check(ls[0].last == 8 && ls[1].last == 7, "one from another");
+
+    let mut lists = [Bag { items: [1], last: 1 }, Bag { items: [2], last: 2 }];
+    lists[0].items = [9, 8];
+    lists[k].items.push(4);
+    check(lists[0].items.len() == 2 && lists[0].items[1] == 8, "a list");
+    check(lists[1].items.len() == 2 && lists[1].items[1] == 4, "a push to a list");
+    check(lists[0].last == 1 && lists[1].last == 2, "the field left alone");
+
+    let mut loops = [Bag { items: [1], last: 1 }, Bag { items: [2], last: 2 }];
+    for i in 0..2 {
+        loops[i].last = i * 10;
+    }
+    check(loops[0].last == 0 && loops[1].last == 10, "in a loop");
+
+    let mut twos = [Two { p: In { x: 1, y: 2 }, q: In { x: 3, y: 4 }, n: 5 }];
+    twos[0].p.x = 9;
+    twos[0].q = In { x: 7, y: 8 };
+    check(twos[0].p.x == 9 && twos[0].p.y == 2 && twos[0].n == 5, "a field of a field");
+    check(twos[0].q.x == 7 && twos[0].q.y == 8, "a struct in it");
+
+    let mut kept = [Bag { items: [1], last: 1 }];
+    let before = kept[0];
+    kept[0].last = 6;
+    check(before.last == 1 && kept[0].last == 6, "a copy taken before");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}
