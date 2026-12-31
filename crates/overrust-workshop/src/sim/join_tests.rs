@@ -97,7 +97,7 @@ fn src(rules: &[&str]) -> String {
 fn the_bot_stays_for_the_join_tick_and_the_slot_reads_as_measured() {
     // JF F4 to F6 (runs f1 to f4): the host 33 20 20 20, the AI in Team 1
     // slot 1 31 20 20 20, the AI in Team 2 slot 0 21 10 10 10 (the arrays
-    // append flat). The game joined the AI before the host; the simulator
+    // append flat; the first 0 is `samp` before it is set). The game joined the AI before the host; the simulator
     // joins in world order (`sched.join-order`, contradicted). The AI's
     // samples and the host's first read as in game. The host's second
     // counts the Team 1 AI, who has joined by then while bot 1 is still
@@ -106,7 +106,7 @@ fn the_bot_stays_for_the_join_tick_and_the_slot_reads_as_measured() {
     let o = run_cfg(&src(&[FIRST_PASS, SAMPLE]), &jf_config(3, true));
     assert_eq!(
         global(&o, "samp"),
-        "{33, 30, 20, 20, 31, 20, 20, 20, 21, 10, 10, 10}"
+        "{0, 33, 30, 20, 20, 31, 20, 20, 20, 21, 10, 10, 10}"
     );
     let r = relied(&o);
     assert!(!r.iter().any(|x| x == "sched.join-slot-tick"), "{r:?}");
@@ -118,7 +118,7 @@ fn the_bot_stays_for_the_join_tick_and_the_slot_reads_as_measured() {
 fn the_host_alone_reads_the_bot_in_the_join_tick() {
     // JF f1, f2 (host alone): F4 `0: 33 20 20 20`.
     let o = run_cfg(&src(&[FIRST_PASS, SAMPLE]), &jf_config(1, true));
-    assert_eq!(global(&o, "samp"), "{33, 20, 20, 20}");
+    assert_eq!(global(&o, "samp"), "{0, 33, 20, 20, 20}");
 }
 
 #[test]

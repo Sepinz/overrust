@@ -138,7 +138,7 @@ fn each_player_rules_and_player_variables() {
             Modify Global Variable(a, Append To Array, Event Player);
         } }"#,
     ));
-    assert_eq!(global(&o, "a"), "{Player 2, Player 3}");
+    assert_eq!(global(&o, "a"), "{0, Player 2, Player 3}");
     let p: Vec<String> = o.players.iter().map(|vars| vars[0].1.to_string()).collect();
     assert_eq!(p, ["0", "0", "10", "11"]);
 }
@@ -154,7 +154,10 @@ fn subroutines_share_the_event_player() {
             Modify Global Variable(a, Append To Array, Event Player);
         } }"#,
     ));
-    assert_eq!(global(&o, "a"), "{Player 1, Player 3, Player 1, Player 3}");
+    assert_eq!(
+        global(&o, "a"),
+        "{0, Player 1, Player 3, Player 1, Player 3}"
+    );
 }
 
 #[test]
@@ -820,7 +823,8 @@ fn a_kill_relies_on_player_died_only_when_a_rule_listens() {
             Modify Global Variable(a, Append To Array, Event Player);
         }} }}"#
     )));
-    assert_eq!(global(&o, "a"), "{Player 1}");
+    // The 0 of a variable never set stays in front (E34).
+    assert_eq!(global(&o, "a"), "{0, Player 1}");
     assert!(relies_on(&o, "event.kill-death"), "{:?}", relied(&o));
     // The dead player came back after the assumed respawn time.
     assert!(relies_on(&o, "world.respawn-time"), "{:?}", relied(&o));
@@ -1143,7 +1147,7 @@ fn a_write_after_a_wait_starts_global_rules_before_player_rules() {
             Global.a = 1;
         } }"#,
     );
-    assert_eq!(global(&run(&src), "c"), "{1, 2, 100, 100, 100, 100}");
+    assert_eq!(global(&run(&src), "c"), "{0, 1, 2, 100, 100, 100, 100}");
     let listed = Config {
         ticks: 200,
         schedule: Schedule {
@@ -1154,7 +1158,7 @@ fn a_write_after_a_wait_starts_global_rules_before_player_rules() {
     };
     assert_eq!(
         global(&run_cfg(&src, &listed), "c"),
-        "{1, 100, 100, 100, 100, 2}"
+        "{0, 1, 100, 100, 100, 100, 2}"
     );
 }
 
@@ -2354,9 +2358,9 @@ fn a_rule_started_by_drawing_a_random_value_again_is_reported_as_contradicted() 
 }
 
 #[test]
-fn appending_to_an_element_read_past_the_end_is_reported() {
-    // e14-modify-at-index.ow Q2: by a Set and by a Modify the game gave
-    // [0, 7] for the element, the simulator [7].
+fn appending_to_what_is_no_array_keeps_it_as_the_first_element() {
+    // E34, J2 and e14-modify-at-index.ow Q2, read in game: a variable never
+    // set, one set to 0, and an element past the end, by a Set and a Modify.
     let o = |body: &str| {
         run(&prog(&format!(
             r#"rule("r") {{ event {{ Ongoing - Global; }} actions {{
@@ -2365,33 +2369,38 @@ fn appending_to_an_element_read_past_the_end_is_reported() {
             }} }}"#
         )))
     };
-    let id = "array.append-past-end";
-    for body in [
-        "Global.a[3] = Append To Array(Global.a[3], 7);",
-        "Global.b = Append To Array(Value In Array(Global.a, 5), 7);",
-        "Modify Global Variable At Index(a, 3, Append To Array, 7);",
+    for (body, var, want) in [
+        (
+            "Modify Global Variable(c, Append To Array, 5);",
+            "c",
+            "{0, 5}",
+        ),
+        (
+            "Global.c = 0; Modify Global Variable(c, Append To Array, 5);",
+            "c",
+            "{0, 5}",
+        ),
+        (
+            "Global.c = 7; Modify Global Variable(c, Append To Array, 5);",
+            "c",
+            "{7, 5}",
+        ),
+        (
+            "Global.c = Empty Array; Modify Global Variable(c, Append To Array, 5);",
+            "c",
+            "{5}",
+        ),
+        ("Global.b = Append To Array(Global.a[3], 7);", "b", "{0, 7}"),
+        (
+            "Modify Global Variable At Index(a, 3, Append To Array, 7);",
+            "a",
+            "{10, 20, 30, {0, 7}}",
+        ),
     ] {
         let o = o(body);
-        assert!(relies_on(&o, id), "{body}: {:?}", relied(&o));
+        assert_eq!(global(&o, var), want, "{body}");
+        assert!(!relies_on(&o, "array.append-non-array"), "{body}");
     }
-    for body in [
-        // Inside the array, also where the element is 0.
-        "Global.b = Append To Array(Global.a[2], 7);",
-        "Global.a[0] = 0; Global.b = Append To Array(Global.a[0], 7);",
-        "Modify Global Variable At Index(a, 2, Append To Array, 7);",
-        // Not read in game: a 0 in a variable or as written, Null, and an
-        // element of a value that is no array.
-        "Global.b = Append To Array(Global.c, 7);",
-        "Global.b = Append To Array(0, 7);",
-        "Global.b = Append To Array(Null, 7);",
-        "Global.b = Append To Array(Value In Array(5, 3), 7);",
-        // Read past the end, but not what is appended to.
-        "Global.b = Append To Array(Global.a, Global.a[3]);",
-        "Global.b = Append To Array(Array(Global.a[3]), 7);",
-        "Global.b = Global.a[3];",
-        "Modify Global Variable At Index(a, 3, Add, 7);",
-    ] {
-        let o = o(body);
-        assert!(!relies_on(&o, id), "{body}: {:?}", relied(&o));
-    }
+    let o = o("Global.c = Up; Modify Global Variable(c, Append To Array, 5);");
+    assert!(relies_on(&o, "array.append-non-array"), "{:?}", relied(&o));
 }

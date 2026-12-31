@@ -815,9 +815,8 @@ on either.
   is unmeasured: `==` holds two numbers within 1/65536 (absolute) equal,
   inside the bounds A16 and X9 set ([1.0e-5, 1e-4)), and the ordered
   comparisons take numbers within it as equal (N8); a wait lasts at least one tick; `For` re-evaluates its
-  stop and step every iteration; appending to a variable holding 0 gives
-  a one-element array (to an element read past the end of an array the
-  game gave [0, 7] instead: `array.append-past-end`, contradicted); `And`/`Or` evaluate both operands. A rule's
+  stop and step every iteration; appending 5 to a variable
+  holding 0, or never set, gives [0, 5], as in game (E34, 2026-12-31); `And`/`Or` evaluate both operands. A rule's
   conditions stop at the first false one (S12, measured); their work is
   counted only when what they read changes (A18, A19), and a rule that
   the game may see change late is recorded (`cond.sampled`,

@@ -761,8 +761,6 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     writes: recurring::Writes,
     /// Re-evaluating an entity: record no reliance and no variable use.
     reevaluating: bool,
-    /// The last `Value In Array` read past the end of an array.
-    read_past_end: bool,
     /// While re-evaluating: the tick the entity was made. `Local Player`,
     /// each viewer's own, keeps the answer it had then.
     viewer_tick: Option<u32>,
@@ -1617,7 +1615,6 @@ where
             recurring: Vec::new(),
             writes: recurring::Writes::default(),
             reevaluating: false,
-            read_past_end: false,
             viewer_tick: None,
             shown: None,
             shown_viewer: None,

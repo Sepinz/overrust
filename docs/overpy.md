@@ -347,6 +347,25 @@ Differences left:
 * a write to a literal `xs[-1]` without the directive: OverPy refuses it,
   OverRust compiles it. With the directive both write the Set.
 
+### Lists never given a value
+
+In the game a variable starts at 0, and appending to it keeps that 0: 5
+appended to a variable never set gives `[0, 5]` (read in game, 2026-12-31).
+In `.ovr` a list declared without a value is started as an empty array. In
+`.opy` it is not, as a `.opy` variable has no type that says it is a list, and
+OverPy 9.7 writes no start for it either (observed):
+
+| Source | after `xs.append(5)` or `xs.push(5)` |
+|---|---|
+| `.opy`, `globalvar xs` or `playervar xs`, never assigned | `[0, 5]`; OverRust adds nothing and gives no warning |
+| `.opy`, `xs = []` run first | `[5]` |
+| `.ovr`, `global xs: [Number];` | `[5]` |
+| `.ovr`, `global xs: Any;` | `[0, 5]` |
+
+`overrust migrate` writes such a variable as `Any`, so the program keeps what
+it did. Giving it a list type afterwards (`xs: [Number]`) removes the extra 0:
+check code that counted on it, such as a loop that starts at 1.
+
 ### Unsupported (reported as an error)
 
 | Feature | Why |

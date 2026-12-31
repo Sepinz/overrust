@@ -46,15 +46,28 @@ Variable types are optional when the initialiser makes them clear.
 Variables are created only for what you declare; initialisers run in
 generated rules named `OverRust: initialize globals` and
 `OverRust: initialize player variables`. Global variables start at 0 in the
-Workshop, so zero initialisers for globals cost nothing. Player variables
-are set when the player joins (`Player Joined Match`, listed before any rule
+Workshop, so zero initialisers for globals cost nothing. A list declared
+without a value (`global xs: [Number];`) is an empty list, also as a field of
+a struct. The game would take the 0 as its first element (`xs.push(5)` made
+`[0, 5]`, in game, 2026-12-31), so it is set to `Empty Array` in those rules
+where that could show; not where nothing tells the two apart, or where each
+rule that uses it assigns it first. This is known from the type only: a
+variable declared `Any` gets no such start, and a row that was never made is
+no list either. Give the first a value (`= []`), and make a row before adding
+to it (`rows[2] = []; rows[2].push(5);`). Player variables are set when the player joins (`Player Joined Match`, listed before any rule
 of yours), so the player's own rules, `joined` ones included, see them set,
 and a `joined` rule's writes stay. It runs once per join: for every player
 present when the match starts, and for each player who joins later. A
 player's variables also start at 0. Global rules make their first pass
 before any player is in the match, so a player initialiser sees the
 globals' initialised values, and a global rule that reads players at once
-finds none (in game, 2026-12-07). OverPy input keeps OverPy's own rule, on
+finds none (in game, 2026-12-07). A global rule that waits for a player and
+writes their variables at once can come before the player's start, which then
+replaces what it wrote: `wait_until(all_players().len() > 0, 99);
+all_players().xs.push(5);` loses the 5 in the simulator (the order within that
+tick is not read in game). This holds for every start of a player variable,
+`= []` and that of a list declared without a value alike. Write from a player
+rule, or wait first (`wait(0.1);`). OverPy input keeps OverPy's own rule, on
 `Ongoing - Each Player`.
 
 ## Types
@@ -953,9 +966,9 @@ players, arrays, other structs, and any other type.
   by field, because comparing two arrays is not checked in game.
 
   Every packed variable is written whole before anything else, with
-  zeros for a variable declared without a value, so field writes are
-  always within the array. A rule that reads one before the
-  initialisation rule has run reads `Value In Array` of 0, which is
+  zeros, and `Empty Array` for a list, where it is declared without a
+  value, so field writes are always within the array. A rule that reads
+  one before the initialisation rule has run reads `Value In Array` of 0, which is
   not yet checked in game (arrays R6).
 
   It saves Workshop variables (one per struct variable) and costs

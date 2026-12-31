@@ -62,8 +62,9 @@ fn a_state_issue_counts_once_per_player_it_reaches() {
         &recorded(40),
     );
     assert_eq!(total(&o).state_issue, 30);
-    // The appends that build the list saw 0 elements, then 1.
-    assert_eq!(total(&o).array_length, 1);
+    // The appends that build the list saw 0 elements, then 2: the 0 it
+    // started as and the first bot.
+    assert_eq!(total(&o).array_length, 2);
 }
 
 #[test]

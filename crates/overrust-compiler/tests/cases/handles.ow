@@ -14,6 +14,19 @@ variables
 		10: gone
 }
 
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.pools = Empty Array;
+	}
+}
+
 rule("r")
 {
 	event
