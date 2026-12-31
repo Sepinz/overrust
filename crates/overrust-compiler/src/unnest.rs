@@ -276,9 +276,9 @@ fn pair_of(p: &Program, types: bool, slot: Option<Type>, arg: ExprId) -> bool {
     let (true, Some(slot)) = (types, slot) else {
         return false;
     };
+    let sp = overrust_workshop::Special::get();
+    let is = |v| matches!(p.expr(arg), Expr::Value(w, _) if *w == v);
     let literal = matches!(p.expr(arg), Expr::Num(_));
-    let null =
-        matches!(p.expr(arg), Expr::Value(w, _) if *w == overrust_workshop::Special::get().null);
     let ret = match p.expr(arg) {
         // A literal is a `Number` however the program came by it: `(2 + 0)
         // as Any` is folded to `2` before this pass runs.
@@ -287,8 +287,14 @@ fn pair_of(p: &Program, types: bool, slot: Option<Type>, arg: ExprId) -> bool {
         _ => return false,
     };
     match slot {
-        Type::NUMBER => null || matches!(ret, Type::VECTOR | Type::STRING),
-        Type::STRING | Type::VECTOR => literal,
+        Type::NUMBER => is(sp.null) || matches!(ret, Type::VECTOR | Type::STRING),
+        Type::STRING => literal,
+        Type::VECTOR => {
+            literal
+                || [sp.r#true, sp.r#false, sp.custom_string, sp.string]
+                    .into_iter()
+                    .any(is)
+        }
         Type::BOOL => ret == Type::VECTOR,
         _ => false,
     }
@@ -324,7 +330,11 @@ impl Unnest<'_> {
     /// `Vector` goes (`Distance Between(0, ..)`), a `Vector` where a `Bool`
     /// goes (`Not(Vector(0, 0, 1))`) and `Null` where a `Number` goes
     /// (`Vector(Null, False, 6)`; it named no error at `Vector(True, False, 6)`
-    /// two lines above, so it took that if it reads from the top). Every other pair
+    /// two lines above, so it took that if it reads from the top). Later that
+    /// day, one paste each, it refused `True` and a text as the first position
+    /// of `Distance Between`, and took `Null` there and `True` as the X of
+    /// `Vector`. That other places of the same type refuse the same, and that
+    /// `False` is as `True`, is inferred. Every other pair
     /// is left as written: the game imported a `Vector` or a `String` where
     /// an array goes and a `Number` where a `Bool` goes (verify/render.ow),
     /// and a Bool or an array where a `Number` goes, a Vector through a
