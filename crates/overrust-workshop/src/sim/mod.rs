@@ -713,10 +713,14 @@ struct Instance {
     thread: Option<Thread>,
 }
 
-/// Ticks a dead player waits before respawning (2 s; the game's time
-/// depends on the mode and settings and is not modelled further). A
-/// `Set Respawn Max Time` can only shorten it (`world::Respawning`).
-pub const RESPAWN_TICKS: u32 = 125;
+/// Ticks a dead player waits before respawning in the test world: 10.1 s
+/// from the `Kill`, as read in Skirmish (e22.ow B0). A `Set Respawn Max
+/// Time` can only shorten it (`world::Respawning`).
+pub const RESPAWN_TICKS: u32 = 630;
+/// The same in the other worlds, whose deaths come at invented rates that
+/// go with it: 2 s, chosen, not read. With 10.1 s most of a lobby would be
+/// dead at times, and the compiler's choices would rest on one mode's time.
+pub const PROFILE_RESPAWN_TICKS: u32 = 125;
 
 pub(crate) struct Sim<'p, const OBS: bool = false> {
     prog: &'p Program,
@@ -735,13 +739,16 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     world: Vec<SimPlayer>,
     /// Per player: the tick it respawns, while dead.
     respawn_at: Vec<Option<u32>>,
+    /// The delay with nothing set: [`RESPAWN_TICKS`] in the test world,
+    /// else [`PROFILE_RESPAWN_TICKS`].
+    respawn_ticks: u32,
     /// Per player: how it respawns (`Set Respawn Max Time`, built-in
     /// respawning disabled).
     respawning: Vec<world::Respawning>,
     /// Per player: damage and healing dealt and received, as fractions.
     modifiers: Vec<world::Modifiers>,
-    /// The tick each player last lost health to one of the other team.
-    hurt_by_enemy: Vec<Option<u32>>,
+    /// When each player last lost health to one of the other team.
+    hurt_by_enemy: Vec<Option<world::Hurt>>,
     /// Per player: did the world kill it this tick (`Player Died` fires)?
     died_now: Vec<bool>,
     /// Per player: the pending death, and this tick's, came from `Kill`.
@@ -1602,6 +1609,11 @@ where
     fn bare(prog: &'p Program, cfg: &Config) -> Self {
         let sp = Special::get();
         let cat = catalog();
+        let respawn_ticks = if cfg.scripted {
+            RESPAWN_TICKS
+        } else {
+            PROFILE_RESPAWN_TICKS
+        };
         let mut s = Self {
             prog,
             sp,
@@ -1611,7 +1623,8 @@ where
             acts: Acts::load(sp, cat),
             world: cfg.players.iter().copied().take(255).collect(),
             respawn_at: vec![None; cfg.players.len().min(255)],
-            respawning: vec![world::Respawning::default(); cfg.players.len().min(255)],
+            respawn_ticks,
+            respawning: vec![world::Respawning::after(respawn_ticks); cfg.players.len().min(255)],
             modifiers: vec![world::Modifiers::default(); cfg.players.len().min(255)],
             hurt_by_enemy: vec![None; cfg.players.len().min(255)],
             live: entities::Live::capped(),
@@ -2103,7 +2116,7 @@ where
 
     /// The world's own deaths and respawns, whatever rules the program
     /// has: a player dies at the ticks its `Player Died` event fires (if
-    /// player events fire at all) and respawns `RESPAWN_TICKS` later, as
+    /// player events fire at all) and respawns `respawn_ticks` later, as
     /// does a player an action killed. A dummy bot dies only by an action.
     fn world_deaths(&mut self) {
         let died = self.cat.event_by_ident("player_died");
@@ -2154,6 +2167,7 @@ where
                 self.respawn_at[k] = (!how.off).then_some(self.tick + how.delay);
                 self.died_now[k] = true;
                 self.held.died(k, None);
+                self.died_since_hurt(k);
             }
         }
     }

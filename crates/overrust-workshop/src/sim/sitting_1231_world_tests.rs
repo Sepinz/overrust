@@ -34,7 +34,7 @@ fn play(body: &str) -> (String, Vec<String>) {
     let p = parse_workshop(&text, 0, &mut d);
     assert!(!d.has_errors(), "{:?}", d.list);
     let cfg = Config {
-        ticks: 500,
+        ticks: 900,
         // The host alone, as in the sitting: the bots take free slots.
         players: vec![SimPlayer::new(0, 1, 0, [0.0; 3])],
         death_period: 0,
@@ -133,6 +133,35 @@ fn what_was_not_read_of_the_reduction_is_marked_assumed() {
         assert!((n - want).abs() < 1e-6, "{wait}: {n}");
         assert!(ids.iter().any(|i| i == "world.heal-amount-other"), "{wait}");
     }
+    // Reinhardt was read 0.1 s after the damage only.
+    for (wait, want) in [(1.0, 17.0), (3.0, 20.0)] {
+        let (n, ids) = healed("", [R, HOST, "Null"], 60, wait);
+        assert!((n - want).abs() < 1e-6, "Reinhardt {wait}: {n}");
+        assert!(ids.iter().any(|i| i == "world.heal-amount-other"), "{wait}");
+    }
+    // A hero changed, or a player respawned, since the damage.
+    for (between, want) in [
+        (
+            "Start Forcing Player To Be Hero(Global.e, Hero(Reinhardt));",
+            "17",
+        ),
+        (
+            "Kill(Global.e, Null); Wait(0.05, Ignore Condition); Respawn(Global.e);",
+            "14",
+        ),
+    ] {
+        let (res, ids) = play(&format!(
+            "Damage(Global.e, Host Player, 60); Wait(0.05, Ignore Condition); {between} \
+             Damage(Global.e, Null, 60); Wait(0.05, Ignore Condition); Global.h = Health(Global.e); \
+             Heal(Global.e, Null, 20); Wait(0.05, Ignore Condition); \
+             Global.res = Health(Global.e) - Global.h;"
+        ));
+        assert_eq!(res, want, "{between}");
+        assert!(
+            ids.iter().any(|i| i == "world.heal-amount-other"),
+            "{ids:?}"
+        );
+    }
     // A hero not read.
     let genji = "Start Forcing Player To Be Hero(Global.e, Hero(Genji));";
     let (n, ids) = healed(genji, [E, HOST, "Null"], 60, 0.05);
@@ -197,4 +226,43 @@ fn set_player_health_keeps_a_player_alive_and_does_not_revive() {
         text(E)
     ));
     assert_eq!(res.trim_matches('"'), "0 / 0", "S3");
+}
+
+/// Seconds from a `Kill` of `Global.a` until it is alive again, rounded.
+fn respawned_after(set: &str) -> String {
+    let (res, ids) = play(&format!(
+        "{set} Wait(1, Ignore Condition); Kill(Global.a, Null); Global.h = Total Time Elapsed; \
+         Wait(0.1, Ignore Condition); Wait Until(Is Alive(Global.a), 20); \
+         Global.res = Round To Integer((Total Time Elapsed - Global.h) * 1000, To Nearest);"
+    ));
+    assert!(
+        ids.iter().any(|i| i.starts_with("world.respawn-")),
+        "{ids:?}"
+    );
+    res
+}
+
+#[test]
+fn a_player_respawns_when_the_game_does() {
+    for (row, set, want) in [
+        ("B0", "", "10096"),
+        ("B1", "Set Respawn Max Time(Global.a, 1);", "2032"),
+        ("B2", "Set Respawn Max Time(Global.a, 6);", "4032"),
+    ] {
+        assert_eq!(respawned_after(set), want, "{row}");
+    }
+}
+
+#[test]
+fn disabled_respawning_holds_a_player_until_enabled() {
+    // B3 and B4. The game took 2,096 ms from the enabling; here 2,032 is
+    // the delay, 64 ms less.
+    let (res, _) = play(
+        "Set Respawn Max Time(Global.a, 3); Wait(1, Ignore Condition); Kill(Global.a, Null); \
+         Wait(0.1, Ignore Condition); Disable Built-In Game Mode Respawning(Global.a); \
+         Wait(5, Ignore Condition); Global.got = Is Alive(Global.a); Global.h = Total Time Elapsed; \
+         Enable Built-In Game Mode Respawning(Global.a); Wait Until(Is Alive(Global.a), 20); \
+         Global.res = Array(Global.got, Total Time Elapsed - Global.h > 2, Total Time Elapsed - Global.h < 2.1);",
+    );
+    assert_eq!(res, "{False, True, True}");
 }
