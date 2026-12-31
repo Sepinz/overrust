@@ -212,7 +212,9 @@ pub enum Order {
     /// after a wait started two global rules and a player rule, listed
     /// global, player, global, and they ran global, global, player. With
     /// one player in game; more players, and when a conditional wait
-    /// resumes, not checked.
+    /// resumes, not checked. e22.ow R1 (2026-12-31) read otherwise: the
+    /// player rule ran a tick after the write, before the writer's next
+    /// wait ended. One row is too little to choose another order by.
     #[default]
     ResumedFirst,
     /// All rules in list order, a resumed wait in its rule's place (the
@@ -1320,11 +1322,13 @@ where
                     }
                     sim.schedule(inst);
                     sim.start_threads(&mut started);
+                    sim.run_started(&mut started, 0);
                     if sim.stop.is_some() {
                         break 'rules;
                     }
                 }
             }
+            // Those that waited go on after every other rule.
             let mut i = 0;
             while i < started.len() && sim.stop.is_none() {
                 let (_, t) = &mut started[i];
@@ -1334,6 +1338,7 @@ where
                     i += 1;
                 }
                 sim.start_threads(&mut started);
+                i -= sim.run_started(&mut started, i);
             }
             sim.cost.peak_actions = sim.cost.peak_actions.max(sim.tick_actions);
             sim.cost.peak_values = sim.cost.peak_values.max(sim.tick_values);
@@ -1967,6 +1972,7 @@ where
                     inst.thread = Some(t);
                 }
                 self.start_threads(started);
+                self.run_started(started, 0);
             } else {
                 inst.thread = Some(t);
             }
@@ -2439,6 +2445,31 @@ where
             return Turn::Waiting;
         }
         self.run(t)
+    }
+
+    /// Runs the rules the last turn started, and those they start, right
+    /// after it (`sched.start-rule`). Gives how many of the first `below`
+    /// ended and were removed.
+    fn run_started(&mut self, started: &mut Vec<(usize, Thread)>, below: usize) -> usize {
+        let mut i = 0;
+        let mut removed = 0;
+        while i < started.len() && self.stop.is_none() {
+            let t = &mut started[i].1;
+            // Begun this tick and not run yet: one that waited goes on at
+            // the end of the tick.
+            if t.slept != self.tick || t.wake > self.tick {
+                i += 1;
+                continue;
+            }
+            if self.resume(t) == Turn::Done {
+                started.remove(i);
+                removed += usize::from(i + removed < below);
+            } else {
+                i += 1;
+            }
+            self.start_threads(started);
+        }
+        removed
     }
 
     /// `Start Rule` requests made during the last turn.

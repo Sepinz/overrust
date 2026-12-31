@@ -348,8 +348,9 @@ something contradicted or unknown, so such a test cannot pass by
 accident in CI. Where the doubt is the schedule, strict mode runs the
 test again under the alternatives: all rules in list order, and player
 rules before global rules, when it relied on their order
-(`sched.order-mixed`; the default, derived from Q2, resumes the waits
-that end first, then runs global rules, then player rules), conditions that read
+(`sched.order-mixed`; the default, from Q2, resumes the waits that end
+first, then runs global rules, then player rules; a reading of 2026-12-31 had
+a player rule run a tick later than that), conditions that read
 sampled values re-checked only every 4 ticks when it relied on when
 they see a change (`cond.sampled`, `cond.volatile`; the game saw about a
 quarter of the rises of `Position Of`). A test with players in its world
