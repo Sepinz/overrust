@@ -1,7 +1,7 @@
 # Status
 
 _Last updated: 2027-01-01, for 1.0.0-rc.10: programs that were wrong in the
-game without a word, the simulator's order of rules, packages and library
+game, the simulator's order of rules, packages and library
 parts ([qualification/v1.0.0-rc.10.md](qualification/v1.0.0-rc.10.md)).
 1.0.0-rc.9 (2026-12-25) was the second Phase III release, with smaller output at every goal, the debugger, the
 simulator and warnings
@@ -391,8 +391,10 @@ counter live across a recursive call in the loop is now E0464
     before later changes: +0.28% at 300 s, one program +3.80% at 60 s,
     in-repo at most +31.2% (`tests/behaviour/checks.ovr`), probes written for
     it +20.3%. See [optimisation.md](optimisation.md). These work figures are
-    from the simulator's rule order before 2027-01-01 and are to be measured
-    again ([erratum](qualification/errata-rule-order-work.md)).
+    from the simulator's rule order before 2027-01-01
+    ([erratum](qualification/errata-rule-order-work.md)). In the corrected
+    simulator, 1.0.0-rc.10 over 60 s: corpus +0.048% summed, 30 of 42 programs
+    more, the worst +0.66%; in-repo 79 of 152 more.
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an

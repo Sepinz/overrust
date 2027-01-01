@@ -71,8 +71,8 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 
 > [!NOTE]
 > **[1.0.0-rc.10](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.10)
-> is a release candidate.** Programs that were wrong in the game without a
-> word are fixed or refused, the simulator follows the game's order of rules,
+> is a release candidate.** Programs that were wrong in the game, most without
+> a warning, are fixed or refused, the simulator follows the game's order of rules,
 > packages keep their locked versions, and the library has clocks, stages and
 > scoreboards. 1.0.0-rc.9 (2026-12-25) brought
 > smaller output at every goal, a debugger that shows the right values, a
@@ -347,11 +347,11 @@ Things to know before you rely on it:
   now outlines repeated code, 2.2 times slower.
 * **`--goal size` may add work:** it puts elements first and keeps no
   bound on the work it adds. Against the default goal, on the corpus, summed:
-  +0.40% over 60 s and +0.27% over 300 s; one program +3.5% over 60 s. Small
-  in-repo test programs do up to +88.4% (`tests/behaviour/fields_v03.ovr`,
-  300 s), and 71 of 139 do more (1.0.0-rc.9, 2026-12-25, counted with the
-  [old order of rules](docs/qualification/errata-rule-order-work.md)). On 2026-12-19 the
-  most was +31.2%, and +20.3% in probes written for it.
+  +0.05% over 60 s, 30 of 42 programs more, the worst +0.66% (1.0.0-rc.10,
+  2027-01-01, in the corrected simulator). Small in-repo test programs can do
+  far more: 79 of 152 do more, and with the
+  [old order of rules](docs/qualification/errata-rule-order-work.md) the worst
+  had +88.4% (`tests/behaviour/fields_v03.ovr`, 300 s, 1.0.0-rc.9).
   Measure a size build with `overrust cost --seconds 300` before shipping it
   ([docs/optimisation.md](docs/optimisation.md)).
 * **`--goal size` and tests:** in a mode near the 128-subroutine limit,
