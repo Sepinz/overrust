@@ -69,9 +69,11 @@ version may change the language.
 * **The simulator treats values of unlike kinds as the game does.** Read in
   the game (2026-12-31): an array is not equal to a number (`[5, 6] == 5` was
   true here) and counts as true only if its first element does; `true` equals
-  a player, hero, team, text or vector that counts as true; a player, team or
-  vector used as a number is 0; and `distance_between` with a number, bool,
-  null or text first gives that value back. Tests, `simulate` and the
+  a player, hero, team, text or vector that counts as true; and a player, team or
+  vector used as a number is 0. Read on 2027-01-01: beside a number, a position
+  or player counts as 0 in `distance_between` and `vector_towards`, so
+  `vector_towards` from 5 to a position is the number -5; and `teleport` to a
+  number goes to (0, 0, 0). Tests, `simulate` and the
   debugger could differ from the game before. What a mode does is unchanged;
   default and speed output can differ slightly, because those choices use a
   simulated run.

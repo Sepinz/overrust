@@ -143,10 +143,16 @@ registry! {
         "e26.ow P1 (2026-12-31, two equal runs): `X Component Of` and `Y Component Of` a variable holding 5 were 0. No other number was read",
         "the X or Y component of a number was 0";
     DISTANCE_FROM_NUMBER = "num.distance-from-number", Derived,
-        "e26.ow P1 to P3 and e28 V1, V2 (2026-12-31, equal in all runs): `Distance Between` of a variable holding 5 and (5, 0, 0) was 5; of 0, Null (also written out), True and the text 5 to (3, 4, 0) it was 0, 0, 1 and 0; of the text 5 to the origin 0. One reading fits them all: the first argument comes back as a number. No other values were read, nor any of them as the second argument",
-        "`Distance Between` with a number, Bool, Null or text as its first argument gave that value as a number, whatever the second";
+        "e37.ow A1 to A9 (2027-01-01, two equal runs), the numbers in variables: `Distance Between` of (3, 4, 0) and 0 was 0, of (3, 4, 0) and 7 7, of 0 and 0 0, of 5 and 7 2, of -5 and (3, 4, 0) 5, of a bot and 0, either way round, 0. e26.ow P1 to P3 and e28 V1, V2 (2026-12-31, equal in all runs), the value first and a position second: 5 gave 5, 0 and Null (also written out) 0, True 1, the text 5 0. One reading fits every row: a position or player beside a number counts as 0. Not read: Null, a Bool or text as the second argument, or beside another number",
+        "`Distance Between` with a number, Bool, Null or text on either side was the difference of the two as numbers, without its sign, a position or player counting as 0";
+    TOWARDS_NUMBER = "num.towards-number", Derived,
+        "e37.ow B1 to B6 (2027-01-01, two equal runs), the numbers in variables: `Vector Towards` from 0 to (3, 4, 0) was 0, from 5 to (3, 4, 0) -5, from (3, 4, 0) to 0 0 and to 7 7, from 5 to 7 2, from a bot to 0 0. One reading fits every row: the second minus the first, a position or player beside a number counting as 0. Not read: Null, a Bool or text on either side",
+        "`Vector Towards` with a number, Bool, Null or text on either side was a number: the second minus the first, a position or player counting as 0";
+    TELEPORT_TO_NUMBER = "num.teleport-to-number", Measured,
+        "e37.ow C2, C3 (2027-01-01, two equal runs): `Teleport` of a bot to a variable holding 0, and to one holding 5, put it at (0, 0, 0), where one to (0, 0, 0) did. No other number was read",
+        "`Teleport` to a number went to (0, 0, 0)";
     VECTOR_ARGUMENT = "num.vector-argument", Unknown,
-        "two forms were read (`num.component-of-number`, `num.distance-from-number`), and `Distance Between(hero, origin)` 0 (e26.ow P3), which fits; nothing else. The zero vector is taken from the components of 5",
+        "four forms were read (`num.component-of-number`, `num.distance-from-number`, `num.towards-number`, `num.teleport-to-number`), and `Distance Between(hero, origin)` 0 (e26.ow P3), which fits; nothing else. The zero vector is taken from the components of 5 and from the teleports",
         "a number, Bool, text, enum or entity given where a position or vector is expected was the zero vector";
     VECTOR_PLUS_NUMBER = "num.vector-plus-number", Measured,
         "num-a.ow Q1 (2026-12-13, game 2.26.0.0 - 155905.1, run 11), with v = (1, 2, 3): `v + 1` 1, `v - 1` -1, `1 + v` 1, `v + 0` 0, `v + True` 1, `v - True` -1, and the same through Modify (`w = v; w += 1` 1, `w += True` 1, `w -= True` -1); `v + (1, 1, 1)` and `v * 2` were vectors (control), and so was `v * True`. It repeats the low-confidence rows F1j and F1k of 2026-12-12",

@@ -190,6 +190,10 @@ where
             Value::Player(q) if act == Act::Teleport => {
                 self.world.get(usize::from(q)).map(|t| t.position)
             }
+            Value::Num(_) if act == Act::Teleport => {
+                self.rely(super::fidelity::TELEPORT_TO_NUMBER.dep());
+                Some([0.0; 3])
+            }
             _ => None,
         };
         if matches!(
