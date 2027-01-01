@@ -106,6 +106,10 @@ pub struct Options {
     pub stretches: bool,
     /// Build [`Compilation::debug`] (the debugger's view of variables).
     pub debug_info: bool,
+    /// Build of [`Compilation::debug`] only what tells apart the places a
+    /// shared statement runs for (`shared`, `in_place`). Unlike
+    /// [`Self::debug_info`], a test's build stays as it is without.
+    pub places: bool,
     /// Gives every local a Workshop variable of its own, with no sharing
     /// between locals or rules. A testing aid: a program must behave the
     /// same either way, which checks the live ranges slot sharing relies
@@ -156,6 +160,7 @@ impl Default for Options {
             simulate: None,
             stretches: false,
             debug_info: false,
+            places: false,
             isolate_locals: false,
             prices: None,
             translation: None,
@@ -302,7 +307,7 @@ pub struct Compilation {
     /// What the static analysis looked at.
     pub analysis: analysis::Summary,
     /// Names in scope and where their values are, with
-    /// [`Options::debug_info`].
+    /// [`Options::debug_info`] (or a part of it: [`Options::places`]).
     pub debug: Option<debuginfo::DebugInfo>,
     /// What each package costs, the program first; empty for a program
     /// without dependencies.
@@ -706,9 +711,17 @@ fn compile_full(
             &mut diags,
         );
     }
-    let debug = opts
-        .debug_info
-        .then(|| debuginfo::build(&lowered, &ast, &int, &prog, &pooled.moved()));
+    let debug = if opts.debug_info {
+        Some(debuginfo::build(
+            &lowered,
+            &ast,
+            &int,
+            &prog,
+            &pooled.moved(),
+        ))
+    } else {
+        opts.places.then(|| debuginfo::places(&prog))
+    };
     let (output, lines) = emit_in_language(&prog, counts.elements, opts.emit, &mut diags);
     timings.emit = t.elapsed();
     let kept_text = (opts.account && !output.is_empty()).then(|| output.clone());
@@ -1638,7 +1651,7 @@ fn optimize_ir(
     size_outlines: bool,
     weigh: bool,
 ) -> Option<overrust_workshop::Program> {
-    prog.shared = opts.debug_info.then(Default::default);
+    prog.shared = (opts.debug_info || opts.places).then(Default::default);
     let tail = match prog.mode_rules {
         Some(n) if n <= prog.rules.len() => prog.rules.split_off(n),
         _ => Vec::new(),

@@ -271,16 +271,25 @@ pub(crate) fn build(
         bodies,
         writes: crate::debugwrites::writes(l, prog),
         handed: crate::debugwrites::handed(l),
-        in_place: (prog.in_place.iter())
-            .filter_map(|(from, to)| Some((from.index()? as u32, to.index()? as u32)))
-            .collect(),
-        shared: prog.shared.clone().unwrap_or_default(),
         enums: vis.enums.clone(),
         items: items(ast, int),
         struct_vars: vis.struct_vars.clone(),
         continues: continues(ast),
         state: declared_state(l, int),
         spills: spills(l, int),
+        ..places(prog)
+    }
+}
+
+/// Only what tells apart the places a statement of the output runs for
+/// ([`crate::Options::places`]).
+pub(crate) fn places(prog: &Program) -> DebugInfo {
+    DebugInfo {
+        in_place: (prog.in_place.iter())
+            .filter_map(|(from, to)| Some((from.index()? as u32, to.index()? as u32)))
+            .collect(),
+        shared: prog.shared.clone().unwrap_or_default(),
+        ..DebugInfo::default()
     }
 }
 

@@ -1134,3 +1134,43 @@ fn first() {{
         assert_eq!(at.line > second, r.test.name == "second", "{at:?}");
     }
 }
+
+/// So where the size goal makes a function a subroutine, whose body is
+/// then a place of its own: a build with debug information does not.
+#[test]
+fn a_failure_in_a_function_made_a_subroutine_names_the_place_that_ran() {
+    let show = "    big_message(all_players(), format!(\"b1 {}\", h));\n";
+    let src = format!(
+        "global g: Number = 0;
+global h: Number = 0;
+global go: Number = 0;
+fn help() {{
+{show}}}
+rule \"r1\" when go == 1 {{
+    if g > 3 {{
+    }}
+    help();
+{show}}}
+rule \"r5\" when go == 5 {{
+    help();
+}}
+#[test]
+fn five() {{
+    go = 5;
+    wait(0.2);
+    assert(g < -5);
+}}
+"
+    );
+    let opts = Options {
+        goal: Goal::Size,
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", &src, opts);
+    let ran = run_all(&c, &RUN, opts, &|o| Ok(compile_str("t.ovr", &src, o)));
+    let Verdict::Failed { trace, .. } = &ran[0].verdict else {
+        panic!("passed");
+    };
+    let last = trace.last().unwrap();
+    assert!(last.contains("[t.ovr:5"), "{last}");
+}

@@ -33,6 +33,9 @@ use calls::Calls;
 /// Actions on the game shown before a failure.
 const TRACE: usize = 8;
 
+/// How a rule of statements shared between places starts in the output.
+const SHARED_RULE: &str = "rule(\"_outline";
+
 /// Where something happened in the source.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Place {
@@ -90,8 +93,8 @@ pub fn world(t: &TestInfo, o: &RunOptions) -> Config {
 
 /// Runs one compiled test (`c`, compiled with `Options::test`): its
 /// verdict, and what the simulator relied on to reach it. With
-/// `Options::debug_info`, what statements shared between places did is
-/// told of the place they ran for; else of the first.
+/// `Options::places`, what statements shared between places did is told of
+/// the place they ran for; where that is not known, of none.
 pub fn run_one(
     c: &Compilation,
     sm: &SourceMap,
@@ -123,6 +126,7 @@ pub fn run_one(
     let cfg = world(t, o);
     let lines = SourceLines::new(c, sm);
     let index = LineIndex::new(text);
+    let shared = shared_lines(text);
     let map = c.debug.is_some().then(|| DebugMap::new(c, sm, &p));
     let run = |cfg: &Config| match map {
         Some(_) => calls::simulate(&p, cfg, rule),
@@ -133,12 +137,14 @@ pub fn run_one(
     };
     let (out, ended, calls) = run(&cfg);
     let at = |src: Src, frames: &[(usize, usize)]| -> Option<Place> {
-        if let (Some(map), Some(last)) = (&map, frames.last())
-            && map.is_shared(last.0)
-        {
+        let ran = map.as_ref().zip(frames.last());
+        if let Some((map, _)) = ran.filter(|(map, last)| map.is_shared(last.0)) {
             return shared_place(map, &lines, frames);
         }
         let line = index.line(p.origin_of(src)?.span.lo);
+        if ran.is_none() && shared.iter().any(|r| r.contains(&line)) {
+            return None;
+        }
         let chain = lines.chain(line);
         let inner = chain.first()?;
         Some(Place {
@@ -469,6 +475,21 @@ fn shared_place(map: &DebugMap, lines: &SourceLines, frames: &[(usize, usize)]) 
     })
 }
 
+/// The lines of the output with statements shared between places.
+fn shared_lines(text: &str) -> Vec<std::ops::Range<u32>> {
+    let mut out: Vec<std::ops::Range<u32>> = Vec::new();
+    for (l, line) in (0..).zip(text.lines()) {
+        if line.starts_with(SHARED_RULE) {
+            out.push(l..u32::MAX);
+        } else if line.starts_with("rule(")
+            && let Some(r) = out.last_mut().filter(|r| r.end == u32::MAX)
+        {
+            r.end = l;
+        }
+    }
+    out
+}
+
 /// The build of a failed test again, with what tells the places of its
 /// shared statements apart. `None`: it shares none.
 fn placed(
@@ -476,11 +497,9 @@ fn placed(
     opts: Options,
     compile: &dyn Fn(Options) -> Result<(Compilation, SourceMap), String>,
 ) -> Option<(Compilation, SourceMap)> {
-    c.output
-        .as_ref()
-        .filter(|t| t.contains("rule(\"_outline"))?;
+    c.output.as_ref().filter(|t| !shared_lines(t).is_empty())?;
     let again = compile(Options {
-        debug_info: true,
+        places: true,
         ..opts
     });
     again.ok().filter(|(d, _)| d.output == c.output)
