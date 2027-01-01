@@ -1,0 +1,43 @@
+# Erratum: simulated work measured before 2027-01-01
+
+**The fault.** Every simulator up to and including phase3/dev `2b49cdfc`, and
+so every release up to 1.0.0-rc.9, ran the rules of a tick in an order the
+game does not use. It resumed the waits that end, then ran the global rules,
+then the player rules, and ran a rule begun by Start Rule right after the one
+that began it. Read in the game (e22.ow 2026-12-31; e35, e36 and e38.ow
+2027-01-01), a tick runs the player rules and then the global rules, each in
+list order, and a started rule at its own place (`sched.order-mixed`,
+`sched.start-rule` in [fidelity.md](../fidelity.md)).
+
+**What it can change.** In which tick a rule runs and how often, and so every
+count of simulated work, every comparison of two outputs by their simulated
+work, and the choices the compiler makes from a simulated run (at the default
+and speed goals, and where the size goal weighs one).
+
+**How to read an old figure.** As what the simulator of its day counted. The
+figures are kept as written and are not corrected in place; none of them is
+evidence for the corrected simulator until it is measured again. Do not
+compare an old figure with a new one.
+
+## Superseded, or to be measured again
+
+| Where | What |
+|---|---|
+| [optimisation.md](../optimisation.md) | every row and sentence on work, in the sections on outlining, hoisting, the size goal, filter-split, De Morgan, condition order and needless temporaries |
+| [STATUS.md](../STATUS.md) | the work of `--goal size` and of `condition-order` |
+| [overpy.md](../overpy.md) | "Simulated actions per second" and both "Values evaluated per second" rows. Both compilers' outputs ran in the same simulator, so neither was favoured knowingly; the ratios still need measuring again |
+| CHANGELOG.md | the work figures of every entry up to 1.0.0-rc.9 |
+| `v0.4.0.md`, `v0.5.0.md`, `v0.6.0.md`, `v0.9.0.md`, `v1.0.0-rc.*.md`, `phase2-*.md` in this folder | work per second, "less work" and "no more work" |
+| [size-study.md](../research/phase3/size-study.md), [scaling-profile.md](../research/phase3/scaling-profile.md), the two friction reports and the migration study in `docs/research/phase3`, [late-profile.md](../design/late-profile.md) | work figures, and how long a profile must run |
+| `overrust cost --prices` tables, [phase2-load2-refit.md](phase2-load2-refit.md) | the load readings are the game's and stand; the simulated work they were fitted against is to be reassessed. The tables stay opt-in and unvalidated |
+
+"The same behaviour" between two outputs was judged with both in one
+simulator of the old order. It stands as a regression result for that order.
+
+## Not affected
+
+Compile time, peak memory, element, variable, subroutine and rule counts (they
+are the sizes of the texts those compilers really wrote), import results, load
+readings taken in the game, and all other in-game readings. One is void for a
+reason of its own: schedule.ow Q2 and Q3
+([note](../../verify/schedule-observed.txt)).

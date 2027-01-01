@@ -497,6 +497,15 @@ pub(crate) fn fractional_index(raw: f64) -> f64 {
     raw.round()
 }
 
+/// `b - a` when either is a number (or a Bool, Null or a text, which count
+/// as one), a position or player beside it counting as 0: what `Vector
+/// Towards` gives then, and, without its sign, `Distance Between`
+/// (`num.towards-number`, `num.distance-from-number`).
+fn beside_number(a: &Value, b: &Value) -> Option<f64> {
+    let counts = |v: &Value| v.is_numeric() || matches!(v, Value::Str(_));
+    (counts(a) || counts(b)).then(|| b.to_num() - a.to_num())
+}
+
 fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
@@ -1469,22 +1478,29 @@ where
                 }
                 Value::num(self.as_vec(&v)[k])
             }
-            Op::Distance => {
-                let a = self.arg(args, 0, ev);
-                if a.is_numeric() || matches!(a, Value::Str(_)) {
-                    self.vec_arg(args, 1, ev);
-                    self.rely(super::fidelity::DISTANCE_FROM_NUMBER.dep());
-                    return Value::num(a.to_num());
+            Op::Distance | Op::Towards => {
+                let length = matches!(op, Op::Distance);
+                let (a, b) = (self.arg(args, 0, ev), self.arg(args, 1, ev));
+                if let Some(d) = beside_number(&a, &b) {
+                    self.rely(if length {
+                        super::fidelity::DISTANCE_FROM_NUMBER.dep()
+                    } else {
+                        super::fidelity::TOWARDS_NUMBER.dep()
+                    });
+                    return Value::num(if length { d.abs() } else { d });
                 }
-                let a = self.as_vec(&a);
-                let b = self.vec_arg(args, 1, ev);
-                Value::num(len3(sub3(b, a)))
+                let (a, b) = (self.as_vec(&a), self.as_vec(&b));
+                let d = sub3(b, a);
+                if length {
+                    Value::num(len3(d))
+                } else {
+                    Value::vector(d)
+                }
             }
-            Op::Towards | Op::Direction | Op::Dot | Op::Cross => {
+            Op::Direction | Op::Dot | Op::Cross => {
                 let a = self.vec_arg(args, 0, ev);
                 let b = self.vec_arg(args, 1, ev);
                 match op {
-                    Op::Towards => Value::vector(sub3(b, a)),
                     Op::Direction => Value::vector(norm3(sub3(b, a))),
                     Op::Dot => Value::num(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]),
                     _ => Value::vector([

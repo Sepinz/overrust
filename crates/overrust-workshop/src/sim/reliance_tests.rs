@@ -312,18 +312,29 @@ fn conditions_on_values_that_are_no_bool_or_number_are_recorded() {
 fn a_number_where_a_vector_is_expected_is_recorded() {
     let distance = "Global.a = 3; Global.b = Distance Between(Global.a, Vector(0, 0, 0));";
     let second = "Global.a = 3; Global.b = Distance Between(Vector(1, 0, 0), Global.a);";
+    let towards = "Global.a = 3; Global.b = Vector Towards(Vector(1, 0, 0), Global.a);";
     let x = "Global.a = 3; Global.b = X Component Of(Global.a);";
-    let vectors = "Global.b = Distance Between(Vector(1, 0, 0), Vector(0, 0, 0));";
+    let vectors = "Global.b = Distance Between(Vector(1, 0, 0), Vector(0, 0, 0)); \
+        Global.b = Vector Towards(Vector(1, 0, 0), Vector(0, 0, 0));";
     check(
         "num.vector-argument",
         Evidence::Unknown,
-        &[second, "Global.a = 3; Global.b = Z Component Of(Global.a);"],
-        &[distance, x, vectors],
+        &[
+            "Global.a = 3; Global.b = Z Component Of(Global.a);",
+            "Global.a = 3; Global.b = Direction Towards(Vector(1, 0, 0), Global.a);",
+        ],
+        &[distance, second, towards, x, vectors],
     );
     check(
         "num.distance-from-number",
         Evidence::Derived,
-        &[distance],
+        &[distance, second],
+        &[towards, vectors],
+    );
+    check(
+        "num.towards-number",
+        Evidence::Derived,
+        &[towards],
         &[second, vectors],
     );
     check(

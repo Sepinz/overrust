@@ -681,18 +681,17 @@ fn strict(src: &str) -> (String, bool) {
 
 #[test]
 fn a_plain_run_says_that_strict_may_fail_only_what_it_can_settle() {
-    // The order of the two rules is doubtful, and changes no verdict here.
-    let order = format!(
-        "{ORDER}#[test]\nfn either() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert_eq(a, 5);\n}}\n"
-    );
-    let (r, ok) = report(&order, None);
-    assert!(ok && r.contains("sched.order-mixed"), "{r}");
+    // When the game sees the time pass is doubtful, and changes no verdict.
+    let time = "global a: Number = 0;\nrule \"late\" when total_time_elapsed() > 2 { a = 5; }\n\
+        #[test]\nfn either() { wait(3); assert_eq(a, 5); }\n";
+    let (r, ok) = report(time, None);
+    assert!(ok && r.contains("cond.volatile"), "{r}");
     assert!(
         r.contains("`overrust test --fidelity strict` may fail it"),
         "{r}"
     );
     // Strict passes it, and does not say that it fails.
-    let (r, ok) = strict(&order);
+    let (r, ok) = strict(time);
     assert!(ok, "{r}");
     assert!(!r.contains("--fidelity strict"), "{r}");
     // No alternative schedule settles this one.
@@ -703,25 +702,14 @@ fn a_plain_run_says_that_strict_may_fail_only_what_it_can_settle() {
     );
 }
 
+/// The order of player and global rules was read in game: the player rule
+/// runs first, and strict has no other order to try.
 #[test]
-fn strict_fails_a_test_whose_verdict_changes_with_the_rule_order() {
+fn a_player_rule_runs_before_a_global_rule_started_with_it() {
     let src = format!(
-        "{ORDER}#[test]\nfn listed() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert_eq(b, 0);\n}}\n"
+        "{ORDER}#[test]\nfn order() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert_eq(b, 5);\n}}\n"
     );
     passes(&src);
-    let (r, ok) = strict(&src);
-    assert!(!ok, "{r}");
-    assert!(
-        r.contains("fails when player rules run before global rules"),
-        "{r}"
-    );
-}
-
-#[test]
-fn strict_passes_a_test_that_holds_in_either_rule_order() {
-    let src = format!(
-        "{ORDER}#[test]\nfn either() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert(b == 0 || b == 5);\n}}\n"
-    );
     let (r, ok) = strict(&src);
     assert!(ok, "{r}");
     // It still says what it relied on.

@@ -7,6 +7,11 @@ reading: until then, what each pass saves is not known, only what it
 does. `overrust --experimental help` lists the flags with what each still
 waits on. The plan is [design/v0.9-optimisation.md](design/v0.9-optimisation.md).
 
+> **Simulated work on this page was measured before 2027-01-01**, when the
+> simulator ran the rules of a tick in another order than the game does. The
+> figures are kept as written and marked below; what they are worth is in the
+> [erratum](qualification/errata-rule-order-work.md). Elements, compile times and in-game load readings stand.
+
 **Defaults since the promotion audit (2026-12-01):** `living-players`
 (O9) and `loop-builtins` (O6), the latter in a conservative form (see its
 section). Both are ordinary default passes: `--no-opt` turns them off
@@ -35,6 +40,9 @@ must rewrite and near misses it must leave alone. None changes when anything
 happens.
 
 ## `--goal size` outlines repeated sequences (P1b)
+
+> The work figures here are from the simulator's rule order before
+> 2027-01-01 and are to be measured again ([erratum](qualification/errata-rule-order-work.md)).
 
 `--goal size` runs `outline` (checks A10 and G1 to G10, passed in game;
 the guards below are what that evidence did not cover). Action
@@ -172,6 +180,9 @@ size` mode, and the property test in `src/outline/mod.rs`, which outlines
 random programs, inlines the calls back and requires the original.
 
 ### Hoisting is weighed after outlining
+
+> The work figures here are from the simulator's rule order before
+> 2027-01-01 and are to be measured again ([erratum](qualification/errata-rule-order-work.md)).
 
 Hoisting runs before outlining and prices a move by the elements of the
 rule it is made in. Under `--goal size` that could make the output larger
@@ -376,6 +387,9 @@ What a program's author may notice:
 
 ### The shorter forms under `--goal size`, as first measured
 
+> The work figures here are from the simulator's rule order before
+> 2027-01-01 and are to be measured again ([erratum](qualification/errata-rule-order-work.md)).
+
 On the 48 corpus programs `--goal size` was then 3.74% (21,825 elements)
 smaller than the default goal, against 3.00% before; none is larger; the
 default goal's output is byte for byte what it was. The figures and the
@@ -384,6 +398,9 @@ That section put the change in work at under 0.03%; measured over longer
 runs it is more, and the size goal keeps no bound on it (next section).
 
 ## What `--goal size` trades for elements
+
+> The work figures here are from the simulator's rule order before
+> 2027-01-01 and are to be measured again ([erratum](qualification/errata-rule-order-work.md)).
 
 `--goal size` puts elements first. It takes every saving of elements that
 keeps the program's behaviour, the Workshop's limits (elements, rules,
@@ -517,6 +534,9 @@ from another variable is not counted.
 
 ### `--goal speed`: filter by the first operand (filter-split)
 
+> The work figures here are from the simulator's rule order before
+> 2027-01-01 and are to be measured again ([erratum](qualification/errata-rule-order-work.md)).
+
 ```
 before: Filtered Array(X, A && B)          Is True For Any(X, A && B)
 after:  Filtered Array(Filtered Array(X, A), B)
@@ -562,6 +582,9 @@ another program. No other goal runs it: the default goal's output is
 byte for byte what it was (48 corpus and 159 in-repo programs).
 
 ### `--goal size`: one condition per operand of `!(a || b)` (De Morgan)
+
+> The work figures here are from the simulator's rule order before
+> 2027-01-01 and are to be measured again ([erratum](qualification/errata-rule-order-work.md)).
 
 A rule condition `!(a || b || ..)` (written `Or(..) == False`) becomes
 one condition per operand, each negated as `Skip If` negates it
@@ -616,6 +639,9 @@ also simulates such a program against its input). A program within the
 limit is made at the default goal exactly as before.
 
 ### `condition-order` decides over 60 s
+
+> The work figures here are from the simulator's rule order before
+> 2027-01-01 and are to be measured again ([erratum](qualification/errata-rule-order-work.md)).
 
 `--experimental condition-order` now profiles the program over the 60 s
 `overrust cost` measures (the late profile's length, under its size cap;
@@ -783,6 +809,9 @@ specification of the guards, with the defects it reported (a write in an
 
 ### Every goal (2026-12-23)
 
+> The work figures here are from the simulator's rule order before
+> 2027-01-01 and are to be measured again ([erratum](qualification/errata-rule-order-work.md)).
+
 Measured against 0af83876 on 447 in-repo files, those whose output
 changes (work: actions and a quarter of the values, 60 s in four worlds):
 
@@ -823,6 +852,9 @@ What a program's author may notice:
   watched variables above.
 
 ### As `--goal size`'s own (2026-12-20)
+
+> The work figures here are from the simulator's rule order before
+> 2027-01-01 and are to be measured again ([erratum](qualification/errata-rule-order-work.md)).
 
 Measured against 30e4938f (2026-12-20), whose output is f8f703eb's:
 

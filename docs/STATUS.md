@@ -323,6 +323,8 @@ counter live across a recursive call in the loop is now E0464
   profiles count only the checks the game makes (the strict on-change
   model, check A19s), which changes its decision for 127 of about 3,650
   reordered rules ([qualification](qualification/phase2-condition-order-strict.md)).
+  These counts, too, are to be measured again
+  ([erratum](qualification/errata-rule-order-work.md)).
 * Promoted to defaults on 2026-11-29, after checks A9 and A12 passed in
   game: `!is_alive(p)` → `Is Dead(p)` (and back), and `len(all_players(t))`
   with its living, dead and hero forms → `Number Of Players(t)` and the
@@ -376,7 +378,9 @@ counter live across a recursive call in the loop is now E0464
     most +88.4% (`tests/behaviour/fields_v03.ovr`, 300 s). On 2026-12-19,
     before later changes: +0.28% at 300 s, one program +3.80% at 60 s,
     in-repo at most +31.2% (`tests/behaviour/checks.ovr`), probes written for
-    it +20.3%. See [optimisation.md](optimisation.md).
+    it +20.3%. See [optimisation.md](optimisation.md). These work figures are
+    from the simulator's rule order before 2027-01-01 and are to be measured
+    again ([erratum](qualification/errata-rule-order-work.md)).
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an

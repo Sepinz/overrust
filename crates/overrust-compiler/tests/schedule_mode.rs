@@ -12,7 +12,7 @@ use numbers::keeping_numbers;
 use overrust_compiler::compile_str;
 use overrust_syntax::Diagnostics;
 use overrust_workshop::parse_workshop;
-use overrust_workshop::sim::{Config, Join, Schedule, Value, simulate};
+use overrust_workshop::sim::{Config, JOIN_DELAY_MEASURED, Join, Schedule, Value, simulate};
 use std::path::{Path, PathBuf};
 
 mod observed;
@@ -33,12 +33,13 @@ fn rows() -> Vec<(String, String, String)> {
     let mut d = Diagnostics::new();
     let p = parse_workshop(&compiled(), 0, &mut d);
     assert!(!d.has_errors(), "{:?}", d.list);
-    // Semantics test, not join timing; players present from the first tick.
-    // Q3 asks about Restart When True, not when the players join.
+    // The players join at the latest delay measured, as in the sitting of
+    // 2027-01-01, whose history showed that the rows had all run before the
+    // player was there.
     let cfg = Config {
         ticks: 600,
         schedule: Schedule {
-            join: Join::SameTick,
+            join: Join::After(JOIN_DELAY_MEASURED[1]),
             ..Schedule::default()
         },
         ..Config::default()
@@ -63,9 +64,10 @@ fn the_rows_show_what_the_simulator_predicts() {
     let labels: Vec<&str> = rows.iter().map(|r| &r.1[..3]).collect();
     assert_eq!(labels, ["Q1 ", "Q2 ", "Q3 "]);
     let status: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
-    // Q2 asks whether the rules run as listed; like the game (2026-12-09,
-    // 2026-12-10), the simulator runs the two global rules first
-    // (`Order::ResumedFirst`).
+    // Q2 asks whether the rules run as listed. Its write comes before the
+    // players do, so the global rules run first, and it says nothing of the
+    // order in one tick (`sched.order-mixed`); nor does Q3, whose gate moves
+    // before its rule begins, of Restart When True.
     assert_eq!(status, ["PASS", "FAIL", "PASS"], "{rows:?}");
     assert_eq!(
         rows[1].2,
@@ -73,7 +75,7 @@ fn the_rows_show_what_the_simulator_predicts() {
     );
 }
 
-/// Where the game disagreed: none since the simulator resumes waits first.
+/// Where the game disagreed: nowhere.
 const CONTRADICTIONS: &[observed::Contradiction] = &[];
 
 #[test]

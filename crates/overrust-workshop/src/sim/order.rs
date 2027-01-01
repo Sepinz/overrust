@@ -1,12 +1,10 @@
 //! Does an outcome depend on the order of global and player rules?
 //!
-//! Each tick the simulator resumes the waits that end in it, then checks
-//! the global rules and then the player rules, each in list order and
-//! each player rule for one player after another (`Order::ResumedFirst`,
-//! from schedule.ow Q2 with one player in game). The game's order of
-//! global rules is measured (check E9: list order), and so is the first
-//! tick's: the global rules' first pass runs before any player is present
-//! (`s1-init-order`). The rest is derived from one observation. When a global rule and a player rule use the
+//! Each tick the simulator runs the player rules, each for one player after
+//! another, and then the global rules, each kind in list order
+//! (e35, e36 and e38.ow, 2027-01-01). In the first
+//! tick the global rules' first pass runs before any player is present
+//! (`s1-init-order`). When a global rule and a player rule use the
 //! same variable in one tick after the first, and one of them writes it,
 //! the result may change with that order: the run records it as
 //! `sched.order-mixed`.

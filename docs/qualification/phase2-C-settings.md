@@ -229,6 +229,12 @@ So:
 * What A and B do not cover: hero switches, lists of heroes and maps,
   the `General` block, and any other setting or value. Only A's and
   B's lines are proven to import.
+* **Seen once, in English (2027-01-01)**: with Deathmatch the only mode,
+  the game's own copy wrote `Game Length In Minutes` and `Score To Win`
+  in the `General` block of `modes`. Pasted from there, the game dropped
+  both without a message; in the `Deathmatch` block it kept both.
+  OverRust copies a `settings` block as written, so it keeps the lines
+  where the copy has them, and does not warn.
 
 ## Tests
 
