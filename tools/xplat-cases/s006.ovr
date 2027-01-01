@@ -1,0 +1,75 @@
+global w: Number = 0;
+global x: Number = 0;
+global y: Number = 0;
+global z: Number = 0;
+rule "r0" {
+    wait(0.1);
+    let v1 = 1000 + w % 7;
+    w = (w + v1) % 50;
+    z = x - v1;
+    x = v1 * 2 + 1;
+    x = v1 * 2 + 1;
+    let v2 = 2000 + w % 7;
+    w = (w + v2) % 50;
+    z = x - v2;
+    x = v2 * 2 + 1;
+    x = v2 * 2 + 1;
+    w = v2 % 9;
+    let v3 = 3000 + w % 7;
+    w = (w + v3) % 50;
+    z = x - v3;
+    x = v3 * 2 + 1;
+    x = v3 * 2 + 1;
+    w = v3 % 9;
+}
+rule "r1" {
+    wait(0.2);
+    if w >= 0 {
+        let v4 = 4000 + w % 7;
+        w = (w + v4) % 50;
+        z = x - v4;
+        x = v4 * 2 + 1;
+        x = v4 * 2 + 1;
+    } else {
+        let v5 = 5000 + w % 7;
+        w = (w + v5) % 50;
+        z = x - v5;
+        x = v5 * 2 + 1;
+        x = v5 * 2 + 1;
+    }
+    let v6 = 6000 + w % 7;
+    w = (w + v6) % 50;
+    z = x - v6;
+    x = v6 * 2 + 1;
+    x = v6 * 2 + 1;
+    wait(0.1);
+    let v7 = 7000 + w % 7;
+    w = (w + v7) % 50;
+    z = x - v7;
+    x = v7 * 2 + 1;
+    x = v7 * 2 + 1;
+}
+rule "r2" {
+    wait(0.3);
+    let v8 = 8000 + w % 7;
+    w = (w + v8) % 50;
+    z = x - v8;
+    x = v8 * 2 + 1;
+    x = v8 * 2 + 1;
+    w = v8 % 9;
+    wait(0.1);
+    if w >= 0 {
+        let v9 = 9000 + w % 7;
+        w = (w + v9) % 50;
+        z = x - v9;
+        x = v9 * 2 + 1;
+        x = v9 * 2 + 1;
+    } else {
+        let v10 = 10000 + w % 7;
+        w = (w + v10) % 50;
+        z = x - v10;
+        x = v10 * 2 + 1;
+        x = v10 * 2 + 1;
+        w = v10 % 9;
+    }
+}

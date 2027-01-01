@@ -1,0 +1,6 @@
+// The simulator of the binary itself: a Set at -1 of what was read there gives 5 in element 0, a Modify 15. Both must pass in every BASE.
+global xs: Array<Number> = [];
+global i: Number = 0;
+global t: Number = 0;
+#[test] fn set_form() { xs = [10, 20, 30]; i = -1; t = xs[i]; wait(0.1); xs[i] = t + 5; assert_eq(xs[0], 5); assert_eq(xs.len(), 3); }
+#[test] fn modify_form() { xs = [10, 20, 30]; i = -1; xs[i] += 5; assert_eq(xs[0], 15); }

@@ -1,0 +1,46 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+
+#[subroutine(player)] fn f0() -> Number {
+    let mut v1 = feed;
+    if v1 > (v1 * 3 + 4) {
+    note(v1);
+    wait(0.5);
+    }
+    note(v1);
+    let s3 = Pair { x: v1, y: 3 };
+    v1 = s3.x;
+    let mut v4 = (v1 + v1);
+    let mut v5 = s3.y;
+    v4
+}
+#[subroutine(player)] fn f1() {
+    let mut v6 = feed;
+    note(3);
+    let s7 = Pair { x: (v6 * 2 + 2), y: 2 };
+    let l8 = [(s7.y + s7.y), s7.y];
+    for i9 in 0..1 {
+    wait(0.5);
+    let mut v10 = l8[1];
+    note(i9);
+    }
+}
+#[subroutine] fn f2() {
+    let mut v11 = feed;
+    wait(0.1);
+    wait(0.5);
+    let mut v12 = v11;
+    note(v11);
+    wait(0.3);
+    wait(0.1);
+}
+rule "r0"  {
+    wait(0.2);
+    let me = 100;
+    feed = me;
+    note(f0() + me * 1000);
+    wait(0.6);
+}

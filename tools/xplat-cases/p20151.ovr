@@ -1,0 +1,48 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+
+#[subroutine(player)] fn f0(p1: Number) -> Number {
+    let mut v2 = 3;
+    let mut v3 = p1;
+    let mut v4 = (v3 + v2);
+    let s5 = Pair { x: 7, y: 9 };
+    v4
+}
+#[subroutine] fn f1(p6: Number) -> Number {
+    note((p6 * 3 + 4));
+    wait(0.3);
+    wait(0.3);
+    p6
+}
+rule "r0" on each_player(team: Team2, player: All) {
+    wait(0.1);
+    let me = 100 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    for t0 in 0..2 {
+    feed = me;
+    note(f1(me) + me * 1000);
+    feed = me;
+    note(f1(me) + me * 1000);
+    }
+}
+rule "r1"  {
+    wait(0.9);
+    let me = 200;
+    for t1 in 0..2 {
+    feed = me;
+    note(f1(me) + me * 1000);
+    }
+}
+rule "r2" on each_player(team: All, player: All) {
+    wait(0.35);
+    let me = 300 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    for t2 in 0..2 {
+    feed = me;
+    note(f0(me) + me * 1000);
+    feed = me;
+    note(f0(me) + me * 1000);
+    wait(0.6);
+    }
+}

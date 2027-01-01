@@ -1,0 +1,65 @@
+global w: Number = 0;
+global x: Number = 0;
+global y: Number = 0;
+global z: Number = 0;
+rule "r0" {
+    wait(0.1);
+    let v1 = 1000 + w % 7;
+    z = x - v1;
+    z = x - v1;
+    z = x - v1;
+    y = y + v1;
+    z = x - v1;
+    x = v1 * 2 + 1;
+    x = v1 * 2 + 1;
+    let v2 = 2000 + w % 7;
+    z = x - v2;
+    z = x - v2;
+    z = x - v2;
+    y = y + v2;
+    z = x - v2;
+    x = v2 * 2 + 1;
+    x = v2 * 2 + 1;
+    if w >= 0 {
+        let v3 = 3000 + w % 7;
+        z = x - v3;
+        z = x - v3;
+        z = x - v3;
+        y = y + v3;
+        z = x - v3;
+        x = v3 * 2 + 1;
+        x = v3 * 2 + 1;
+    } else {
+        let v4 = 4000 + w % 7;
+        z = x - v4;
+        z = x - v4;
+        z = x - v4;
+        y = y + v4;
+        z = x - v4;
+        x = v4 * 2 + 1;
+        x = v4 * 2 + 1;
+        w = v4 % 9;
+    }
+}
+rule "r1" {
+    wait(0.2);
+    if w >= 0 {
+        let v5 = 5000 + w % 7;
+        z = x - v5;
+        z = x - v5;
+        z = x - v5;
+        y = y + v5;
+        z = x - v5;
+        x = v5 * 2 + 1;
+        x = v5 * 2 + 1;
+    } else {
+        let v6 = 6000 + w % 7;
+        z = x - v6;
+        z = x - v6;
+        z = x - v6;
+        y = y + v6;
+        z = x - v6;
+        x = v6 * 2 + 1;
+        x = v6 * 2 + 1;
+    }
+}

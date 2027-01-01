@@ -1,0 +1,58 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+
+#[subroutine(global)] fn f0() {
+    let mut v1 = feed;
+    note(v1);
+    note(v1);
+    let mut v2 = v1;
+    note(v2);
+    let l3 = [(v1 * 2 + 2), v1];
+    note(l3[0] + l3[1]);
+    let mut v4 = l3[0];
+    note(v4);
+    let l5 = [8, (v4 + v2)];
+    note(l5[0] + l5[1]);
+}
+#[subroutine] fn f1() {
+    let mut v6 = feed;
+    if (v6 / 5) % 2 == 0 {
+    v6 = v6;
+    }
+    note(v6);
+    note(v6);
+    let mut v8 = v6;
+    note(v8);
+}
+#[subroutine(player)] fn f2() {
+    let mut v9 = feed;
+    if (v9 / 5) % 2 == 0 {
+    if (v9 / 5) % 2 == 0 {
+    let s10 = Pair { x: 7, y: v9 };
+    note(s10.x + s10.y);
+    } else {
+    let l11 = [(v9 * 2 + 8), 8];
+    note(l11[0] + l11[1]);
+    wait(0.3);
+    }
+    f1();
+    note(8);
+    }
+    v9 = 5;
+    if (v9 / 5) % 2 != 0 {
+    for i12 in 0..1 {
+    f1();
+    }
+    f1();
+    wait(0.5);
+    }
+}
+rule "r0" on each_player(team: Team1, player: All) {
+    wait(0.5);
+    let me = 100 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    f1();
+}

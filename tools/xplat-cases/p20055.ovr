@@ -1,0 +1,16 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+
+#[subroutine(player)] fn f0(p1: Number, p2: Number) {
+    note((p1 + p1));
+}
+rule "r0" on each_player(team: Team1, player: All) {
+    wait(0.5);
+    let me = 100 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    f0((me * 2 + 6), me);
+    wait(0.2);
+}

@@ -1,0 +1,119 @@
+global g: Number = 0;
+global h: Number = 0;
+global l: Number = 0;
+global go: Number = 0;
+global me: Number = 0;
+global bad: Number = -1;
+
+rule "r1" when go == 1 {
+    me = 1;
+    l = l + 18;
+    set_objective_description(all_players(), format!("o3 {}", l));
+    small_message(all_players(), format!("s1 {}", g));
+    set_objective_description(all_players(), format!("o3 {}", l));
+    big_message(all_players(), format!("b2 {}", h));
+    if g > 3 {
+        set_objective_description(all_players(), format!("o3 {}", l));
+        small_message(all_players(), format!("s1 {}", g));
+        set_objective_description(all_players(), format!("o3 {}", l));
+        big_message(all_players(), format!("b2 {}", h));
+    }
+}
+
+rule "r2" when go == 2 {
+    me = 2;
+    l = l + 58;
+    set_objective_description(all_players(), format!("o3 {}", l));
+    small_message(all_players(), format!("s1 {}", g));
+    set_objective_description(all_players(), format!("o3 {}", l));
+    big_message(all_players(), format!("b2 {}", h));
+    h = h * 2 + 3;
+    small_message(all_players(), "plain1");
+}
+
+rule "r3" when go == 3 {
+    me = 3;
+    l = l + 82;
+    h = h * 2 + 3;
+    small_message(all_players(), "plain1");
+    set_objective_description(all_players(), format!("o3 {}", l));
+    small_message(all_players(), format!("s1 {}", g));
+    set_objective_description(all_players(), format!("o3 {}", l));
+    big_message(all_players(), format!("b2 {}", h));
+    l = l + 76;
+    set_objective_description(all_players(), format!("o3 {}", l));
+    small_message(all_players(), format!("s1 {}", g));
+    set_objective_description(all_players(), format!("o3 {}", l));
+    big_message(all_players(), format!("b2 {}", h));
+    h = h * 2 + 3;
+    small_message(all_players(), "plain1");
+}
+
+rule "r4" when go == 4 {
+    me = 4;
+    l = l + 83;
+    set_objective_description(all_players(), format!("o3 {}", l));
+    small_message(all_players(), format!("s1 {}", g));
+    set_objective_description(all_players(), format!("o3 {}", l));
+    big_message(all_players(), format!("b2 {}", h));
+    h = h * 2 + 3;
+    small_message(all_players(), "plain1");
+    if g > 3 {
+        set_objective_description(all_players(), format!("o3 {}", l));
+        small_message(all_players(), format!("s1 {}", g));
+        set_objective_description(all_players(), format!("o3 {}", l));
+        big_message(all_players(), format!("b2 {}", h));
+    }
+    wait(0.05);
+    l = l + 87;
+    set_objective_description(all_players(), format!("o3 {}", l));
+    small_message(all_players(), format!("s1 {}", g));
+    set_objective_description(all_players(), format!("o3 {}", l));
+    big_message(all_players(), format!("b2 {}", h));
+    h = h * 2 + 3;
+    small_message(all_players(), "plain1");
+    if g > 3 {
+        set_objective_description(all_players(), format!("o3 {}", l));
+        small_message(all_players(), format!("s1 {}", g));
+        set_objective_description(all_players(), format!("o3 {}", l));
+        big_message(all_players(), format!("b2 {}", h));
+    }
+}
+
+rule "r5" when go == 5 {
+    me = 5;
+    l = l + 69;
+    set_objective_description(all_players(), format!("o3 {}", l));
+    small_message(all_players(), format!("s1 {}", g));
+    set_objective_description(all_players(), format!("o3 {}", l));
+    big_message(all_players(), format!("b2 {}", h));
+    h = h * 2 + 3;
+    small_message(all_players(), "plain1");
+    l = l + 27;
+    set_objective_description(all_players(), format!("o3 {}", l));
+    small_message(all_players(), format!("s1 {}", g));
+    set_objective_description(all_players(), format!("o3 {}", l));
+    big_message(all_players(), format!("b2 {}", h));
+    h = h * 2 + 3;
+    small_message(all_players(), "plain1");
+}
+
+#[test]
+fn t0() {
+    wait(0.1);
+    go = 4;
+    wait(0.2);
+    go = 1;
+    wait(0.2);
+    assert(g > -5);
+}
+
+#[test]
+fn t1() {
+    wait(0.1);
+    go = 1;
+    wait(0.2);
+    go = 2;
+    wait(0.2);
+    assert(g < -5, "end");
+}

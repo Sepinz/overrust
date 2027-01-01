@@ -1,0 +1,31 @@
+global w: Number = 0;
+global x: Number = 0;
+global y: Number = 0;
+global z: Number = 0;
+fn f0(p0: Number) {
+    let v1 = 1000 + w % 7;
+    w = (w + v1) % 50;
+    w = (w + v1) % 50;
+    z = x - v1;
+    w = (w + v1) % 50;
+    y = y + v1;
+    y = p0;
+}
+rule "r0" {
+    wait(0.1);
+    f0(w + 3);
+}
+rule "r1" {
+    wait(0.2);
+    f0(w + 3);
+    wait(0.1);
+}
+rule "r2" {
+    wait(0.3);
+    let v2 = 2000 + w % 7;
+    w = (w + v2) % 50;
+    w = (w + v2) % 50;
+    z = x - v2;
+    w = (w + v2) % 50;
+    y = y + v2;
+}
