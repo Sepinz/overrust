@@ -1,7 +1,9 @@
 # Status
 
-_Last updated: 2026-12-25, for 1.0.0-rc.9 (released 2026-12-25): the second
-Phase III release, with smaller output at every goal, the debugger, the
+_Last updated: 2027-01-01, for 1.0.0-rc.10: programs that were wrong in the
+game without a word, the simulator's order of rules, packages and library
+parts ([qualification/v1.0.0-rc.10.md](qualification/v1.0.0-rc.10.md)).
+1.0.0-rc.9 (2026-12-25) was the second Phase III release, with smaller output at every goal, the debugger, the
 simulator and warnings
 ([qualification/v1.0.0-rc.9.md](qualification/v1.0.0-rc.9.md)).
 1.0.0-rc.8 (2026-12-24) was a corrective
@@ -40,6 +42,16 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
+* New in 1.0.0-rc.10: a list declared without a value starts empty; a method
+  on a struct made at the call, and `score_row` with a longer key, read the
+  right values; a constant typed `Any` no longer ends where the game refuses
+  it (or is E0536); E0550 refuses an element of a row written on several
+  players; `use kit::*` brings in `pub` items only; the simulator runs the
+  player rules and then the global rules of a tick, in list order, and heals,
+  compares and respawns as the game was read to; `overrust.lock` pins plain
+  tags and is not moved by other commands; nested calls compile in little
+  memory; `Clock`, `Stage`, `board_row`, `Spot`, `Group`, `Streak` and `Stack`
+  in the library (unstable), and a tutorial.
 * New in 1.0.0-rc.9 (Phase III, second release): every goal drops
   temporaries a program does not need and writes a 0 or 1 as `False` or
   `True` where the game was seen to read it as the number; `--goal size`
@@ -691,9 +703,9 @@ on either.
   what it does; and with `--goal size` a mode near the 128-subroutine
   limit can leave a test too few subroutines (E0476, where rc.4 ran it).
   `--goal size` compiles 2.2 times slower than in rc.4. They remain in
-  1.0.0-rc.9. (The one 1.0.0-rc.6 added, an enum-valued `match` refused in
+  1.0.0-rc.10. (The one 1.0.0-rc.6 added, an enum-valued `match` refused in
   an argument the game keeps evaluating, is gone: it is accepted.)
-* Limits of 1.0.0-rc.9: `--goal size` takes about 1.5 times as long to compile as
+* Limits of 1.0.0-rc.9 and 1.0.0-rc.10: `--goal size` takes about 1.5 times as long to compile as
   in 1.0.0-rc.8, summed over the 48 OverPy programs of the corpus that
   compile, since it builds a program in more than one way and keeps the
   smallest. A group of players is taken for one player wherever the source

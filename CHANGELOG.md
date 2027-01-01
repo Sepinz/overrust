@@ -10,7 +10,60 @@ order the game does not use. Those figures are kept as written and are to be
 measured again; elements, compile times and memory stand
 ([erratum](docs/qualification/errata-rule-order-work.md)).
 
-## [Unreleased]
+## [1.0.0-rc.10] - Unreleased
+
+Programs that were wrong in the game without a word, or that it refused to
+import, are fixed or refused; the simulator runs rules, heals and compares as
+the game was read to do; packages keep the versions they are locked to; and the
+library has more parts for a mode's clock, stages, scoreboard and effects. It
+has everything of 1.0.0-rc.9. How it was checked:
+[docs/qualification/v1.0.0-rc.10.md](docs/qualification/v1.0.0-rc.10.md).
+
+**Compile and paste a mode again** if it does one of these:
+
+* adds to a list that was declared without a value (`global xs: [Number];`):
+  the list begins with an extra 0;
+* uses `std::ui::score_row` with a key that reads the player more than once:
+  the number can be another player's;
+* calls a `&self` method on a struct made in the same expression, and the
+  method changes what the struct was made from.
+
+Two more need a change in the source: an element of a row written on several
+players at once gave all of them the first one's row, and is refused now
+(E0550); and a constant typed `Any` could make a mode the game refuses to
+import, which compiles to a form it takes or is refused (E0536).
+
+**What can stop working:**
+
+* **Private items of a package are private.** `use kit::*` brought them in too.
+  Most programs that used one stop compiling, with a message. **Where the name
+  also means something else, it now means that, without a message.**
+* `use zone::two;` for a file loaded by `mod zone;` is an error (E0510) also in
+  a program without packages. Remove the line.
+* E0550 and E0536, as above. W0116 warns where the target may be several
+  players, so `analyze --deny` and a CI check that allows no warnings can fail.
+* **A test can fail** that relied on the old simulator: a result of another
+  rule may come one tick later; a dead player respawns after 10.1 seconds and
+  not 2; an array is not equal to a number; a heal gives less just after
+  damage. So can `overrust test --fidelity strict`.
+* **`overrust.lock` gets version 2 where a package is pinned to a tag that is
+  no version** (`--tag beta`). OverRust up to 1.0.0-rc.9 refuses that file.
+  Other lockfiles stay as they are. A lockfile that cannot be read is an error
+  and is no longer written anew.
+* **Work figures of `overrust cost` cannot be compared with those of an older
+  version.** The simulator runs rules in another order and counts
+  `If-Then-Else` in full. Measure both outputs with one version.
+
+Of the 48 OverPy programs measured, in all:
+
+| Elements | rc.9 | rc.10 | |
+|---|---|---|---|
+| default goal | 576,804 | 576,493 | -0.05% |
+| `--goal speed` | 577,534 | 577,259 | -0.05% |
+| `--goal size` | 553,752 | 553,276 | -0.09% |
+
+The libraries marked unstable can change before 1.0. The figures in an entry
+compare with the build before that change, not with rc.9.
 
 ### Added
 

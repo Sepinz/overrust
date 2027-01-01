@@ -70,8 +70,11 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 </details>
 
 > [!NOTE]
-> **[1.0.0-rc.9](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.9)
-> is a release candidate (2026-12-25).** The second Phase III release:
+> **[1.0.0-rc.10](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.10)
+> is a release candidate.** Programs that were wrong in the game without a
+> word are fixed or refused, the simulator follows the game's order of rules,
+> packages keep their locked versions, and the library has clocks, stages and
+> scoreboards. 1.0.0-rc.9 (2026-12-25) brought
 > smaller output at every goal, a debugger that shows the right values, a
 > simulator closer to the game and more warnings. 1.0.0-rc.8 (2026-12-24)
 > was a corrective release for 1.0.0-rc.7: a value
@@ -304,8 +307,9 @@ checked, in game included, is in
 [its qualification report](docs/qualification/v1.0.0-rc.5.md), and
 the corrections since in [1.0.0-rc.6's](docs/qualification/v1.0.0-rc.6.md),
 [1.0.0-rc.7's](docs/qualification/v1.0.0-rc.7.md) and
-[1.0.0-rc.8's](docs/qualification/v1.0.0-rc.8.md). What this version adds
-is in [1.0.0-rc.9's](docs/qualification/v1.0.0-rc.9.md).
+[1.0.0-rc.8's](docs/qualification/v1.0.0-rc.8.md), and
+[1.0.0-rc.9's](docs/qualification/v1.0.0-rc.9.md). What this version adds
+is in [1.0.0-rc.10's](docs/qualification/v1.0.0-rc.10.md).
 
 Things to know before you rely on it:
 
@@ -345,7 +349,8 @@ Things to know before you rely on it:
   bound on the work it adds. Against the default goal, on the corpus, summed:
   +0.40% over 60 s and +0.27% over 300 s; one program +3.5% over 60 s. Small
   in-repo test programs do up to +88.4% (`tests/behaviour/fields_v03.ovr`,
-  300 s), and 71 of 139 do more (1.0.0-rc.9, 2026-12-25). On 2026-12-19 the
+  300 s), and 71 of 139 do more (1.0.0-rc.9, 2026-12-25, counted with the
+  [old order of rules](docs/qualification/errata-rule-order-work.md)). On 2026-12-19 the
   most was +31.2%, and +20.3% in probes written for it.
   Measure a size build with `overrust cost --seconds 300` before shipping it
   ([docs/optimisation.md](docs/optimisation.md)).
@@ -360,7 +365,7 @@ The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations).
 [qualification](docs/qualification/phase2-final.md)), and the first
 Phase III work in 1.0.0-rc.5 on 2026-12-17
 ([plan](docs/design/phase3.md)), corrected in 1.0.0-rc.6,
-1.0.0-rc.7 and 1.0.0-rc.8, and continued in 1.0.0-rc.9. The focus now is
+1.0.0-rc.7 and 1.0.0-rc.8, and continued in 1.0.0-rc.9 and 1.0.0-rc.10. The focus now is
 on people using OverRust on real modes, and on reaching a stable 1.0
 from what they find ([roadmap](docs/ROADMAP.md)). If you try it, an
 [issue](https://github.com/Sepinz/overrust/issues) describing what
@@ -384,6 +389,7 @@ worked and what didn't helps the most.
 
 | | |
 |---|---|
+| [1.0.0-rc.10](docs/qualification/v1.0.0-rc.10.md) | Silent faults in compiled modes, the simulator's order of rules, packages, library parts |
 | [1.0.0-rc.9](docs/qualification/v1.0.0-rc.9.md) | Phase III's second release: smaller output at every goal, the debugger, the simulator, warnings |
 | [1.0.0-rc.8](docs/qualification/v1.0.0-rc.8.md) | A corrective release: a value kept in a local and then assigned to several players |
 | [1.0.0-rc.7](docs/qualification/v1.0.0-rc.7.md) | A corrective release: updates at an array index that may be -1, writes and waits in a parameter's default, OverPy's `#!disableOptimizations`, `analyze --deny` |
