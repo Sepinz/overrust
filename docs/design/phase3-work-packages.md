@@ -366,6 +366,12 @@ and subroutine renumbering; the workspace tests were not run per mutant.
 open and no lockfile, `overrust fetch` in a terminal must clear E0519 without
 a key press, and an edit in a package's file must reach the open program. The
 server's side is tested and qualified; the watcher was only checked for syntax.
+Done 2027-01-01, in VS Code 1.151 on Windows (`npm run test:vscode:packages` in
+`editors/vscode`): `overrust fetch` in the integrated terminal cleared E0519 in
+0.9 to 1.6 s, and an edit of the package's file, on disk or unsaved in the editor,
+reached the open program in at most 0.5 s, with nothing typed in the program.
+With the old watcher (`**/*.ovr` only) the same run fails: E0519 stays. Not run
+on Linux or macOS.
 
 ## Open correctness work after 1.0.0-rc.7
 

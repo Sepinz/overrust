@@ -89,7 +89,7 @@ measured again; elements, compile times and memory stand
   their rule's place. So a player rule sees what a global rule wrote one tick
   later, and so does a global rule listed before the one that wrote. The
   simulator resumed waits first, then ran global rules, then player rules, and
-  ran a started subroutine at once. A test that reads a result in the same tick
+  ran a started subroutine too early. A test that reads a result in the same tick
   may need one more tick. `--fidelity strict` no longer tries other orders. Not
   read in the game, and marked so in `docs/fidelity.md`: the order of players
   among themselves, a subroutine begun by a player's rule, and whether
@@ -112,11 +112,6 @@ measured again; elements, compile times and memory stand
   (1, 3 and 6). A test that waits for a respawn may need more than the
   default 10 seconds, `#[test(seconds: 15)]`, or it can call `respawn(p)`.
   `simulate`, `cost` and `compare` keep 2 seconds in their made-up lobbies.
-* **In a simulated run, a rule started by `start_rule` runs right after the
-  rule that started it.** It ran at the end of the tick before, after rules
-  the game runs later (read 2026-12-31). The order of global and player rules
-  is kept, but the game contradicted it in one reading, and a test that
-  depends on it now says so.
 * **`overrust test --goal size` names the place that ran.** Where the
   compiler shares statements between places, a failed test's line and last
   actions were told of the first place, even in a rule that never ran.

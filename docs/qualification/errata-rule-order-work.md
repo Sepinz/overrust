@@ -34,6 +34,26 @@ compare an old figure with a new one.
 "The same behaviour" between two outputs was judged with both in one
 simulator of the old order. It stands as a regression result for that order.
 
+## Measured again (Session 2, 2027-01-01)
+
+Both outputs in the corrected simulator of `53e84846`, actions and values
+summed over the 48 licensed programs (47 at 300 s: one is cut short with both
+outputs). The candidate is `53e84846`. Work is summed plainly, which is not
+how every older table did it.
+
+| Work | default | speed | size |
+|---|---|---|---|
+| rc.8 to rc.9, 60 s | 0 | -1.89 % (9 programs up, worst +0.18 %) | +0.02 % (20 up, worst +0.34 %) |
+| rc.9 to the candidate, 60 s | +0.009 % (5 up, worst +0.038 %) | -0.005 % (0 up) | -0.0002 % (1 up, +0.001 %) |
+| the same, 130 s | +0.004 % (5 up, worst +0.018 %) | -0.002 % | -0.0001 % (1 up) |
+| the same, 300 s | +0.002 % (5 up, worst +0.008 %) | -0.001 % | -0.00004 % (1 up) |
+
+13 of the 48 start a subroutine from a player rule, whose tick is an
+assumption (`sched.start-rule-player`). On one and the same text the old and
+the corrected simulator differ by 1.19 % in total at 60 s, without one program
+that the old one cut short. Every other figure named above is still to be
+measured again, the comparisons with OverPy among them.
+
 ## Not affected
 
 Compile time, peak memory, element, variable, subroutine and rule counts (they
