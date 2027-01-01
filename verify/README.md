@@ -492,6 +492,8 @@ Run 2026-12-09, 2026-12-10 and 2027-01-01, with the same rows each time
 (`schedule-observed.txt`). Q1 holds. Q2 and Q3 need a start that waits for a
 player before they can tell anything; the order in one tick was read by
 e35, e36 and e38.ow instead (`sched.order-mixed`).
+[rule-order](rule-order/README.md) holds those readings and a reference model
+of the order, which `tests/rule_order.rs` plays against the simulator.
 
 ## Packed struct checks (`packed.ow`)
 
