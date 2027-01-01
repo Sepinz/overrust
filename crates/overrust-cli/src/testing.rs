@@ -22,7 +22,7 @@ use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::ir::Src;
 use overrust_workshop::sim::fidelity::Reliance;
 use overrust_workshop::sim::{
-    Config, JOIN_DELAY_MEASURED, Join, LATE_SAMPLING_TICKS, Order, Outcome, Schedule, Stop, TICK,
+    Config, JOIN_DELAY_MEASURED, Join, LATE_SAMPLING_TICKS, Outcome, Schedule, Stop, TICK,
     simulate_until,
 };
 use std::fmt::Write;
@@ -220,27 +220,6 @@ fn alternatives(
 ) -> Vec<(Schedule, &'static [&'static str], &'static str)> {
     let relies = |id: &str| r.items.iter().any(|x| x.id() == id);
     let mut out: Vec<(Schedule, &'static [&'static str], &'static str)> = Vec::new();
-    if relies("sched.order-mixed") {
-        for (order, what) in [
-            (
-                Order::Listed,
-                "when all rules run in list order, a resumed wait in its rule's place",
-            ),
-            (
-                Order::PlayersFirst,
-                "when player rules run before global rules",
-            ),
-        ] {
-            out.push((
-                Schedule {
-                    order,
-                    ..Schedule::default()
-                },
-                &["sched.order-mixed"],
-                what,
-            ));
-        }
-    }
     if players || relies("sched.join-tick") {
         let [early, late] = JOIN_DELAY_MEASURED;
         for (d, what) in [

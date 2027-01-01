@@ -346,14 +346,13 @@ reasonable choice not checked in game. `docs/fidelity.md` lists every
 one. `--fidelity strict` fails a test that passes only by relying on
 something contradicted or unknown, so such a test cannot pass by
 accident in CI. Where the doubt is the schedule, strict mode runs the
-test again under the alternatives: all rules in list order, and player
-rules before global rules, when it relied on their order
-(`sched.order-mixed`; the default, from Q2, resumes the waits that end
-first, then runs global rules, then player rules; a reading of 2026-12-31 had
-a player rule run a tick later than that), conditions that read
-sampled values re-checked only every 4 ticks when it relied on when
-they see a change (`cond.sampled`, `cond.volatile`; the game saw about a
-quarter of the rises of `Position Of`). A test with players in its world
+test again under the alternatives. Conditions that read sampled values are
+re-checked only every 4 ticks when it relied on when they see a change
+(`cond.sampled`, `cond.volatile`; the game saw about a quarter of the rises
+of `Position Of`). The order of rules has no alternative: in each tick the
+player rules run, then the global rules, each in list order, and a rule sees
+at once what the rules before it wrote, and a tick later what those after it
+wrote (`sched.order-mixed`, read 2027-01-01). A test with players in its world
 is always run again twice, with the host joining at the earliest and at
 the latest delay measured in game (49 and 84 ticks after the first
 pass), whether or not it recorded `sched.join-tick`: that reliance

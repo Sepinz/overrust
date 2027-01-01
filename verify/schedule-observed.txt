@@ -16,6 +16,21 @@
 # the order goes with several players, and with Abort When False against a
 # resume in the same tick, is unchecked.
 #
+# Note added 2027-01-01 (no observation changed). INVALID CONCLUSION: what was
+# concluded from Q2 and Q3 below and above (the order of global and player
+# rules in a tick; that an event rule is not restarted) does not follow from
+# them, as their precondition, a player in the match, did not hold. The paste was run once more, unaltered, with the host
+# alone, and showed the same rows; the Inspector's variable history, copied
+# with it, shows that no player had joined when `go` was written and when the
+# gate moved. `Wait Until(starts >= Number Of Players)` had ended at once, with
+# 0 players. So Q2's global rules ran alone and its player rule when the player
+# came, and Q3's wait never saw its condition rise. The batch of 2026-12-10 and
+# the sitting of 2026-12-09 kept no history; the same cause there is likely.
+# The order of player and global rules in one tick was read by e35, e36 and
+# e38.ow the same day: player rules first, then global rules in list order.
+# Restart When True in a player-event rule is not read. A new version of this
+# paste would have to wait for a player first.
+#
 # The 2026-12-09 sitting, kept for the record (its rows superseded by the run above):
 #
 # Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).

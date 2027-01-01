@@ -817,7 +817,10 @@ Use one for code that is long or called from many places.
   One rule never overlaps itself for one player: while it waits it is not
   started again. An inlined function (no `#[subroutine]`) has locals of
   its own in each rule that calls it. `start_rule` runs a subroutine
-  beside the rule that starts it, so a call of it can overlap that run.
+  beside the rule that starts it, so a call of it can overlap that run. The
+  started run takes its turn at the subroutine's place in the list of rules:
+  in the same tick if that is after the rule that started it, else in the
+  next (read in game for global rules).
 
   What the game goes on evaluating counts as read during the wait: a
   `wait_until` condition, and the arguments that the re-evaluation option of

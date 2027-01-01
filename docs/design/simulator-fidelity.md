@@ -408,10 +408,13 @@ oracle lists; qualification note
   measured.
 * **Rule order.** Global rules in list order are measured (E9). Each
   Player rules relative to global rules, and the first player's arrival
-  (A23), are unknown. The simulator records `sched.order-mixed` when an
-  outcome depends on that order. A "permuted order" mode runs the
-  alternative orders and reports a difference (as the sampled schedule
-  above).
+  (A23), were unknown when this was written. Since 2027-01-01 (e35, e36,
+  e38.ow): in each tick one pass over the player rules, then one over the
+  global rules, each in list order; waits that end, conditions that became
+  true and rules begun by Start Rule take their turn at their rule's place.
+  That is the simulator's only order; the alternatives are gone. The
+  simulator still records `sched.order-mixed` where an outcome depends on
+  it, since not every case was read.
 * Events reach rules one tick later (T12), a waiting rule drops events
   (T13, E18), a rule without a wait runs twice (T17): keep and mark
   measured; check every event path follows them.
@@ -443,12 +446,12 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   and Each Player rules in the first tick and later (A23), and for
   Restart When True in an event rule.
 
-* `Config::schedule` holds the alternatives: player rules before global
-  rules, and conditions on sampled or unmeasured values re-checked every
+* `Config::schedule` holds the alternatives (the one for rule order was
+  removed on 2027-01-01): conditions on sampled or unmeasured values re-checked every
   4 ticks at each instance's own phase (about the quarter of rises A20
   saw; the game's re-check on a variable written meanwhile is not
   modelled, so this errs late). `--fidelity strict` re-runs a test that
-  relies on `sched.order-mixed`, `cond.sampled` or `cond.volatile` under
+  relies on `cond.sampled` or `cond.volatile` under
   the matching alternative: a changed verdict fails it, an unchanged one
   settles that reliance. No alternative settles `cond.random`, so strict
   fails a test that relies on it. `sched.join-tick` is settled the same way, and
@@ -1279,7 +1282,7 @@ compiler line's packages (A to F) keep their status in the dated
 |---|---|---|---|---|
 | S1 ledger | registry, ledger, `test` "rests on" line, `--fidelity strict`, `cost`/`compare`/`simulate` lines, JSON `assumptions`, generated `fidelity.md`; every entry the 2026-12-09 and 2026-12-10 rows answered brought up to date | - | - | W0800-W0899 (the "rests on" lines say it per test); `explain --fidelity` (generated `fidelity.md` instead); the ledger in the debugger |
 | S2 numerics, values | `==` band, f32 audit, five pure values, stable oracle, list shapes; rows N1-N13, R1-R7, G1-G10 run and recorded; a negative array index reads Null in the debugger too (R6) | unknown: the `==` band's exact size (X9, 2026-12-09, bounds it to an absolute band in [1.0014e-5, 1e-4); no row measures it more closely), `num.coercion`, `array.negative-write`, `array.fractional-write`, `array.slice-count`, `array.nested-cap`, `world.nearest-player`, `world.within-radius`; the order of `Players Within Radius` (slot order), which is neither measured nor recorded by the ledger when it decides `First Of` or an index (noted 2026-12-12) | `num.overflow` (N4), `num.trig-domain` (N3), `array.compare-arrays` (R4) | `Number Of Slots` (game settings, no row); a tie in `Closest Player To` (needs two players) |
-| S3 scheduling | rule order: waits that end resume first, then global, then player rules (`Order::ResumedFirst`, Q2), with list order and players first as strict alternatives; Restart When True in event rules (Q3); the join tick and slot; on-change work counting | `sched.order-mixed` derived from one player in game; `cond.volatile`; the tick budget | `cond.sampled` (A20; modelled by the strict alternative, not by default) | - |
+| S3 scheduling | rule order: player rules, then global rules, each in list order, started rules at their place (e35, e36, e38, 2027-01-01); the join tick and slot; on-change work counting | `sched.order-mixed` read with up to three players; Restart When True in event rules (Q3 showed nothing); `cond.volatile`; the tick budget | `cond.sampled` (A20; modelled by the strict alternative, not by default) | - |
 | S4 players | respawn fixes, teleport to a player, `Set Player Health`, respawn settings, damage and healing modifiers, the bot world (opt-in), `Is Dummy Bot`, `Last Created Entity` of a bot (T18); each hero's health, armour and shields (heroes.ow, 55 heroes) | how armour reduces damage, the order pools take it, the pools after a hero change (`world.health-pools`, assumed); unknown: `world.damage-modifiers`, `world.respawn-settings`, `world.set-health` | `world.heal-amount` (T3: `Heal` gave 0.7 of the amount), `world.score-actions` (T14) | statuses, damage and healing over time (A24a durations); respawn time by mode, `Has Spawned`, spawn rooms, hero select: no row |
 | S5 movement | - | - | - | Phase II leaves movement actions ignored (ledgered): a model needs a movement paste and a sitting of its own, beyond A24c |
 | S6 events, entities | action events in every world, persistent entities re-evaluate, `reevaluation` class, chases ledgered; effects, beams and icons capped at 128 (taken to be shared), a refused one leaving Last Created Entity Null (N4-N6); a bot's own entities go with it (N3); an entity re-evaluates with the event values of the run that made it (N2, 2026-12-11); a destroyed entity leaves the counts but `Entity Exists` of it still reads True (U14, `entity.exists-destroyed`); the `Kill` death event (A1) | `entity.reevaluation` (its schedule, every tick, and its cost; N1 and N2 measured what it shows), `chase.reevaluation` (assumed); what a non-text entity does when its player leaves | - | - |
@@ -1293,7 +1296,7 @@ compiler line's packages (A to F) keep their status in the dated
 | 2 `audit.ow` | X9 | run 2026-12-09: the `==` band became absolute, bounded in [1.0014e-5, 1e-4) (`num.eq-tolerance`, `num.order-tolerance`); its exact size is not measured |
 | 2b `numerics.ow` | N1-N13 | each `num.*` entry becomes measured, or the simulator changes to the row |
 | 2c `arrays.ow` | R1-R7 | `array.*` entries; A3 array spills (E0464), A5's first write |
-| 2e `schedule.ow` | Q1-Q3 | `sched.join-tick` (was `sched.first-tick-order`), `sched.order-mixed` (derived, Q2: waits resume first), `sched.restart-event-rule`; O4, O6 |
+| 2e `schedule.ow` | Q1-Q3 | `sched.join-tick` (was `sched.first-tick-order`), Q2 and Q3 turned out to say nothing (no player had joined, 2027-01-01); O4, O6 |
 | 2g `heroes.ow` | per hero | the hero table: `world.hero-health` (measured, applied: each hero's pools); armour's reduction and statuses still need rows; hero-list order |
 | 2i `entities.ow` | N1-N6 | `entity.reevaluation` schedule (inventory G2), `entity.cap` (F19; applied: 128, taken to be shared by effects, beams and icons), `entity.after-leave` (N3; applied) |
 | 2t `entities.ow` | N2 | run 2026-12-11: a text a bot's damage made showed the bot's name and damage 30 until the bot left (2.7 s), so re-evaluation keeps the creating run's event values; applied (`entity.reevaluation`'s context) |

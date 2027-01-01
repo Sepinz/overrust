@@ -556,6 +556,9 @@ action):
 | Values evaluated per second, in actions | 4,371,094 | 4,347,885 | 0.995 |
 | Values evaluated per second, in conditions | 19,654,693 | 19,771,611 | 1.006 |
 
+The last three rows were measured with the simulator's rule order before
+2027-01-01, for both compilers' outputs, and are to be measured again
+([erratum](qualification/errata-rule-order-work.md)); the other rows stand.
 The simulated work is the simulator's, not the game's load. The details
 are in the v0.9 qualification report
 ([qualification/v0.9.0.md](qualification/v0.9.0.md), "OverPy comparison,

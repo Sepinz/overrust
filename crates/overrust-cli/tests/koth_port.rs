@@ -171,7 +171,7 @@ fn the_port_differs_from_koth_only_where_it_means_to() {
     assert_eq!(
         text,
         "different in `skirmish`: effect 1140 differs:\n    \
-         Small Message(Player 1, You are on the hill) at tick 6048\n    \
+         Small Message(Player 1, You are on the hill) at tick 6049\n    \
          Small Message({Player 0, Player 1, Player 2, Player 3}, Player 0 is on a 18 kill streak!) at tick 6049\n    \
          argument 0: Player(1) and Array([Player(0), Player(1), Player(2), Player(3)])\n\
          clipping: none"

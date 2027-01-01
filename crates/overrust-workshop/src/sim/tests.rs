@@ -154,11 +154,11 @@ fn subroutines_share_the_event_player() {
             Modify Global Variable(a, Append To Array, Event Player);
         } }"#,
     ));
-    // Each player's called run, then the started one, right after the turn
-    // that started it (`sched.start-rule`; not read for player rules).
+    // Each player's called run, then the started ones at their rule's place
+    // (`sched.start-rule`; not read for player rules).
     assert_eq!(
         global(&o, "a"),
-        "{0, Player 1, Player 1, Player 3, Player 3}"
+        "{0, Player 1, Player 3, Player 1, Player 3}"
     );
 }
 
@@ -176,8 +176,7 @@ fn a_loop_without_a_wait_stops_the_run() {
 
 #[test]
 fn a_stop_in_a_resumed_wait_counts_the_tick() {
-    // The loop runs after a wait, so it starts in the resume phase
-    // (`Order::ResumedFirst`): the stopping tick's actions are its peak.
+    // The stopping tick's actions are its peak.
     let o = run(&prog(
         r#"rule("spin") { event { Ongoing - Global; } actions {
             Wait(0.1, Ignore Condition);
@@ -869,7 +868,7 @@ fn the_join_tick_and_synthetic_events_are_reported() {
 fn restart_when_true_does_not_restart_a_waiting_event_rule() {
     // Player 1 dies at 0.1 s while `a` is 1; the death rule waits 1 s. Its
     // condition goes false at 0.3 s and true again at 0.5 s: an event rule
-    // is not restarted (schedule.ow Q3, 2026-12-09), so `b` counts one
+    // is taken not to be restarted (never read in game), so `b` counts one
     // start and `c` one finish.
     let o = run(&prog(
         r#"rule("k") { event { Ongoing - Global; } actions {
@@ -1111,63 +1110,14 @@ fn a_distance_the_on_change_count_keeps_is_found() {
 }
 
 #[test]
-fn the_alternative_rule_order_runs_player_rules_first() {
-    // A later tick: in the first, the global rules' first pass comes before
-    // any player rule in either schedule (measured, `s1-init-order`).
+fn player_rules_run_before_global_rules() {
+    // e35.ow (2027-01-01), a later tick: in the first, the global rules'
+    // first pass comes before any player rule (`s1-init-order`).
     let src = prog(
         r#"rule("g") { event { Ongoing - Global; } actions { Wait(0.5, Ignore Condition); Global.b = Global.a; } }
         rule("p") { event { Ongoing - Each Player; All; All; } actions { Wait(0.5, Ignore Condition); Global.a = 5; } }"#,
     );
-    let o = run(&src);
-    assert_eq!(global(&o, "b"), "0");
-    let o = run_cfg(
-        &src,
-        &Config {
-            ticks: 200,
-            schedule: Schedule {
-                order: Order::PlayersFirst,
-                ..Schedule::from_start()
-            },
-            ..Config::from_start()
-        },
-    );
-    assert_eq!(global(&o, "b"), "5");
-}
-
-#[test]
-fn a_write_after_a_wait_starts_global_rules_before_player_rules() {
-    // schedule.ow Q2 (2026-12-09, 2026-12-10): the main rule, listed last,
-    // writes after a wait; the rules it starts, listed global, player,
-    // global, ran global, global, player. Listed order runs them as listed,
-    // the tick after the write.
-    let src = prog(
-        r#"rule("g1") { event { Ongoing - Global; } conditions { Global.a == 1; } actions {
-            Modify Global Variable(c, Append To Array, 1);
-        } }
-        rule("p") { event { Ongoing - Each Player; All; All; } conditions { Global.a == 1; } actions {
-            Modify Global Variable(c, Append To Array, 100);
-        } }
-        rule("g2") { event { Ongoing - Global; } conditions { Global.a == 1; } actions {
-            Modify Global Variable(c, Append To Array, 2);
-        } }
-        rule("main") { event { Ongoing - Global; } actions {
-            Wait(0.5, Ignore Condition);
-            Global.a = 1;
-        } }"#,
-    );
-    assert_eq!(global(&run(&src), "c"), "{0, 1, 2, 100, 100, 100, 100}");
-    let listed = Config {
-        ticks: 200,
-        schedule: Schedule {
-            order: Order::Listed,
-            ..Schedule::from_start()
-        },
-        ..Config::from_start()
-    };
-    assert_eq!(
-        global(&run_cfg(&src, &listed), "c"),
-        "{0, 1, 100, 100, 100, 100, 2}"
-    );
+    assert_eq!(global(&run(&src), "b"), "5");
 }
 
 #[test]
@@ -1942,7 +1892,7 @@ fn players_join_a_second_after_the_first_global_pass_one_tick_apart() {
 }
 
 #[test]
-fn players_join_after_the_first_global_pass_in_that_tick_or_the_next() {
+fn players_join_after_the_first_global_pass_in_that_tick_or_later() {
     // The join rule records when it ran; the global rule's second pass
     // (tick 1) reads what the join rule wrote.
     let src = prog(
@@ -1972,11 +1922,14 @@ fn players_join_after_the_first_global_pass_in_that_tick_or_the_next() {
         assert_eq!(host_p(&o), "1", "scripted {scripted}");
         assert_eq!(global(&o, "b"), "1", "scripted {scripted}");
         assert!(relies_on(&o, "sched.join-tick"), "{:?}", relied(&o));
-        // Next tick (the other option): they join in tick 1, after the
-        // global rules' second pass.
+        // Next tick (the other option): they join in tick 1, whose player
+        // rules run before the global rules' second pass.
         let o = run_cfg(&src, &cfg(Join::NextTick));
         assert_eq!(global(&o, "a"), "4", "scripted {scripted}");
         assert_eq!(host_p(&o), "1.02", "scripted {scripted}");
+        assert_eq!(global(&o, "b"), "1.02", "scripted {scripted}");
+        // A tick later still, they come after it.
+        let o = run_cfg(&src, &cfg(Join::After(2)));
         assert_eq!(global(&o, "b"), "0", "scripted {scripted}");
     }
 }

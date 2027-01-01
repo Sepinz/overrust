@@ -5,6 +5,11 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
+**Simulated work in the entries up to 1.0.0-rc.9** was counted with a rule
+order the game does not use. Those figures are kept as written and are to be
+measured again; elements, compile times and memory stand
+([erratum](docs/qualification/errata-rule-order-work.md)).
+
 ## [Unreleased]
 
 ### Added
@@ -77,6 +82,21 @@ version may change the language.
   debugger could differ from the game before. What a mode does is unchanged;
   default and speed output can differ slightly, because those choices use a
   simulated run.
+* **The simulator runs the rules of a tick in the game's order.** Read in the
+  game (2027-01-01): in each tick the player rules run first and then the
+  global rules, each in list order, and a wait that ends, a condition that
+  became true and a subroutine begun by `start_rule` all take their turn at
+  their rule's place. So a player rule sees what a global rule wrote one tick
+  later, and so does a global rule listed before the one that wrote. The
+  simulator resumed waits first, then ran global rules, then player rules, and
+  ran a started subroutine at once. A test that reads a result in the same tick
+  may need one more tick. `--fidelity strict` no longer tries other orders. Not
+  read in the game, and marked so in `docs/fidelity.md`: the order of players
+  among themselves, a subroutine begun by a player's rule, and whether
+  `RestartWhenTrue` restarts a waiting rule of a player event. The check of
+  2026-12-09 that seemed to answer the last one, and the order of rules, had
+  run before any player was there; the simulator still does not restart such a
+  rule, and strict now fails a test that relies on it.
 * **The simulator heals as the game does.** Read in the game (2026-12-31):
   `set_healing_dealt` does not change what the `heal` action gives, only
   `set_healing_received` does; for a while after damage from the other team

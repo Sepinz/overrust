@@ -153,15 +153,15 @@ fn a_constant_used_twice_is_assigned_once() {
     let u = "distance_between(x, vector(3, 4, 0)) + distance_between(vector(0, 6, 8), x)";
     for src in [
         format!(
-            "global n: Number;\nfn f(x: Any) -> Number {{ {u} }}\nrule \"r\" {{ n = f(0); }}\n"
+            "global n: Number;\nfn f(x: Any) -> Number {{ {u} }}\nrule \"r\" {{ n = f(3); }}\n"
         ),
         format!(
             "global n: Number;\nfn f(x: Any) -> Number {{ {u} }}\n\
-             rule \"r\" on each_player(team: All, player: All) {{ n = f(0); }}\n"
+             rule \"r\" on each_player(team: All, player: All) {{ n = f(3); }}\n"
         ),
         format!(
             "global n: Number;\nfn f(x: Any) -> Number {{ {u} }}\n\
-             #[subroutine]\nfn s() {{ n = f(0); }}\nrule \"r\" {{ s(); }}\n\
+             #[subroutine]\nfn s() {{ n = f(3); }}\nrule \"r\" {{ s(); }}\n\
              rule \"q\" {{ wait(1); s(); }}\n"
         ),
     ] {
@@ -174,9 +174,9 @@ fn a_constant_used_twice_is_assigned_once() {
                 out.matches(&name).count(),
                 "{out}"
             );
-            // The distance from a number is the number (e26.ow P2), so 0,
-            // and (0, 6, 8) is 10 from the zero vector, as 0 is taken there.
-            assert!((number(&out, "n") - 10.0).abs() < 1e-6, "{out}");
+            // Beside a number a vector counts as 0, as either argument
+            // (e26.ow P2, e37.ow), so each distance is 3.
+            assert!((number(&out, "n") - 6.0).abs() < 1e-6, "{out}");
         }
     }
 }
