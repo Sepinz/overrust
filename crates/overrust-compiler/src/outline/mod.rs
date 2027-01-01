@@ -419,13 +419,22 @@ struct Hashes {
     again: Vec<Vec<Again>>,
 }
 
-/// Whether a statement occurs more than once.
-#[derive(Clone, Copy)]
-struct Again {
-    /// Anywhere.
-    elsewhere: bool,
-    /// After the same statement as here.
-    in_pair: bool,
+/// How many lengths of a run of statements are looked up: 1, 2, 4, .. 32.
+/// The next is longer than any sequence ([`MAX_LEN`]).
+const RUNS: usize = 6;
+
+/// Of a statement: of the 1, 2, 4, .. statements that end with it, the
+/// longest run that occurs more than once, as the number of those lengths
+/// that do (0: the statement itself occurs once).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+struct Again(u8);
+
+impl Again {
+    /// Whether a sequence of `len` statements that ends here may occur more
+    /// than once: every run inside one that does occurs more than once too.
+    fn may_repeat(self, len: usize) -> bool {
+        u32::from(self.0) > len.ilog2()
+    }
 }
 
 impl Hashes {
@@ -434,32 +443,55 @@ impl Hashes {
             .iter()
             .map(|b| b.0.iter().map(stmt_hash).collect())
             .collect();
-        let (mut ones, mut pairs) = (FxHashMap::default(), FxHashMap::default());
-        for row in &stmts {
-            for h in row {
-                *ones.entry(*h).or_insert(0u32) += 1;
+        let mut again: Vec<Vec<Again>> = stmts
+            .iter()
+            .map(|row| vec![Again::default(); row.len()])
+            .collect();
+        // By block, the hash of the run that ends at each statement: first
+        // of one statement, then of two such runs, one after the other. A run
+        // is looked up only if both its halves occur again: no other can.
+        let mut runs = stmts.clone();
+        let mut times: FxHashMap<u64, u32> = FxHashMap::default();
+        for k in 0..RUNS {
+            let len = 1usize << k;
+            let open = |found: &[Again], j: usize| {
+                let k = k as u8;
+                found[j].0 == k && (k == 0 || found[j - len / 2].0 >= k)
+            };
+            times.clear();
+            for (row, found) in runs.iter().zip(&again) {
+                for j in (len - 1..row.len()).filter(|&j| open(found, j)) {
+                    *times.entry(row[j]).or_insert(0) += 1;
+                }
             }
-            for w in row.windows(2) {
-                *pairs.entry((w[0], w[1])).or_insert(0u32) += 1;
+            let mut any = false;
+            for (row, found) in runs.iter().zip(&mut again) {
+                for j in len - 1..row.len() {
+                    if open(found, j) && times[&row[j]] > 1 {
+                        found[j] = Again(k as u8 + 1);
+                        any = true;
+                    }
+                }
+            }
+            if !any {
+                break;
+            }
+            for (row, found) in runs.iter_mut().zip(&again) {
+                for j in (2 * len - 1..row.len()).rev() {
+                    if usize::from(found[j].0.min(found[j - len].0)) > k {
+                        let mut h = FxHasher::default();
+                        (row[j - len], row[j]).hash(&mut h);
+                        row[j] = h.finish();
+                    }
+                }
             }
         }
-        let again = stmts
-            .iter()
-            .map(|row| {
-                let again = |(j, h): (usize, &u64)| Again {
-                    elsewhere: ones[h] > 1,
-                    in_pair: j > 0 && pairs[&(row[j - 1], *h)] > 1,
-                };
-                row.iter().enumerate().map(again).collect()
-            })
-            .collect();
         Hashes { stmts, again }
     }
 }
 
-/// Counts the sequences of `blocks[id]` that may occur more than once: every
-/// statement of one that does, and every two in a row, occur more than once
-/// too.
+/// Counts the sequences of `blocks[id]` that may occur more than once
+/// ([`Again`]).
 #[allow(clippy::too_many_arguments)]
 fn collect(
     id: usize,
@@ -477,7 +509,7 @@ fn collect(
     let (hashes, again) = (&all.stmts[id], &all.again[id]);
     // May run in a subroutine, and occurs elsewhere.
     let usable: Vec<bool> = (block.iter().zip(again))
-        .map(|(s, a)| a.elsewhere && kinds.movable(p, s, false))
+        .map(|(s, a)| a.may_repeat(1) && kinds.movable(p, s, false))
         .collect();
     let touches: Vec<touch::Touch> = block.iter().map(|s| kinds.touches.touch(p, s)).collect();
     let tops: Vec<Option<usize>> = block.iter().map(|s| kinds.touches.creates_top(s)).collect();
@@ -492,7 +524,7 @@ fn collect(
         let (mut depth, mut waits, mut raw) = (0, 0, 0u32);
         let (mut created, mut touched, mut read_in) = (0u32, 0u32, [0u32; MAX_KINDS]);
         for j in i..block.len().min(i + MAX_LEN) {
-            if !usable[j] || (j > i && !again[j].in_pair) {
+            if !usable[j] || !again[j].may_repeat(j - i + 1) {
                 break;
             }
             hashes[j].hash(&mut h);
@@ -897,12 +929,26 @@ mod tests {
         let k = Kinds::new();
         let every = |b: &Blocks| {
             let mut all = Hashes::of(b);
-            all.again.iter_mut().flatten().for_each(|x| {
-                *x = Again {
-                    elsewhere: true,
-                    in_pair: true,
+            let any = Again(RUNS as u8);
+            all.again.iter_mut().flatten().for_each(|x| *x = any);
+            all
+        };
+        // Every sequence that occurs twice is kept, and one of 1, 2, 4, ..
+        // statements is kept only if it does.
+        let checked = |b: &Blocks| {
+            let all = Hashes::of(b);
+            for len in 1..=MAX_LEN {
+                let mut times = FxHashMap::default();
+                let runs = all.stmts.iter().flat_map(|row| row.windows(len));
+                runs.for_each(|w| *times.entry(w).or_insert(0) += 1);
+                for (row, again) in all.stmts.iter().zip(&all.again) {
+                    for (w, a) in row.windows(len).zip(again.iter().skip(len - 1)) {
+                        let (kept, twice) = (a.may_repeat(len), times[w] > 1);
+                        assert!(kept || !twice, "{len} statements");
+                        assert!(!kept || twice || !len.is_power_of_two(), "{len} statements");
+                    }
                 }
-            });
+            }
             all
         };
         let (mut found, mut none) = (0, 0);
@@ -934,7 +980,7 @@ mod tests {
                 for rate in [0.0, 0.25, 2.0] {
                     let key = |b: Best| (b.seq, b.unseen, b.need, b.class, b.depth);
                     let at = (1.0, rate);
-                    let few = best_of(&p, &weights, &kinds, at, Hashes::of).map(key);
+                    let few = best_of(&p, &weights, &kinds, at, checked).map(key);
                     let all = best_of(&p, &weights, &kinds, at, every).map(key);
                     assert_eq!(few, all, "seed {seed}, rate {rate}");
                     if few.is_some() { found += 1 } else { none += 1 }
