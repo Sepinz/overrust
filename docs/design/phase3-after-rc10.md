@@ -32,8 +32,8 @@ was found.
 
 ### What was found (2027-01-01)
 
-**R10-1, the size goal on repetitive programs: cause found, a fix is being
-checked.** The time is not in the search for shared values (0.6 ms of a
+**R10-1, the size goal on repetitive programs: cause found, fixed for one
+of two shapes, merged.** The time is not in the search for shared values (0.6 ms of a
 1,600-statement program) but in finding repeated sequences for subroutines in
 the version with shared values: 182 ms, against 68 ms without them. Since
 `aea1a70b` equal statements stay equal after values are shared, so far more
@@ -112,7 +112,7 @@ A proposal for the owner. 1.0 is ready when:
 
 | Condition | State |
 |---|---|
-| No known fault that compiles to a wrong program without a message | one left: a group of players that the source calls `Player` is taken for one player. A warning where the program itself shows it is being checked (branch `phase3/group-claims`); where nothing shows it, the author's word is taken, and language.md says so |
+| No known fault that compiles to a wrong program without a message | one left: a group of players that the source calls `Player` is taken for one player. W0116 now warns where the program itself shows it (merged 93ca8ebd, qualified by Session 2); where nothing shows it, the author's word is taken, and language.md says so |
 | A whole mode compiled by the release candidate is played in the game | open for every release so far |
 | The cases of the rule order that programs rest on are read | open: a subroutine a player rule starts (13 of 48 programs) |
 | A new audit of malformed input, resource use and packages | the last is from 2026-11-30, before Phase III |
