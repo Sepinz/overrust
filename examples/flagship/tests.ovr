@@ -425,6 +425,8 @@ fn b_starts_east_of_its_point_and_turns_toward_plus_z() {
     // Round 2, so that the orbit starts at a time other than 0.
     to_intermission();
     wait_until(round.number() == 2, INTERMISSION_TIME + 1);
+    // The round is laid out later in the tick in which its number changes.
+    wait(0.016);
     assert(orbit_start > 5, "round 2 is laid out after the intermission");
     let off = beacons[1].zone.center - orbit_center;
     assert(off.x > ORBIT_RADIUS - 0.5, "B starts at +x of its point");

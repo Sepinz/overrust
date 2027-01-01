@@ -51,7 +51,14 @@ how every older table did it.
 13 of the 48 start a subroutine from a player rule, whose tick is an
 assumption (`sched.start-rule-player`). On one and the same text the old and
 the corrected simulator differ by 1.19 % in total at 60 s, without one program
-that the old one cut short. Every other figure named above is still to be
+that the old one cut short.
+
+`--goal size` against the default goal in 1.0.0-rc.10, 60 s: +0.048 % in all, 30
+programs more, 4 less, worst +0.662 %, best -0.443 % (42 rated, 6 without work at
+the default goal). `--goal speed` against it: -1.89 % in all, 12 more, worst
++0.181 %. In-repo at size: 79 more and 5 less of 152.
+
+Every other figure named above is still to be
 measured again, the comparisons with OverPy among them.
 
 ## Not affected
