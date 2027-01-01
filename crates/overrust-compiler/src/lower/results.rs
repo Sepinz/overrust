@@ -15,20 +15,52 @@
 use super::stmt::{Nested, PlaceBase};
 use super::structs::{Leaf, Val};
 use super::{Binding, ItemRef, Lowerer};
+use crate::groups::claims::Claim;
 use crate::types::{Opt, Type};
 use overrust_syntax::ast::{ExprId as AstExpr, ExprKind, Ident};
 use overrust_syntax::{DiagExt, Span, Sym};
 use overrust_workshop::{ExprId, VarIdx, VarScope};
+
+/// The code of a write to what may be several players.
+pub(crate) const SEVERAL: &str = "W0116";
+
+/// Of the assignment being lowered, when the source declares its target one
+/// player.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Claimed {
+    /// The player variables it writes.
+    vars: Vec<VarIdx>,
+    /// The player, once the target is lowered.
+    pub(crate) who: Option<ExprId>,
+    /// Something in it is right for one player only.
+    pub(crate) relied: bool,
+}
+
+impl Claimed {
+    fn new(vars: Vec<VarIdx>, who: Option<ExprId>) -> Claimed {
+        Claimed {
+            vars,
+            who,
+            relied: false,
+        }
+    }
+}
 
 impl Lowerer<'_> {
     /// Runs `f`, which lowers an assignment to `target`: a call in its
     /// value or an index, outside any closure, gives one value to all the
     /// players `target` names.
     pub(crate) fn for_target<T>(&mut self, target: AstExpr, f: impl FnOnce(&mut Self) -> T) -> T {
-        let vars = self.group_vars(target);
+        let (vars, claimed) = self.written_vars(target);
         let outer = std::mem::replace(&mut self.group_target, vars);
+        let outer_claimed = std::mem::replace(&mut self.claimed, claimed);
         let r = f(self);
         self.group_target = outer;
+        let claimed = std::mem::replace(&mut self.claimed, outer_claimed);
+        if let (true, Some(who)) = (claimed.relied, claimed.who) {
+            let span = self.span_of(target);
+            self.claims.push(Claim { who, span });
+        }
         r
     }
 
@@ -36,51 +68,60 @@ impl Lowerer<'_> {
     /// a target, or a function's arguments and body.
     pub(crate) fn worked_out_once<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         let outer = std::mem::take(&mut self.group_target);
+        let claimed = std::mem::take(&mut self.claimed);
         let r = f(self);
         self.group_target = outer;
+        self.claimed = claimed;
         r
     }
 
-    /// The player variables an assignment to `target` writes, if it may
-    /// write them on several players.
-    fn group_vars(&self, target: AstExpr) -> Vec<VarIdx> {
+    /// The player variables an assignment to `target` writes: on what may
+    /// be several players, or on what the source declares one.
+    fn written_vars(&self, target: AstExpr) -> (Vec<VarIdx>, Claimed) {
         let mut e = target;
         loop {
             match &self.ast.expr(e).kind {
                 ExprKind::Paren(x) | ExprKind::Index { base: x, .. } => e = *x,
                 ExprKind::Field { base, field } if self.peek_struct(*base).is_none() => {
-                    if self.player_type(*base) == Some(Type::PLAYER) {
-                        return Vec::new();
-                    }
-                    return match self.item(field) {
+                    let vars = match self.item(field) {
                         Some(ItemRef::Player(p)) => vec![self.players[*p as usize].idx],
                         Some(ItemRef::StructVar(k)) => self.struct_vars[*k as usize].leaves.clone(),
                         _ => Vec::new(),
                     };
+                    return if self.player_type(*base) == Some(Type::PLAYER) {
+                        (Vec::new(), Claimed::new(vars, None))
+                    } else {
+                        (vars, Claimed::default())
+                    };
                 }
                 ExprKind::Field { base, .. } => e = *base,
-                ExprKind::Name(id) => return self.bound_group_vars(id.sym),
-                _ => return Vec::new(),
+                ExprKind::Name(id) => return self.bound_vars(id.sym),
+                _ => return Default::default(),
             }
         }
     }
 
     /// The same for a name: `self` in a `&mut self` method called on a
-    /// struct of several players.
-    fn bound_group_vars(&self, name: Sym) -> Vec<VarIdx> {
+    /// struct of players.
+    fn bound_vars(&self, name: Sym) -> (Vec<VarIdx>, Claimed) {
         let Some((Binding::Agg(agg), _)) = self.lookup_decl(name) else {
-            return Vec::new();
+            return Default::default();
         };
         let leaves = self.agg_binds[agg as usize].leaves.iter();
-        leaves
-            .filter_map(|l| match l {
-                Leaf::P(p) => match p.base {
-                    PlaceBase::Player(pl, v) if self.maybe_groups.contains(&pl) => Some(v),
-                    _ => None,
-                },
-                Leaf::V(..) => None,
-            })
-            .collect()
+        let players = leaves.filter_map(|l| match l {
+            Leaf::P(p) => match p.base {
+                PlaceBase::Player(pl, v) => Some((pl, v)),
+                _ => None,
+            },
+            Leaf::V(..) => None,
+        });
+        let (several, one): (Vec<_>, Vec<_>) =
+            players.partition(|(pl, _)| self.maybe_groups.contains(pl));
+        let vars = |of: &[(ExprId, VarIdx)]| of.iter().map(|x| x.1).collect();
+        (
+            vars(&several),
+            Claimed::new(vars(&one), one.first().map(|x| x.0)),
+        )
     }
 
     /// `g.rows[i][j] = v` goes through a copy of the row, which is one value:
@@ -88,7 +129,11 @@ impl Lowerer<'_> {
     /// player's row. An error where the target is several players for sure, a
     /// warning where it may be.
     pub(crate) fn check_group_row(&mut self, n: &Nested, target: AstExpr, span: Span) {
-        if !n.copies_a_players_row() || self.group_target.is_empty() {
+        if !n.copies_a_players_row() {
+            return;
+        }
+        if self.group_target.is_empty() {
+            self.claimed.relied |= !self.claimed.vars.is_empty();
             return;
         }
         let note = "the Workshop sets one level of an array element only, so the row is copied, \
@@ -104,9 +149,9 @@ impl Lowerer<'_> {
             )
             .with_note(note)
             .with_help("write it for each player: `for p in players { p.rows[i][j] = ..; }`");
-        } else {
+        } else if !self.allowed(SEVERAL, span) {
             self.warn(
-                "W0116",
+                SEVERAL,
                 "an element of a row is written on what may be several players: all of them would \
                  get the first player's row",
                 span,
@@ -228,7 +273,9 @@ impl Lowerer<'_> {
     pub(crate) fn one_result(&mut self, v: Val) -> Val {
         match v {
             Val::S(e, t) => Val::S(self.one_value(e, t), t),
-            Val::A(t, leaves) if !self.group_target.is_empty() => {
+            Val::A(t, leaves)
+                if !(self.group_target.is_empty() && self.claimed.vars.is_empty()) =>
+            {
                 Val::A(t, leaves.into_iter().map(|l| self.one_leaf(l)).collect())
             }
             Val::A(..) => v,
@@ -243,7 +290,11 @@ impl Lowerer<'_> {
 
     /// The same for a single value, such as a closure's result.
     pub(crate) fn one_value(&mut self, e: ExprId, t: Type) -> ExprId {
-        if self.in_condition || self.lambda_depth > 0 || !self.differs_by_player(e) {
+        if self.in_condition || self.lambda_depth > 0 {
+            return e;
+        }
+        if !self.differs_by_player(e, &self.group_target) {
+            self.claimed.relied |= self.differs_by_player(e, &self.claimed.vars);
             return e;
         }
         self.force_snapshot(e, t)
@@ -251,8 +302,7 @@ impl Lowerer<'_> {
 
     /// Whether `e` reads what is written on several players, or is random
     /// there.
-    fn differs_by_player(&self, e: ExprId) -> bool {
-        let vars = &self.group_target;
+    fn differs_by_player(&self, e: ExprId, vars: &[VarIdx]) -> bool {
         let reads = |&v: &VarIdx| self.reads_var(e, (VarScope::Player, v));
         !vars.is_empty() && (crate::opt::nondeterministic(&self.b, e) || vars.iter().any(reads))
     }

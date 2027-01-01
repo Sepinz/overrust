@@ -1135,6 +1135,8 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn note_target(&mut self, pl: ExprId, t: Type) {
         if t != Type::PLAYER {
             self.maybe_groups.insert(pl);
+        } else {
+            self.claimed.who = Some(pl);
         }
     }
 
@@ -1177,10 +1179,10 @@ impl<'a> Lowerer<'a> {
         }
         let cur = self.read_place(place);
         let found = self.modify_op(cur, v)?;
-        place
-            .index
-            .is_none_or(|i| self.never_negative(i))
-            .then_some(found)
+        let fits = place.index.is_none_or(|i| self.never_negative(i));
+        // On several players each would add to its own.
+        self.claimed.relied |= fits && player.is_some();
+        fits.then_some(found)
     }
 
     /// `v` as `cur op y` (or `y op cur` for commutative `op`): the

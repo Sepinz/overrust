@@ -30,8 +30,8 @@ an error (E0114), so a misspelt one is not silently dropped.
 `#[allow(W0605, W0608)]` on a rule or function silences those
 static-analysis findings inside it, for code that does what the warning
 describes on purpose (a mode that creates 200 texts to test the limit).
-It takes analysis codes, `W06xx`, W0503, W0109, W0110, W0114, W0115, W0512
-and W0513 (E0117 otherwise). W0109, W0110 and W0115 are about a subroutine, so their
+It takes analysis codes, `W06xx`, W0503, W0109, W0110, W0114, W0115, W0116,
+W0512 and W0513 (E0117 otherwise). W0109, W0110 and W0115 are about a subroutine, so their
 `allow` belongs on the subroutine: on a rule that calls it, it does nothing. See
 [the diagnostics](diagnostics.md#static-analysis) for what each code
 means and how sure it is.
@@ -195,10 +195,13 @@ one value, so `gs.kills = f(..)` gives all of them the same, as the second
 form does, also when the result is random; `gs.kills = random_integer(1, 6)`
 written directly may differ from player to player, and so may a call inside
 the closure of an array method (`gs.kills = xs.map(|x| f(x))[0]`): keep that
-in a `let`. This goes by the types: a
-group is taken for one player wherever the source calls it `Player`, as in the
-cast `(group as Player).kills = f(..)`, in a variable, parameter, field or
-function result declared `Player`, or in an array whose first element is one.
+in a `let`. This goes by the types: what the source calls `Player` is taken
+for one player. A group is refused there (E0313 and others), but an `Any` is
+not, and the cast `as Player` makes a `Player` of anything. That is for a value
+you know to be one player. Where the program itself puts several players there,
+as in `(all_players() as Player).kills = f(..)`, an assignment that is right
+for one player only is warned about (W0116); where nothing in the program shows
+it, your word is taken.
 
 One element of a row, `gs.rows[i][j] = 5`, cannot be written on several
 players at once (E0550): it goes through a copy of the row, and they would all
