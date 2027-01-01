@@ -1,0 +1,12 @@
+global log: [Number] = [];
+global tick: Number = 0;
+#[subroutine(player)] fn f0() { log.push(1); wait(0.1); f2(); start_rule(f4, StartRuleBehavior::DoNothing); }
+#[subroutine(player)] fn f1() { let a1 = tick; wait(0.1); log.push(a1); log.push(a1 + 1); f4(); }
+#[subroutine] fn f2() { log.push(1); wait(0.1); start_rule(f3, StartRuleBehavior::DoNothing); f4(); }
+#[subroutine(player)] fn f3() { let a1 = tick; wait(0.1); log.push(a1); log.push(a1 + 1); }
+#[subroutine(player)] fn f4() { let a1 = tick; wait(0.1); log.push(a1); log.push(a1 + 1); }
+rule "r 0" { wait(0.3); tick += 1; f0(); f2(); }
+rule "r 1" { wait(0.3); tick += 1; f1(); }
+rule "r 2" { wait(0.3); tick += 1; f0(); f2(); f4(); }
+rule "r 3" { wait(0.3); tick += 1; f0(); f1(); f2(); f3(); f4(); }
+#[disabled] rule "r 4" { wait(0.3); tick += 1; f3(); f4(); }

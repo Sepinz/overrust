@@ -1,0 +1,31 @@
+// The defect as a user meets it. `v` is worked out once, so everyone should get 405.
+player n: Number = 0;
+global gs: [Player] = [];
+global before: [Number] = [];
+global after: [Number] = [];
+global done: Number = 0;
+
+rule "E17 compiled" {
+    disable_built_in_game_mode_completion();
+    wait_until(host_player().has_spawned(), 9999);
+    wait(1);
+    create_dummy_bot(Hero::Ana, host_player().team(), 1, host_player().position() + vector(3, 0, 0), vector(0, 0, 1));
+    create_dummy_bot(Hero::Ana, host_player().team(), 3, host_player().position() - vector(3, 0, 0), vector(0, 0, 1));
+    wait(2);
+    gs = all_players();
+    gs[0].n = 400;
+    gs[1].n = 200;
+    gs[2].n = 100;
+    before = gs.map(|p| p.n);
+    wait(0.25);
+
+    let v = (gs as Any).n + 5;
+    gs.n = v;
+
+    wait(0.25);
+    after = gs.map(|p| p.n);
+    done = 99;
+}
+rule "show" {
+    create_hud_text(visible_to: all_players(), header: format!("stage {}  {}", done, format!("before {} {} {}", before[0], before[1], before[2])), subheader: format!("after {} {} {}", after[0], after[1], after[2]));
+}

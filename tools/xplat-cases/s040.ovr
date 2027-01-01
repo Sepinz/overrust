@@ -1,0 +1,85 @@
+global w: Number = 0;
+global x: Number = 0;
+global y: Number = 0;
+global z: Number = 0;
+fn f0(p0: Number) {
+    let v1 = 1000 + w % 7;
+    x = v1 * 2 + 1;
+    y = y + v1;
+    z = x - v1;
+    y = y + v1;
+    y = y + v1;
+    z = x - v1;
+    z = x - v1;
+    w = v1 % 9;
+    y = p0;
+}
+fn f1(p1: Number) {
+    let v2 = 2000 + w % 7;
+    x = v2 * 2 + 1;
+    y = y + v2;
+    z = x - v2;
+    y = y + v2;
+    y = y + v2;
+    z = x - v2;
+    z = x - v2;
+    w = v2 % 9;
+    y = p1;
+}
+rule "r0" {
+    wait(0.1);
+    if w >= 0 {
+        let v3 = 3000 + w % 7;
+        x = v3 * 2 + 1;
+        y = y + v3;
+        z = x - v3;
+        y = y + v3;
+        y = y + v3;
+        z = x - v3;
+        z = x - v3;
+        w = v3 % 9;
+    } else {
+        let v4 = 4000 + w % 7;
+        x = v4 * 2 + 1;
+        y = y + v4;
+        z = x - v4;
+        y = y + v4;
+        y = y + v4;
+        z = x - v4;
+        z = x - v4;
+    }
+}
+rule "r1" on each_player when event_player().is_alive() {
+    wait(0.2);
+    if w >= 0 {
+        let v5 = 5000 + w % 7;
+        x = v5 * 2 + 1;
+        y = y + v5;
+        z = x - v5;
+        y = y + v5;
+        y = y + v5;
+        z = x - v5;
+        z = x - v5;
+    } else {
+        let v6 = 6000 + w % 7;
+        x = v6 * 2 + 1;
+        y = y + v6;
+        z = x - v6;
+        y = y + v6;
+        y = y + v6;
+        z = x - v6;
+        z = x - v6;
+        w = v6 % 9;
+    }
+}
+rule "r2" on each_player when event_player().is_alive() {
+    wait(0.3);
+    let v7 = 7000 + w % 7;
+    x = v7 * 2 + 1;
+    y = y + v7;
+    z = x - v7;
+    y = y + v7;
+    y = y + v7;
+    z = x - v7;
+    z = x - v7;
+}

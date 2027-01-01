@@ -1,0 +1,60 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+
+#[subroutine(global)] fn f0() -> Number {
+    let mut v1 = feed;
+    let mut v2 = v1;
+    for i3 in 0..3 {
+    let mut v4 = (i3 * 3 + 9);
+    }
+    wait(0.1);
+    wait(0.3);
+    wait_until(feed > 9 * 1000, 0.2);
+    (v1 * 3 + 3)
+}
+#[subroutine(player)] fn f1(p5: Number) -> Number {
+    note(p5);
+    note(6);
+    note(p5);
+    wait(0.5);
+    (p5 * 2 + 1)
+}
+#[subroutine(player)] fn f2() {
+    let mut v6 = feed;
+    note(v6);
+    let l7 = [v6, (v6 * 2 + 3)];
+    wait_until(feed > v6 * 1000, 0.6);
+    v6 = v6;
+}
+rule "r0"  {
+    wait(0.35);
+    let me = 100;
+    feed = me;
+    start_rule(f2, StartRuleBehavior::DoNothing);
+    wait(0.2);
+    feed = me;
+    note(f0() + me * 1000);
+}
+rule "r1"  {
+    wait(0.35);
+    let me = 200;
+    for t1 in 0..2 {
+    feed = me;
+    note(f1(me) + me * 1000);
+    wait(0.2);
+    feed = me;
+    start_rule(f2, StartRuleBehavior::DoNothing);
+    }
+}
+rule "r2"  {
+    wait(0.35);
+    let me = 300;
+    feed = me;
+    note(f1(f0()) + me * 1000);
+    wait(0.6);
+    feed = me;
+    start_rule(f2, StartRuleBehavior::RestartRule);
+}

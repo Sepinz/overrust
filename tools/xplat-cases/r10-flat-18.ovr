@@ -1,0 +1,87 @@
+global g: Number = 0;
+global h: Number = 0;
+global l: Number = 0;
+global go: Number = 0;
+global me: Number = 0;
+global bad: Number = -1;
+
+fn help() {
+    small_message(all_players(), "plain1");
+    l = l + g + 1;
+    g = g + 3;
+}
+
+rule "r1" when go == 1 {
+    me = 1;
+    l = l + 87;
+    h = h * 2 + 3;
+    small_message(all_players(), "plain1");
+    small_message(all_players(), "plain1");
+    l = l + g + 1;
+    g = g + 3;
+}
+
+rule "r2" when go == 2 {
+    me = 2;
+    l = l + 90;
+    h = h * 2 + 3;
+    small_message(all_players(), "plain1");
+    small_message(all_players(), "plain1");
+    l = l + g + 1;
+    g = g + 3;
+    if g > 3 {
+        small_message(all_players(), "plain1");
+        l = l + g + 1;
+        g = g + 3;
+    }
+    wait(0.05);
+    l = l + 83;
+    small_message(all_players(), "plain1");
+    g = g + 2;
+    help();
+    if g > 3 {
+        small_message(all_players(), "plain1");
+        l = l + g + 1;
+        g = g + 3;
+    }
+    wait(0.05);
+}
+
+rule "r3" when go == 3 {
+    me = 3;
+    l = l + 39;
+    small_message(all_players(), "plain1");
+    l = l + g + 1;
+    g = g + 3;
+    wait(0.05);
+}
+
+rule "r4" when go == 4 {
+    me = 4;
+    l = l + 90;
+    small_message(all_players(), "plain1");
+    l = l + g + 1;
+    g = g + 3;
+    h = h * 2 + 3;
+    small_message(all_players(), "plain1");
+}
+
+#[test]
+fn t0() {
+    wait(0.1);
+    go = 1;
+    wait(0.2);
+    go = 2;
+    wait(0.2);
+    go = 3;
+    wait(0.2);
+    assert(g > -5);
+}
+
+#[test]
+fn t1() {
+    wait(0.1);
+    go = 1;
+    wait(0.2);
+    assert(g < -5, "end");
+}

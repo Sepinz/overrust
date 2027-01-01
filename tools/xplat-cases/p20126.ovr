@@ -1,0 +1,59 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+impl Pair { fn slow(&mut self, by: Number) { let old = self.x; wait(0.2); self.x = old + by; self.y += self.x; } }
+
+#[subroutine] fn f0() {
+    let mut v1 = feed;
+    let mut w2 = 0;
+    while w2 < 2 {
+    w2 += 1;
+    if (w2 + v1) % 3 == 1 { continue; }
+    for i3 in 0..2 {
+    }
+    }
+    let mut q4 = [(v1 * 2 + 7), (v1 * 2 + 7), v1];
+    q4[2] = v1;
+    q4[1] += (v1 * 2 + 2);
+    for eq4 in q4 { note(eq4); wait(0.2); note(eq4 + 1); }
+    note(v1);
+    let s5 = Pair { x: 9, y: (v1 * 2 + 3) };
+    note(s5.x + s5.y);
+}
+#[subroutine] fn f1() {
+    let mut v6 = feed;
+    v6 = v6;
+    wait(1);
+    wait(0.1);
+    let mut q7 = [(v6 * 2 + 7), v6, (v6 * 2 + 5)];
+    q7[2] = v6;
+    wait(0.1);
+    for eq7 in q7 { note(eq7);  note(eq7 + 1); }
+}
+fn f2(p8: Number, p9: Number) -> Number {
+    let mut v10 = (p9 * 3 + 2);
+    note(v10);
+    feed = 7;
+    start_rule(f1, StartRuleBehavior::DoNothing);
+    note(p8);
+    wait(0.5);
+    wait(1);
+    p8
+}
+rule "r0"  {
+    wait(0.35);
+    let me = 100;
+    for t0 in 0..2 {
+    feed = me;
+    start_rule(f0, StartRuleBehavior::RestartRule);
+    wait(0.2);
+    }
+}
+rule "r1"  {
+    wait(0.35);
+    let me = 200;
+    feed = me;
+    start_rule(f1, StartRuleBehavior::RestartRule);
+}

@@ -1,0 +1,60 @@
+global g: Number = 0;
+global h: Number = 0;
+global l: Number = 0;
+global go: Number = 0;
+global me: Number = 0;
+global bad: Number = -1;
+
+rule "r1" when go == 1 {
+    me = 1;
+    l = l + 61;
+    set_objective_description(all_players(), format!("o2 {}", l));
+    small_message(all_players(), format!("s1 {}", g));
+    g = g + 3;
+    small_message(all_players(), "plain3");
+    h = h * 2 + 2;
+    g = g + 2;
+    set_objective_description(all_players(), format!("o2 {}", l));
+    l = l + g + 3;
+}
+
+rule "r2" when go == 2 {
+    me = 2;
+    l = l + 80;
+    small_message(all_players(), "plain3");
+    h = h * 2 + 2;
+    g = g + 2;
+    set_objective_description(all_players(), format!("o2 {}", l));
+    l = l + g + 3;
+}
+
+rule "r3" when go == 3 {
+    me = 3;
+    l = l + 42;
+    small_message(all_players(), "plain3");
+    h = h * 2 + 2;
+    g = g + 2;
+    set_objective_description(all_players(), format!("o2 {}", l));
+    l = l + g + 3;
+    wait(0.05);
+}
+
+#[test]
+fn t0() {
+    wait(0.1);
+    go = 3;
+    wait(0.2);
+    go = 1;
+    wait(0.2);
+    assert(g < -5, "end");
+}
+
+#[test]
+fn t1() {
+    wait(0.1);
+    go = 2;
+    wait(0.2);
+    go = 3;
+    wait(0.2);
+    assert(g < -5, "end");
+}

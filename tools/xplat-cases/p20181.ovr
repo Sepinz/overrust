@@ -1,0 +1,27 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+
+#[subroutine(global)] fn f0(p1: Number, p2: Number) -> Number {
+    let mut v3 = feed;
+    note((p1 * 3 + 8));
+    for i4 in 0..3 {
+    wait(1);
+    }
+    wait(1);
+    v3
+}
+rule "r0"  {
+    wait(0.35);
+    let me = 100;
+    feed = me;
+    note(f0((me * 3 + 3), (me * 3 + 1)) + me * 1000);
+}
+rule "r1"  {
+    wait(0.5);
+    let me = 200;
+    feed = me;
+    note(f0(7, (me * 3 + 9)) + me * 1000);
+}

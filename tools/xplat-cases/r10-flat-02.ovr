@@ -1,0 +1,92 @@
+global g: Number = 0;
+global h: Number = 0;
+global l: Number = 0;
+global go: Number = 0;
+global me: Number = 0;
+global bad: Number = -1;
+
+rule "r1" when go == 1 {
+    me = 1;
+    l = l + 42;
+    h = h * 2 + 1;
+    small_message(all_players(), format!("s2 {}", g));
+    small_message(all_players(), format!("s1 {}", g));
+    l = l + g + 1;
+    small_message(all_players(), "plain2");
+    l = l + g + 3;
+    g = g + 3;
+    set_objective_description(all_players(), format!("o2 {}", l));
+    set_objective_description(all_players(), format!("o3 {}", l));
+    if g > 3 {
+        h = h * 2 + 1;
+        small_message(all_players(), format!("s2 {}", g));
+        small_message(all_players(), format!("s1 {}", g));
+        l = l + g + 1;
+        small_message(all_players(), "plain2");
+    }
+}
+
+rule "r2" when go == 2 {
+    me = 2;
+    l = l + 99;
+    h = h * 2 + 1;
+    small_message(all_players(), format!("s2 {}", g));
+    small_message(all_players(), format!("s1 {}", g));
+    l = l + g + 1;
+    small_message(all_players(), "plain2");
+}
+
+rule "r3" when go == 3 {
+    me = 3;
+    l = l + 69;
+    h = h * 2 + 1;
+    small_message(all_players(), format!("s2 {}", g));
+    small_message(all_players(), format!("s1 {}", g));
+    l = l + g + 1;
+    small_message(all_players(), "plain2");
+    l = l + g + 3;
+    g = g + 3;
+    set_objective_description(all_players(), format!("o2 {}", l));
+    set_objective_description(all_players(), format!("o3 {}", l));
+    if g > 3 {
+        h = h * 2 + 1;
+        small_message(all_players(), format!("s2 {}", g));
+        small_message(all_players(), format!("s1 {}", g));
+        l = l + g + 1;
+        small_message(all_players(), "plain2");
+    }
+    l = l + 96;
+    h = h * 2 + 1;
+    small_message(all_players(), format!("s2 {}", g));
+    small_message(all_players(), format!("s1 {}", g));
+    l = l + g + 1;
+    small_message(all_players(), "plain2");
+}
+
+rule "r4" when go == 4 {
+    me = 4;
+    l = l + 63;
+    h = h * 2 + 1;
+    small_message(all_players(), format!("s2 {}", g));
+    small_message(all_players(), format!("s1 {}", g));
+    l = l + g + 1;
+    small_message(all_players(), "plain2");
+}
+
+#[test]
+fn t0() {
+    wait(0.1);
+    go = 1;
+    wait(0.2);
+    go = 3;
+    wait(0.2);
+    assert(g < -5, "end");
+}
+
+#[test]
+fn t1() {
+    wait(0.1);
+    go = 4;
+    wait(0.2);
+    assert(g < -5, "end");
+}

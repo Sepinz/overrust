@@ -1,0 +1,102 @@
+global g: Number = 0;
+global h: Number = 0;
+global l: Number = 0;
+global go: Number = 0;
+global me: Number = 0;
+global bad: Number = -1;
+
+fn help() {
+    l = l + g + 2;
+    big_message(all_players(), format!("b3 {}", h));
+    g = g + 3;
+    small_message(all_players(), "plain1");
+}
+
+rule "r1" when go == 1 {
+    me = 1;
+    l = l + 76;
+    l = l + g + 2;
+    l = l + g + 1;
+    help();
+    l = l + 23;
+    l = l + g + 2;
+    big_message(all_players(), format!("b3 {}", h));
+    g = g + 3;
+    small_message(all_players(), "plain1");
+}
+
+rule "r2" when go == 2 {
+    me = 2;
+    l = l + 10;
+    l = l + g + 2;
+    l = l + g + 1;
+    help();
+    wait(0.05);
+}
+
+rule "r3" when go == 3 {
+    me = 3;
+    l = l + 46;
+    l = l + g + 2;
+    big_message(all_players(), format!("b3 {}", h));
+    g = g + 3;
+    small_message(all_players(), "plain1");
+    l = l + g + 3;
+    big_message(all_players(), format!("b3 {}", h));
+    set_objective_description(all_players(), format!("o3 {}", l));
+    if g > 3 {
+        l = l + g + 2;
+        big_message(all_players(), format!("b3 {}", h));
+        g = g + 3;
+        small_message(all_players(), "plain1");
+    }
+    l = l + 58;
+    l = l + g + 2;
+    big_message(all_players(), format!("b3 {}", h));
+    g = g + 3;
+    small_message(all_players(), "plain1");
+    wait(0.05);
+}
+
+rule "r4" when go == 4 {
+    me = 4;
+    l = l + 85;
+    l = l + g + 2;
+    big_message(all_players(), format!("b3 {}", h));
+    g = g + 3;
+    small_message(all_players(), "plain1");
+    if g > 3 {
+        l = l + g + 2;
+        big_message(all_players(), format!("b3 {}", h));
+        g = g + 3;
+        small_message(all_players(), "plain1");
+    }
+    l = l + 54;
+    l = l + g + 2;
+    big_message(all_players(), format!("b3 {}", h));
+    g = g + 3;
+    small_message(all_players(), "plain1");
+    wait(0.05);
+}
+
+#[test]
+fn t0() {
+    wait(0.1);
+    go = 4;
+    wait(0.2);
+    go = 2;
+    wait(0.2);
+    go = 1;
+    wait(0.2);
+    assert(g < -5, "end");
+}
+
+#[test]
+fn t1() {
+    wait(0.1);
+    go = 2;
+    wait(0.2);
+    go = 1;
+    wait(0.2);
+    assert(g < -5, "end");
+}

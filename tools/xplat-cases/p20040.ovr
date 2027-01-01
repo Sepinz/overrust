@@ -1,0 +1,49 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+
+#[subroutine] fn f0(p1: Number, p2: Number) -> Number {
+    let mut v3 = feed;
+    let mut v4 = (p1 + p1);
+    wait(1);
+    let s5 = Pair { x: v4, y: 5 };
+    let l6 = [(p2 * 2 + 4), s5.y];
+    8
+}
+#[subroutine] fn f1() {
+    let mut v7 = feed;
+    let v8 = f0(4, v7);
+    wait(0.3);
+    note(7);
+}
+#[subroutine] fn f2(p9: Number) -> Number {
+    let l10 = [p9, (p9 * 3 + 6)];
+    let l11 = [l10[0], l10[0]];
+    note((p9 * 2 + 7));
+    let mut v12 = (l10[1] * 2 + 9);
+    1
+}
+rule "r0" on each_player(team: Team1, player: All) {
+    wait(0.9);
+    let me = 100 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    start_rule(f1, StartRuleBehavior::DoNothing);
+}
+rule "r1" on each_player(team: All, player: All) {
+    wait(0.1);
+    let me = 200 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    note(f2(8) + me * 1000);
+    wait(0.6);
+}
+rule "r2"  {
+    wait(0.1);
+    let me = 300;
+    feed = me;
+    note(f2(me) + me * 1000);
+    feed = me;
+    note(f2((me * 2 + 5)) + me * 1000);
+    wait(0.6);
+}

@@ -1,0 +1,49 @@
+name: Cross-platform identity
+
+on:
+  push:
+    branches: ['qual/xplat-**']
+
+permissions:
+  contents: read
+
+jobs:
+  hashes:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, exe: overrust.exe }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, exe: overrust }
+          - { os: macos-latest, target: aarch64-apple-darwin, exe: overrust }
+          - { os: macos-latest, target: x86_64-apple-darwin, exe: overrust }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      # The same build as release.yml.
+      - run: cargo build --release --locked -p overrust-cli --target ${{ matrix.target }}
+      - run: python3 tools/xplat.py target/${{ matrix.target }}/release/${{ matrix.exe }} hashes-${{ matrix.target }}.tsv
+        shell: bash
+      - run: cargo test --release --locked -p overrust-compiler --test rule_order --target ${{ matrix.target }}
+      - run: cargo test --release --locked -p overrust-cli --test examples --test tutorial --target ${{ matrix.target }}
+      - run: python3 -B -X utf8 tools/pack/run.py target/${{ matrix.target }}/release/${{ matrix.exe }} | tee pack-${{ matrix.target }}.txt
+        shell: bash
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pack-${{ matrix.target }}
+          path: pack-${{ matrix.target }}.txt
+      - run: grep -qx PASS pack-${{ matrix.target }}.txt
+        shell: bash
+      - run: target/${{ matrix.target }}/release/${{ matrix.exe }} --version
+        shell: bash
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hashes-${{ matrix.target }}
+          path: hashes-${{ matrix.target }}.tsv
