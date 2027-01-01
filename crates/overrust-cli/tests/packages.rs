@@ -432,6 +432,40 @@ fn a_tag_that_is_no_version_is_pinned_too() {
     assert_eq!(s.read("koth/overrust.lock"), lock);
 }
 
+/// One package that cannot move holds up the others only when all are asked for.
+#[test]
+fn a_failed_update_of_several_says_how_to_update_one() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("several");
+    kit(&s);
+    let dir = s.path("kit");
+    git(&dir, &["tag", "beta", "v1.0.0"]);
+    git(&dir, &["tag", "rc", "v1.0.0"]);
+    s.ok("", &["new", "two", "--lib"]);
+    let two = s.path("two");
+    git(&two, &["init", "-q"]);
+    git(&two, &["add", "-A"]);
+    git(&two, &["commit", "-qm", "1"]);
+    git(&two, &["tag", "v1.0.0"]);
+    git(&two, &["tag", "v1.1.0"]);
+    s.ok("", &["new", "fx", "--lib"]);
+    s.ok("fx", &["add", &s.url("kit"), "--tag", "rc"]);
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", &s.url("kit"), "--tag", "beta"]);
+    s.ok("koth", &["add", "../fx"]);
+    s.ok("koth", &["add", &s.url("two"), "--version", "1.0"]);
+    git(&dir, &["tag", "-f", "beta", "v1.1.0"]);
+    let before = s.read("koth/overrust.lock");
+    let e = s.fails("koth", &["update"]);
+    assert!(e.contains("two different commits"), "{e}");
+    assert!(e.contains("`overrust update NAME`"), "{e}");
+    assert_eq!(s.read("koth/overrust.lock"), before);
+    assert!(!s.fails("koth", &["update", "kit"]).contains("NAME"));
+    assert!(s.ok("koth", &["update", "two"]).contains("1.0.0 -> 1.1.0"));
+}
+
 /// A new package may ask for a commit that another one has to move to.
 #[test]
 fn a_package_that_has_to_move_is_named() {
