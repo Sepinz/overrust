@@ -52,12 +52,14 @@ compile, `--goal size` takes 1.2 to 1.7% more cycles than rc.10; the other goals
 are unchanged. The output is the same on the eleven shapes, on the 238 programs
 of this repository and on all 65 protected ones. The memory fix is untouched.
 
-**R10-2, the one program 18% slower: cause found, nothing to fix.** Bisecting
+**R10-2, the one program 18% slower: the commit is found, the cause is very
+likely, nothing to fix.** Bisecting
 leads to `ba980a61`, which made `Host Player` one player instead of a new one at
 every read. While compiling, OverRust simulates the program for 313 ticks in
 three scenarios. In rc.9's simulator two of them went over the tick budget and
-stopped, at ticks 86 and 30. In rc.10 all three run to the end. rc.9 was quicker
-because it left that part out. (Read with `cost --seconds 5` on each version's
+stopped, at ticks 86 and 30. In rc.10 all three run to the end. Session 2
+repeated these counts. So rc.9 was most likely quicker because it left that part
+out; that this explains the whole difference was not measured directly. (Read with `cost --seconds 5` on each version's
 own output. A smaller later rise, 448 to 482 million cycles at most, was not
 traced and may be noise.) A guess that both branches of a choice being evaluated
 was the cause was tested and is wrong.
@@ -67,7 +69,9 @@ compiler's own temporaries, which only take slots the program leaves free. Of
 238 programs in this repository 179 compile alone; each was given more and more
 variables until it failed. Every one takes exactly as many with rc.10 as with
 rc.9, at each of the three goals. Not tested on the licensed programs, because
-it needs changed copies of them.
+it needs changed copies of them. Session 2 generated 60 OverPy programs of its
+own: about a third use more temporaries with rc.10 at the default and size
+goals, and every one can still declare all 128.
 
 **Headroom that is tight: subroutines at the size goal.** On the 42 development
 programs of Session 2's rehearsal, `--goal size` declares 2,483 subroutines
