@@ -15,6 +15,7 @@
 //! Before its first write a variable holds the number 0.
 
 use overrust_catalog::{ActionId, BaseTy, Ty, catalog};
+use overrust_workshop::graph::Memo;
 use overrust_workshop::ir::{Expr, ExprId, Program, Stmt, VarScope};
 
 /// Values typed Number that hand an operand on as it is. `Random
@@ -44,6 +45,19 @@ fn key(player: bool, slot: u16) -> usize {
 /// hold one. `var` is asked about every variable whose value `e` may give,
 /// up to the first it accepts.
 fn gives(p: &Program, e: ExprId, var: &mut dyn FnMut(usize) -> bool) -> bool {
+    gives_in(p, e, var, &mut Memo::default())
+}
+
+fn gives_in(
+    p: &Program,
+    e: ExprId,
+    var: &mut dyn FnMut(usize) -> bool,
+    been: &mut Memo<ExprId>,
+) -> bool {
+    // One that does ended the walk.
+    if !been.enter(e) {
+        return false;
+    }
     match p.expr(e) {
         Expr::Global(v) => var(key(false, v.0)),
         Expr::Player(_, v) => var(key(true, v.0)),
@@ -67,7 +81,7 @@ fn gives(p: &Program, e: ExprId, var: &mut dyn FnMut(usize) -> bool) -> bool {
             args.iter()
                 .enumerate()
                 .filter(|(i, _)| all || f.params.get(*i).is_none_or(|q| stores(q.ty)))
-                .any(|(_, &a)| gives(p, a, var))
+                .any(|(_, &a)| gives_in(p, a, var, been))
         }
         _ => false,
     }

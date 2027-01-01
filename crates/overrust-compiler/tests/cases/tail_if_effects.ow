@@ -14,6 +14,7 @@ variables
 		10: _tmp2
 		11: _hoist11
 		12: _hoist12
+		13: _hoist13
 }
 
 subroutines
@@ -45,8 +46,9 @@ rule("go")
 	actions
 	{
 		Global._hoist11 = Global.c == 1;
-		Global.out = Global._hoist11 ? 5 : 0;
-		Global.out = Global._hoist11 ? 5 : 0;
+		Global._hoist12 = Global._hoist11 ? 5 : 0;
+		Global.out = Global._hoist12;
+		Global.out = Global._hoist12;
 		If(Global._hoist11);
 			Global.hits += 1;
 			Global._tmp0 = 5;
@@ -54,12 +56,12 @@ rule("go")
 			Global._tmp0 = 0;
 		End;
 		Global.out = Global._tmp0;
-		Global._hoist12 = Global.c == 2;
+		Global._hoist13 = Global.c == 2;
 		If(Global._hoist11);
 			Global.hits += 1;
 			Global.sub_tail_ret = 5;
 		Else;
-			If(Global._hoist12);
+			If(Global._hoist13);
 				Global.other += 1;
 				Global._tmp0 = 6;
 			Else;
@@ -71,7 +73,7 @@ rule("go")
 		If(Global._hoist11);
 			Global.hits += 1;
 			Global._tmp0 = 5;
-		Else If(Global._hoist12);
+		Else If(Global._hoist13);
 			Global.other += 1;
 			Global._tmp0 = 6;
 		Else;
@@ -154,7 +156,7 @@ rule("go")
 			Global._tmp2 = 2;
 		End;
 		Global.out = Global.sub_tail_ret + Global._tmp2;
-		Global.out = (Global._hoist11 ? 5 : 0) + (Global._hoist11 ? 1 : 2);
+		Global.out = Global._hoist12 + (Global._hoist11 ? 1 : 2);
 		Call Subroutine(sub_tail);
 		Global.out = Global.sub_tail_ret;
 	}

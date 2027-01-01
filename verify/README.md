@@ -485,14 +485,15 @@ does.
 | Row | Ledger entry | The simulator predicts |
 |---|---|---|
 | Q1 | `sched.join-tick` (was `sched.first-tick-order`; Session 1's `s1-init-order` measured that the global rules' first pass runs with no player present) | in the very first tick, three rules with no condition listed global, Each Player, global: both global rules run before the player rule, `1`, `2`, then `100` once per player (the players join after the global rules' first pass, in that tick or the next) |
-| Q2 | `sched.order-mixed` | the same three rules, started together later by one write their conditions read, run in the same order |
-| Q3 | `sched.restart-event-rule` | a `Player Joined Match` rule waiting with `Restart When True`, whose condition goes false and true again during the wait, is not restarted: one start and one finish per player (the game, 2026-12-09) |
+| Q2 | none (was `sched.order-mixed`) | the same three rules, started later by one write their conditions read. In game the write came before the player joined (read 2027-01-01), so the row does not show their order in one tick |
+| Q3 | none (was `sched.restart-event-rule`) | a `Player Joined Match` rule waiting with `Restart When True`: one start and one finish per player. In game its condition moved before the player joined (read 2027-01-01), so the row does not show whether the rule is restarted |
 
-A FAIL in Q1 or Q2 shows the game's order in the detail line: the
-simulator then runs rules in that order, and `loop-builtins` (O6)
-learns whether its first-tick assumption holds. Q3
-moves its entry to Measured, or the simulator stops restarting event
-rules.
+Run 2026-12-09, 2026-12-10 and 2027-01-01, with the same rows each time
+(`schedule-observed.txt`). Q1 holds. Q2 and Q3 need a start that waits for a
+player before they can tell anything; the order in one tick was read by
+e35, e36 and e38.ow instead (`sched.order-mixed`).
+[rule-order](rule-order/README.md) holds those readings and a reference model
+of the order, which `tests/rule_order.rs` plays against the simulator.
 
 ## Packed struct checks (`packed.ow`)
 
@@ -531,6 +532,11 @@ N1 to N8 pass, and `struct-arrays.ow` imports and reads `DONE ok`.
 Every probe with an array function inside a per-element argument is
 refused, at any depth and in any place, so the compiler's rule is the
 game's; `c1` to `c3` import, so the array argument is free.
+
+`nesting.ow` changed by one line on 2026-12-26, when `any`, `all` and `map`
+that read only the first field of an array of structs began to run over that
+field's array. It still passes every check in the simulator; the new text has
+not been read in game.
 
 **1. `nesting.ow`: the fix.** Compiled from `nesting.ovr`, which writes
 eight array operations inside the closure of another. Paste and start it

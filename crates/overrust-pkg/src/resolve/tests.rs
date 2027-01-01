@@ -370,6 +370,7 @@ fn locked(name: &str, url: &str, ver: &str, minimum: Option<&str>, commit: &str)
         source: format!("git+https://h/{url}"),
         commit: Some(commit.into()),
         hash: None,
+        tags: vec![],
         dependencies: vec![],
     }
 }
@@ -471,6 +472,166 @@ fn lock_checks_tags() {
     assert!(at("tag = \"v1.2.0\"").is_ok());
     assert!(err_text(at("tag = \"v1.3.0\"")).contains("tag v1.3.0 not found"));
     assert_eq!(f.versions_calls, 0);
+}
+
+/// A tag that names no version (`beta`) is reused from the lock that records it, without
+/// asking upstream; a lock without it, or with another tag, does not say whose its commit is.
+#[test]
+fn lock_records_tags_that_name_no_version() {
+    let old = c("kit@1.2.0");
+    let entry = |tags: &[&str]| LockedPackage {
+        version: None,
+        tags: tags.iter().map(|t| t.to_string()).collect(),
+        ..locked("kit", "kit", "1.2.0", None, &old)
+    };
+    let at = |tags: &[&str], how: &str| {
+        let mut f = Fake::default();
+        f.add("kit", "1.2.0", &[]);
+        let lock = Lockfile {
+            version: 2,
+            packages: vec![entry(tags)],
+        };
+        resolve(
+            &manifest("koth", &[&git("kit", "kit", how)]),
+            Path::new("/w/root"),
+            &mut |_| Err("no".into()),
+            &mut f,
+            Some(&lock),
+        )
+    };
+    // `Fake` has no such tags: only the lock can answer.
+    let r = at(&["beta"], "tag = \"beta\"").unwrap();
+    assert_eq!(r.packages[0].tags, ["beta"]);
+    assert_eq!(r.packages[0].version, None);
+    for (tags, how) in [
+        (&[][..], "tag = \"beta\""),
+        (&["beta"][..], "tag = \"gamma\""),
+        (&["beta"][..], "tag = \"v1.0.0-rc.1\""),
+    ] {
+        assert!(at(tags, how).is_err(), "{tags:?} {how}");
+    }
+    // A version was asked for instead: chosen fresh, with no tag left.
+    let r = at(&["beta"], "version = \"1.2\"").unwrap();
+    assert_eq!(pick(&r, "kit"), "1.2.0");
+    assert!(r.packages[0].tags.is_empty());
+}
+
+/// Two packages ask for `kit` by two tags that were one commit. They no longer are, and
+/// another package was added: `kit` stays, as nothing about it was asked to change.
+#[test]
+fn a_good_lock_answers_where_upstream_no_longer_does() {
+    let mut f = Fake::default();
+    f.add("kit", "1.2.0", &[]);
+    f.add("fx", "1.0.0", &[&git("kit", "kit", "tag = \"rc\"")]);
+    f.add("two", "1.0.0", &[]);
+    let kit = c("kit@1.2.0");
+    let lock = Lockfile {
+        version: 2,
+        packages: vec![
+            LockedPackage {
+                version: None,
+                tags: vec!["beta".into(), "rc".into()],
+                ..locked("kit", "kit", "1.2.0", None, &kit)
+            },
+            locked("fx", "fx", "1.0.0", Some("1.0.0"), &c("fx@1.0.0")),
+        ],
+    };
+    let fx = git("fx", "fx", "version = \"1.0\"");
+    let two = git("two", "two", "version = \"1.0\"");
+    let mut with = |tag: &str, more: &[&str]| {
+        let kit = git("kit", "kit", &format!("tag = \"{tag}\""));
+        let deps: Vec<&str> = [kit.as_str(), fx.as_str()]
+            .into_iter()
+            .chain(more.iter().copied())
+            .collect();
+        resolve(
+            &manifest("koth", &deps),
+            Path::new("/w/root"),
+            &mut |_| Err("no".into()),
+            &mut f,
+            Some(&lock),
+        )
+    };
+    for more in [&[][..], &[two.as_str()]] {
+        let r = with("beta", more).unwrap();
+        let p = r.packages.iter().find(|p| p.name == "kit").unwrap();
+        assert_eq!(p.tags, ["beta", "rc"]);
+        assert!(matches!(&p.source, Source::Git { commit, .. } if *commit == kit));
+    }
+    // Another tag was asked for: upstream has to answer.
+    assert!(with("gamma", &[]).is_err());
+}
+
+/// A `rev` beside a version whose tag has moved off that commit is refused, with a lock that
+/// knows the commit's version as without one: deleting a good lock breaks no project.
+#[test]
+fn the_lock_does_not_answer_for_a_rev() {
+    let mut f = Fake::default();
+    f.add("kit", "1.2.0", &[]);
+    let old = "ab".repeat(20);
+    f.revs.insert("abababab".into(), old.clone());
+    f.add("fx", "1.0.0", &[&git("kit", "kit", "rev = \"abababab\"")]);
+    let lock = Lockfile {
+        version: 1,
+        packages: vec![locked("kit", "kit", "1.2.0", Some("1.2.0"), &old)],
+    };
+    let m = manifest(
+        "koth",
+        &[
+            &git("kit", "kit", "version = \"1.2\""),
+            &git("fx", "fx", "version = \"1.0\""),
+        ],
+    );
+    for lock in [None, Some(&lock)] {
+        let e = err_text(resolve(
+            &m,
+            Path::new("/w/root"),
+            &mut |_| Err("no".into()),
+            &mut f,
+            lock,
+        ));
+        assert!(e.contains("is not a version that satisfies"), "{e}");
+    }
+}
+
+/// `kit`'s tag has moved since the lock was made, and another package was added: `kit` keeps
+/// its commit, and an error over that commit says why it is asked for.
+#[test]
+fn a_moved_tag_moves_no_package_when_another_is_added() {
+    let mut f = Fake::default();
+    f.add("kit", "1.2.0", &[]);
+    f.add("kit", "1.4.0", &[]);
+    f.add("two", "1.0.0", &[]);
+    let old = "ab".repeat(20);
+    let lock = Lockfile {
+        version: 1,
+        packages: vec![locked("kit", "kit", "1.2.0", Some("1.2.0"), &old)],
+    };
+    let two = git("two", "two", "version = \"1.0\"");
+    let mut with = |how: &str| {
+        let m = manifest("koth", &[&git("kit", "kit", how), &two]);
+        resolve(
+            &m,
+            Path::new("/w/root"),
+            &mut |_| Err("no".into()),
+            &mut f,
+            Some(&lock),
+        )
+    };
+    for how in ["version = \"1.2\"", "tag = \"v1.2.0\""] {
+        let e = err_text(with(how));
+        assert!(
+            e.contains("ababababab") && e.contains("its tag has moved"),
+            "{e}"
+        );
+    }
+    // Another version was asked for: the lock's commit is not that one's.
+    let r = with("version = \"1.4\"").unwrap();
+    let kit = r.packages.iter().find(|p| p.name == "kit").unwrap();
+    assert!(
+        matches!(&kit.source, Source::Git { commit, .. } if *commit == c("kit@1.4.0")),
+        "{kit:?}"
+    );
 }
 
 #[test]

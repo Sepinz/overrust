@@ -1,0 +1,96 @@
+//! Assigning one element of a struct's array field, of globals, player
+//! variables, locals and arrays of structs, run in the simulator in every
+//! optimisation mode and with every struct packed (tests/simulate.rs).
+
+global checks: Number = 0;
+global failures: Number = 0;
+global calls: Number = 0;
+global ran: Number = 0;
+global bad: Number = 0;
+
+const EXPECTED: Number = 14;
+
+struct Bag {
+    items: [Number],
+    last: Number,
+}
+
+global g: Bag = Bag { items: [4, 5], last: 7 };
+global bags: [Bag] = [Bag { items: [1, 2], last: 3 }, Bag { items: [4, 5], last: 6 }];
+player p: Bag;
+
+impl Bag {
+    fn put(&mut self, at: Number, n: Number) {
+        self.items[at] = n;
+    }
+}
+
+fn next() -> Number {
+    calls += 1;
+    calls
+}
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+rule "Cases" {
+    wait(0.032);
+    g.items[1] = 9;
+    check(g.items[0] == 4 && g.items[1] == 9 && g.last == 7, "a global's element");
+    g.items[1] += 2;
+    check(g.items[1] == 11 && g.items.len() == 2, "compound");
+    g.put(3, 1);
+    check(g.items.len() == 4 && g.items[2] == 0 && g.items[3] == 1, "past the end");
+    let mut bag = Bag { items: [1, 2], last: 3 };
+    bag.items[0] = 5;
+    check(bag.items[0] == 5 && bag.items[1] == 2 && bag.last == 3, "a local's element");
+    let copy = bag;
+    bag.items[1] = 6;
+    check(copy.items[1] == 2 && bag.items[1] == 6, "a copy keeps its own");
+    calls = 0;
+    g.items[next()] = next();
+    check(calls == 2, "each part runs once");
+    check(g.items[2] == 1, "the value first, then the index");
+    calls = 0;
+    g.items[next()] += 10;
+    check(calls == 1 && g.items[1] == 21, "a compound index runs once");
+    bags[1].last = 8;
+    check(bags[1].last == 8 && bags[0].last == 3, "an array of structs' plain field");
+    bags[1].items[0] = 9;
+    check(bags[1].items[0] == 9 && bags[1].items[1] == 5, "an array of structs' element");
+    check(bags[0].items[0] == 1 && bags[0].items[1] == 2, "the other struct stays");
+    calls = 0;
+    bags[next()].items[next() - 1] += 5;
+    check(calls == 2 && bags[1].items[1] == 10, "both indices run once, outside in");
+    check(g.last == 7 && bag.last == 3, "the other fields stay");
+}
+
+rule "Players" on each_player(team: All, player: All) {
+    wait(0.032);
+    p.items[1] = 8;
+    p.put(0, 6);
+    event_player().p.items[1] += 1;
+    ran += 1;
+    if p.items[0] != 6 || p.items[1] != 9 || p.last != 0 {
+        bad += 1;
+    }
+}
+
+rule "Players checked" {
+    wait(0.3);
+    check(ran > 0 && bad == 0, "a player's element");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

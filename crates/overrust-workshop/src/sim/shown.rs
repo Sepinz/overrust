@@ -294,11 +294,13 @@ where
             self.reevaluating,
             self.quiet,
             self.shown_viewer,
+            self.value_only,
         );
         let echo = self.echo.take();
         self.reevaluating = true;
         self.quiet = true;
         self.shown_viewer = viewer;
+        self.value_only = true;
         let v = self.eval(e, ev);
         (
             self.rng,
@@ -306,6 +308,7 @@ where
             self.reevaluating,
             self.quiet,
             self.shown_viewer,
+            self.value_only,
         ) = saved;
         self.echo = echo;
         v

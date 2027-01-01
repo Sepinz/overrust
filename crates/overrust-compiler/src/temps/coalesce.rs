@@ -1,7 +1,7 @@
 //! `copy-coalesce`: a local whose one read copies it to a declared
 //! variable is written as that variable directly.
 //!
-//! `line = top(|| ..)` lowers to
+//! A text maker that holds the id in a local until it is known lowers to
 //!
 //! ```text
 //! _tmp0 = Text Count;  _tmp1 = Null;

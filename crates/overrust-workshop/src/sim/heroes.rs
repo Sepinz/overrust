@@ -63,6 +63,18 @@ pub(crate) fn pools(hero: u16) -> ([f64; 3], bool) {
     }
 }
 
+/// The variant of the hero the Workshop calls `name`.
+pub(crate) fn variant_named(name: &str) -> Option<u16> {
+    let c = catalog();
+    let hero = c.enum_by_name("Hero")?;
+    let k = c
+        .enum_(hero)
+        .variants
+        .iter()
+        .position(|v| v.wname == name)?;
+    u16::try_from(k).ok()
+}
+
 /// The maximum health of hero variant `hero`: its three pools.
 pub(crate) fn max_health(hero: u16) -> f64 {
     pools(hero).0.iter().sum()

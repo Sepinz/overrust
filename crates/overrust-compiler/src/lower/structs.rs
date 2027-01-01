@@ -19,6 +19,7 @@
 use super::stmt::{Place, PlaceBase};
 use super::*;
 use overrust_syntax::ast::{ExprId as AstExpr, ExprKind, FieldInit};
+use overrust_workshop::graph::{Look, any};
 
 pub struct FieldDef {
     pub name: Sym,
@@ -175,6 +176,11 @@ impl<'a> Lowerer<'a> {
                 self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
                 continue;
             }
+            if let ItemKind::Enum { name, .. } = &item.kind {
+                self.plain_enums
+                    .insert((ast.packages.of(name.span), name.sym), ());
+                continue;
+            }
             let ItemKind::Struct {
                 name,
                 fields,
@@ -222,7 +228,16 @@ impl<'a> Lowerer<'a> {
     /// Whether a written type names a struct (or an array of one).
     pub(crate) fn names_struct(&self, t: &overrust_syntax::ast::Type) -> bool {
         match &t.kind {
-            TypeKind::Named(id) => matches!(self.item(id), Some(ItemRef::Struct(_))),
+            TypeKind::Named(id) => {
+                let packages = &self.ast.packages;
+                let key = packages.resolve(id.sym, id.span, |p, s| {
+                    self.items.contains_key(&(p, s)) || self.plain_enums.contains_key(&(p, s))
+                });
+                matches!(
+                    key.and_then(|k| self.items.get(&k)),
+                    Some(ItemRef::Struct(_))
+                )
+            }
             TypeKind::Array(inner) => self.names_struct(inner),
             TypeKind::Generic { name, .. } => {
                 matches!(self.item(name), Some(ItemRef::Struct(_)))
@@ -1354,7 +1369,7 @@ impl<'a> Lowerer<'a> {
                     .find_map(|&x| self.peek_struct(x))
                     .map(Type::array)
             });
-        let Some(ty) = ty else {
+        let Some(mut ty) = ty else {
             let (_, t) = self.array_expr(elems, expected);
             if let Some(want) = expected {
                 self.check_assign(want, t, span);
@@ -1369,7 +1384,7 @@ impl<'a> Lowerer<'a> {
             );
             return None;
         }
-        let tys = self.leaf_types(ty);
+        let mut tys = self.leaf_types(ty);
         if elems.is_empty() {
             let leaves = tys
                 .into_iter()
@@ -1389,6 +1404,16 @@ impl<'a> Lowerer<'a> {
             let later = self.hazard(&elems[k + 1..]);
             let mut m = self.mark();
             let (et, ls) = self.agg(x, Some(ty.elem()))?;
+            // Of a generic struct only the name was known (`[Pair { .. }]`):
+            // the first element says which one the array is of.
+            if k == 0
+                && let Some((generic, _)) = self.instance_args(et)
+                && ty.elem() == Type::of(Base::Struct(generic))
+            {
+                ty = et.array();
+                tys = self.leaf_types(ty);
+                cols = vec![Vec::with_capacity(elems.len()); tys.len()];
+            }
             if !ty.elem().accepts(et) {
                 self.check_assign(ty.elem(), et, self.span_of(x));
                 return None;
@@ -1445,7 +1470,8 @@ impl<'a> Lowerer<'a> {
     /// The leaves of a struct place, each `None` where the leaf has no
     /// variable (a constant the program never writes there). A field of
     /// the value needs only its own leaves to be variables: `l.q.p.y = 5`
-    /// is fine when `l.m` is a constant.
+    /// is fine when `l.m` is a constant, and `ls[i].x = 5` when another
+    /// field of `ls` is.
     fn place_leaves_of(&mut self, e: AstExpr) -> Option<(Type, Vec<Option<Place>>)> {
         let ast = self.ast;
         let span = self.span_of(e);
@@ -1524,7 +1550,7 @@ impl<'a> Lowerer<'a> {
                 self.pick_field(bt, places, *field)
             }
             ExprKind::Index { base, index } => {
-                let (bt, places) = self.place_leaves(*base)?;
+                let (bt, places) = self.place_leaves_of(*base)?;
                 if bt.depth == 0 {
                     let s = self.ty_str(bt);
                     self.err(
@@ -1534,7 +1560,7 @@ impl<'a> Lowerer<'a> {
                     );
                     return None;
                 }
-                if places.iter().any(|p| p.index.is_some()) {
+                if places.iter().flatten().any(|p| p.index.is_some()) {
                     self.err(
                         "E0478",
                         "nested index assignment is not supported by the Workshop",
@@ -1548,7 +1574,7 @@ impl<'a> Lowerer<'a> {
                 let places = places
                     .into_iter()
                     .map(|p| {
-                        Some(Place {
+                        p.map(|p| Place {
                             index: Some(i),
                             ty: p.ty.elem(),
                             ..p
@@ -1576,21 +1602,13 @@ impl<'a> Lowerer<'a> {
 
     /// Whether IR `e` reads variable `var`.
     pub(crate) fn reads_var(&self, e: ExprId, var: (VarScope, VarIdx)) -> bool {
-        let mut stack = vec![e];
-        while let Some(id) = stack.pop() {
-            match self.b.get(id) {
-                Expr::Global(v) if var.0 == VarScope::Global && *v == var.1 => return true,
-                Expr::Player(p, v) => {
-                    if var.0 == VarScope::Player && *v == var.1 {
-                        return true;
-                    }
-                    stack.push(*p);
-                }
-                Expr::Value(_, args) => stack.extend(args.iter().copied()),
-                _ => {}
-            }
-        }
-        false
+        any(&self.b.prog, e, |_, node| {
+            Look::found(match node {
+                Expr::Global(v) => var == (VarScope::Global, *v),
+                Expr::Player(_, v) => var == (VarScope::Player, *v),
+                _ => false,
+            })
+        })
     }
 
     /// Values that read a variable stored into before them are read
@@ -1873,7 +1891,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// The first write of a packed struct variable declared without an
-    /// initialiser: every leaf 0 (`v = Array(0, ..., 0)`), so that it is an
+    /// initialiser: every leaf 0 or empty (`v = Array(0, ..., 0)`), so that it is an
     /// array of the right length before any field is read or written.
     pub(crate) fn init_packed_zero(&mut self, k: u16) -> bool {
         let sv = &self.struct_vars[k as usize];
@@ -1882,8 +1900,13 @@ impl<'a> Lowerer<'a> {
         }
         let (ty, global, span) = (sv.ty, sv.global, sv.span);
         let p = (!global).then(|| self.b.value0(self.sp.event_player));
-        let n = self.leaf_types(ty).len();
-        let zeros: Vec<ExprId> = (0..n).map(|_| self.b.num(0.0)).collect();
+        // A list is no 0: one appended to would keep it (`list_start.rs`).
+        let zeros: Vec<ExprId> = (self.leaf_types(ty).into_iter())
+            .map(|t| match t.depth {
+                0 => self.b.num(0.0),
+                _ => self.b.value0(self.sp.empty_array),
+            })
+            .collect();
         self.write_packed_whole(k, p, zeros, span);
         true
     }

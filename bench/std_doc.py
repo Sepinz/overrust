@@ -44,6 +44,17 @@ slots of the game's text and entity pools) is in [std-costs.md](std-costs.md).
 """
 
 
+def prose(doc: list[str]) -> str:
+    """A doc comment as one line, without its code examples."""
+    text, code = [], False
+    for line in doc:
+        if line.strip().startswith("```"):
+            code = not code
+        elif line.strip() and not code:
+            text.append(line)
+    return " ".join(text)
+
+
 def joined_lines(src: str):
     """The source's lines, with a signature written over several lines
     (`pub fn effect(` ... `) -> Self {`) joined into one, its whitespace
@@ -84,19 +95,19 @@ def items(src: str):
             impl = None
         m = re.match(r"pub trait\s+(\w+)", s)
         if m:
-            out.append(("type", s.rstrip("{").strip()[4:], " ".join(doc)))
+            out.append(("type", s.rstrip("{").strip()[4:], prose(doc)))
             impl = m.group(1)
             doc = []
             continue
         if impl and s.startswith("fn ") and s.endswith(";"):
-            out.append(("method", f"{impl}::" + s.rstrip(";"), " ".join(doc)))
+            out.append(("method", f"{impl}::" + s.rstrip(";"), prose(doc)))
         if s.startswith("pub "):
             sig = s.rstrip("{").strip()
             if sig.startswith("pub struct") or sig.startswith("pub enum") or sig.startswith("pub const"):
-                out.append(("type", sig[4:].rstrip(";"), " ".join(doc)))
+                out.append(("type", sig[4:].rstrip(";"), prose(doc)))
             elif sig.startswith("pub fn"):
                 name = sig[4:]
-                out.append(("method" if impl else "fn", (f"{impl}::" if impl else "") + name, " ".join(doc)))
+                out.append(("method" if impl else "fn", (f"{impl}::" if impl else "") + name, prose(doc)))
         if s and not s.startswith("///"):
             doc = []
     return out

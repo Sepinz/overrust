@@ -24,6 +24,9 @@ pub struct LockedPackage {
     pub source: String,
     pub commit: Option<String>,
     pub hash: Option<String>,
+    /// The `tag` pins that name no version (`beta`), sorted: nothing else in the entry says
+    /// that `commit` is theirs. A file with any is version 2.
+    pub tags: Vec<String>,
     pub dependencies: Vec<String>,
 }
 
@@ -59,13 +62,33 @@ impl Lockfile {
                 source,
                 commit,
                 hash,
+                tags: p.tags.clone(),
                 dependencies: p.deps.clone(),
             });
         }
-        Ok(Lockfile {
+        // An older OverRust refuses a file with tags (for the key: it looks at the version
+        // later); every other file stays one that it reads.
+        let version = if packages.iter().any(|p| !p.tags.is_empty()) {
+            2
+        } else {
+            1
+        };
+        Ok(Lockfile { version, packages })
+    }
+
+    /// This lock as OverRust wrote it before it recorded tags.
+    pub fn without_tags(&self) -> Lockfile {
+        Lockfile {
             version: 1,
-            packages,
-        })
+            packages: self
+                .packages
+                .iter()
+                .map(|p| LockedPackage {
+                    tags: Vec::new(),
+                    ..p.clone()
+                })
+                .collect(),
+        }
     }
 
     pub fn find(&self, name: &str) -> Option<&LockedPackage> {
@@ -76,19 +99,23 @@ impl Lockfile {
         let root = toml::parse(text).map_err(|e| format!("overrust.lock: {e}"))?;
         let bad =
             |pos: toml::Pos, m: String| format!("overrust.lock: {}:{}: {m}", pos.line, pos.col);
-        let mut version = None;
+        // First: a newer file may have keys that mean nothing here.
+        let version = match root.get("version") {
+            Some((Value::Int(n @ 1..=2), _)) => Some(*n as u32),
+            Some((Value::Int(n), pos)) => {
+                return Err(bad(
+                    *pos,
+                    format!(
+                        "lockfile version {n} is not supported by this OverRust; update OverRust"
+                    ),
+                ));
+            }
+            _ => None,
+        };
         let mut packages = Vec::new();
         for (k, (v, pos)) in &root {
             match (k.as_str(), v) {
-                ("version", Value::Int(1)) => version = Some(1),
-                ("version", Value::Int(n)) => {
-                    return Err(bad(
-                        *pos,
-                        format!(
-                            "lockfile version {n} is not supported by this OverRust; update OverRust"
-                        ),
-                    ));
-                }
+                ("version", Value::Int(_)) => {}
                 ("package", Value::Array(items)) => {
                     for item in items {
                         let Value::Table(t) = item else {
@@ -132,13 +159,21 @@ impl Lockfile {
             if let Some(h) = &p.hash {
                 out.push_str(&format!("hash = {}\n", quote(h)));
             }
-            let mut deps = p.dependencies.clone();
-            deps.sort();
-            let list: Vec<String> = deps.iter().map(|d| quote(d)).collect();
-            out.push_str(&format!("dependencies = [{}]\n", list.join(", ")));
+            if !p.tags.is_empty() {
+                out.push_str(&format!("tags = {}\n", list_text(&p.tags)));
+            }
+            out.push_str(&format!("dependencies = {}\n", list_text(&p.dependencies)));
         }
         out
     }
+}
+
+/// `["a", "b"]`, sorted.
+fn list_text(items: &[String]) -> String {
+    let mut items = items.to_vec();
+    items.sort();
+    let quoted: Vec<String> = items.iter().map(|i| quote(i)).collect();
+    format!("[{}]", quoted.join(", "))
 }
 
 type Fail = (Option<toml::Pos>, String);
@@ -162,6 +197,7 @@ fn locked(t: &Table) -> Result<LockedPackage, Fail> {
             "source",
             "commit",
             "hash",
+            "tags",
             "dependencies",
         ]
         .contains(&k.as_str())
@@ -178,20 +214,25 @@ fn locked(t: &Table) -> Result<LockedPackage, Fail> {
         .map(|s| Version::parse(&s))
         .transpose()
         .map_err(|m| (t.get("minimum").map(|v| v.1), m))?;
-    let dependencies = match t.get("dependencies") {
-        None => Vec::new(),
-        Some((Value::Array(a), p)) => a
-            .iter()
-            .map(|v| match v {
-                Value::Str(s) => Ok(s.clone()),
-                _ => Err((
-                    Some(*p),
-                    "`dependencies` must be a list of names".to_string(),
-                )),
-            })
-            .collect::<Result<_, _>>()?,
-        Some((_, p)) => return Err((Some(*p), "`dependencies` must be a list of names".into())),
+    let list_of = |k: &str| -> Result<Vec<String>, Fail> {
+        let Some((v, p)) = t.get(k) else {
+            return Ok(Vec::new());
+        };
+        let names = match v {
+            Value::Array(a) => a
+                .iter()
+                .map(|v| match v {
+                    Value::Str(s) => Some(s.clone()),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>(),
+            _ => None,
+        };
+        names.ok_or_else(|| (Some(*p), format!("`{k}` must be a list of names")))
     };
+    let dependencies = list_of("dependencies")?;
+    let mut tags = list_of("tags")?;
+    tags.sort();
     let source = need("source")?;
     if !source.starts_with("git+") && !source.starts_with("path+") {
         return Err((
@@ -217,6 +258,7 @@ fn locked(t: &Table) -> Result<LockedPackage, Fail> {
         source,
         commit,
         hash: str_of("hash")?,
+        tags,
         dependencies,
     })
 }
@@ -266,6 +308,7 @@ mod tests {
                     source: "path+../zones".into(),
                     commit: None,
                     hash: None,
+                    tags: vec![],
                     dependencies: vec![],
                 },
                 LockedPackage {
@@ -275,10 +318,30 @@ mod tests {
                     source: "git+https://github.com/x/y".into(),
                     commit: Some("9c1e".repeat(10)),
                     hash: Some("sha256-ab".into()),
+                    tags: vec![],
                     dependencies: vec!["zones".into(), "fx".into()],
                 },
             ],
         }
+    }
+
+    /// Version 2 only where a tag needs it: an older OverRust reads every other file.
+    #[test]
+    fn a_tag_makes_the_file_version_2() {
+        let mut lock = sample();
+        lock.packages[1].tags = vec!["nightly".into(), "beta".into()];
+        lock.version = 2;
+        let text = lock.to_string();
+        assert!(text.contains("version = 2\n"), "{text}");
+        assert!(text.contains("tags = [\"beta\", \"nightly\"]\n"), "{text}");
+        let back = Lockfile::parse(&text).unwrap();
+        assert_eq!(back.to_string(), text);
+        assert_eq!(back.without_tags().to_string(), sample().to_string());
+        let e = Lockfile::parse(&text.replace("[\"beta\", \"nightly\"]", "\"beta\"")).unwrap_err();
+        assert!(e.contains("`tags` must be a list"), "{e}");
+        let newer = text.replace("version = 2", "version = 3");
+        let e = Lockfile::parse(&newer.replace("tags =", "later =")).unwrap_err();
+        assert!(e.contains("update OverRust"), "{e}");
     }
 
     #[test]
@@ -323,7 +386,7 @@ mod tests {
     #[test]
     fn rejects_bad_locks() {
         assert!(
-            Lockfile::parse("version = 2\n")
+            Lockfile::parse("version = 3\n")
                 .unwrap_err()
                 .contains("update OverRust")
         );

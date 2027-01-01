@@ -96,8 +96,8 @@ fn a_player_variables_element_is_written_out_too() {
     }
 }
 
-/// A whole variable of a group: the Set gives all of them one value, the
-/// Modify adds to each player's own. For one player both do the same, so
+/// A whole variable of a group: the Set works its value out again for each
+/// player in turn, the Modify adds to each player's own. For one player both do the same, so
 /// the shorter Modify stays.
 #[test]
 fn a_groups_whole_variable_is_written_out_too() {

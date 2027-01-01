@@ -12,6 +12,8 @@
 //!   changes. Requirements that only a replaced or unreachable version made are dropped.
 //! * With a lock, locked commits are reused (no `versions` call) if every git package in the
 //!   graph is still satisfied by its lock entry; otherwise the whole resolution runs fresh.
+//!   Even then a repository selected at the version its lock entry has keeps that entry's
+//!   commit: a tag moved upstream changes no package the user did not ask to change.
 
 use crate::lock::Lockfile;
 use crate::manifest::{GitWant, Manifest, Spec};
@@ -45,6 +47,8 @@ pub struct Resolved {
     /// Git packages: the highest minimum any version requirement asked for (none for pure
     /// `tag`/`rev` pins). The lock records it so reuse is a function of the manifests.
     pub minimum: Option<Version>,
+    /// The `tag` pins that name no version, sorted. The lock records them for the same reason.
+    pub tags: Vec<String>,
     /// Names of its direct dependencies, sorted.
     pub deps: Vec<String>,
 }
@@ -84,6 +88,7 @@ pub fn resolve(
         }
     }
     let mut s = Solver::new(root, root_dir, path_manifest, reg, None);
+    s.keep = lock;
     let _ = s.run();
     s.finish()
 }
@@ -128,6 +133,8 @@ enum Sel {
         version: Option<Version>,
         /// Highest minimum among the version requirements when selected.
         minimum: Option<Version>,
+        /// The `tag` pins that name no version.
+        tags: Vec<String>,
     },
     Path,
 }
@@ -167,6 +174,8 @@ struct Solver<'a> {
     path_manifest: &'a mut dyn FnMut(&Path) -> Result<Manifest, String>,
     reg: &'a mut dyn Registry,
     lock: Option<&'a Lockfile>,
+    /// In a fresh run: the lock whose commits stay where the version does.
+    keep: Option<&'a Lockfile>,
     locs: BTreeMap<Id, Loc>,
     /// target -> requirer -> requirements
     contribs: BTreeMap<Id, BTreeMap<Id, Vec<Contrib>>>,
@@ -218,6 +227,7 @@ impl<'a> Solver<'a> {
             path_manifest,
             reg,
             lock,
+            keep: None,
             locs: BTreeMap::new(),
             contribs: BTreeMap::new(),
             nodes: BTreeMap::new(),
@@ -427,9 +437,22 @@ impl<'a> Solver<'a> {
             },
             None => match self.fresh(id, &url, reqs) {
                 Ok(s) => s,
-                Err(p) => return Ok(Err(p)),
+                // A tag may be gone upstream, or two that were one commit no longer are:
+                // the lock still answers for the requirements it was made for. Not beside a
+                // `rev`: the lock knows that commit's version, and upstream no longer does.
+                Err(p) => match self
+                    .keep
+                    .filter(|_| !asks_rev(reqs))
+                    .and_then(|l| locked_sel(l, norm, reqs))
+                {
+                    Some(s) => s,
+                    None => return Ok(Err(p)),
+                },
             },
         };
+        let kept = self.keep.and_then(|l| kept_commit(l, norm, reqs, &sel));
+        let moved = kept.is_some();
+        let sel = kept.unwrap_or(sel);
         let Sel::Git { commit, .. } = &sel else {
             return Err(Miss);
         };
@@ -444,9 +467,14 @@ impl<'a> Solver<'a> {
             Ok(manifest) => Ok(Node { sel, manifest }),
             Err(e) => Err(problem(
                 format!(
-                    "cannot read the manifest of `{}` ({url} at {}): {e}",
+                    "cannot read the manifest of `{}` ({url} at {}): {e}{}",
                     reqs[0].name,
-                    short(commit)
+                    short(commit),
+                    if moved {
+                        " (overrust.lock holds this commit, and its tag has moved since; delete overrust.lock to follow the tags)"
+                    } else {
+                        ""
+                    }
                 ),
                 vec![0],
             )),
@@ -548,6 +576,7 @@ impl<'a> Solver<'a> {
                 commit,
                 version: ver,
                 minimum: highest_min(reqs),
+                tags: plain_tags(reqs),
             });
         }
         let first = vreqs[0].1.compatible_key();
@@ -576,6 +605,7 @@ impl<'a> Solver<'a> {
                 commit: c.clone(),
                 version: Some(*v),
                 minimum: Some(min),
+                tags: Vec::new(),
             }),
             None => {
                 let tags: Vec<String> = list.iter().map(|(v, _)| v.to_string()).collect();
@@ -731,11 +761,12 @@ impl<'a> Solver<'a> {
             if id == ROOT {
                 continue;
             }
-            let (source, version, minimum) = match &node.sel {
+            let (source, version, minimum, tags) = match &node.sel {
                 Sel::Git {
                     commit,
                     version,
                     minimum,
+                    tags,
                 } => (
                     Source::Git {
                         url: self.describe(id),
@@ -743,6 +774,7 @@ impl<'a> Solver<'a> {
                     },
                     *version,
                     *minimum,
+                    tags.clone(),
                 ),
                 Sel::Path => (
                     Source::Path(match self.locs.get(id) {
@@ -751,6 +783,7 @@ impl<'a> Solver<'a> {
                     }),
                     node.manifest.version,
                     None,
+                    Vec::new(),
                 ),
             };
             packages.push(Resolved {
@@ -758,6 +791,7 @@ impl<'a> Solver<'a> {
                 source,
                 version,
                 minimum,
+                tags,
                 deps: dep_names(&edges, id),
             });
         }
@@ -837,6 +871,18 @@ fn dep_names(edges: &BTreeMap<Id, Vec<(String, Id)>>, id: &str) -> Vec<String> {
     set.into_iter().cloned().collect()
 }
 
+/// The tags asked for that name no version, sorted.
+fn plain_tags(reqs: &[Contrib]) -> Vec<String> {
+    let tags: BTreeSet<&String> = reqs
+        .iter()
+        .filter_map(|c| match &c.want {
+            Want::Tag(t) if Version::parse(t).is_err() => Some(t),
+            _ => None,
+        })
+        .collect();
+    tags.into_iter().cloned().collect()
+}
+
 /// The highest minimum among the version requirements (none if there are only pins).
 fn highest_min(reqs: &[Contrib]) -> Option<Version> {
     reqs.iter()
@@ -847,27 +893,63 @@ fn highest_min(reqs: &[Contrib]) -> Option<Version> {
         .max()
 }
 
+/// `sel`, chosen fresh, at the commit the lock has for the same version of this repository,
+/// or for the same tags where they name no version. `None` where that is the same commit, or
+/// a `rev` names one itself.
+fn kept_commit(lock: &Lockfile, norm: &str, reqs: &[Contrib], sel: &Sel) -> Option<Sel> {
+    let Sel::Git {
+        commit,
+        version,
+        minimum,
+        tags,
+    } = sel
+    else {
+        return None;
+    };
+    let p = lock_entry(lock, norm)?;
+    let locked = p.commit.as_ref()?;
+    let same = p.version == *version
+        && (version.is_some() || !tags.is_empty())
+        && tags.iter().all(|t| p.tags.contains(t));
+    (same && locked != commit && !asks_rev(reqs)).then(|| Sel::Git {
+        commit: locked.clone(),
+        version: *version,
+        minimum: *minimum,
+        tags: tags.clone(),
+    })
+}
+
+fn asks_rev(reqs: &[Contrib]) -> bool {
+    reqs.iter().any(|c| matches!(c.want, Want::Rev(_)))
+}
+
+fn lock_entry<'l>(lock: &'l Lockfile, norm: &str) -> Option<&'l crate::lock::LockedPackage> {
+    lock.packages
+        .iter()
+        .find(|p| p.git_url().is_some_and(|u| url::normalize(u) == norm))
+}
+
 /// The lock entry for this repository, if it was made for exactly these requirements: each is
 /// still satisfied, the highest minimum is the one recorded, and the pins agree. Anything
 /// else means the lock is stale and the resolution must run fresh, so the result stays a
 /// function of the manifests and not of the lock's history.
 fn locked_sel(lock: &Lockfile, norm: &str, reqs: &[Contrib]) -> Option<Sel> {
-    let p = lock
-        .packages
-        .iter()
-        .find(|p| p.git_url().is_some_and(|u| url::normalize(u) == norm))?;
+    let p = lock_entry(lock, norm)?;
     let commit = p.commit.clone()?;
     let ok = reqs.iter().all(|c| match &c.want {
         Want::Ver(r) => p.version.is_some_and(|v| r.matches(&v)),
-        Want::Tag(t) => Version::parse(t).ok().is_some_and(|v| p.version == Some(v)),
+        // The tags that name no version are compared below.
+        Want::Tag(t) => Version::parse(t).map_or(true, |v| p.version == Some(v)),
         Want::Rev(r) => commit.starts_with(r.as_str()),
         Want::Path => false,
     });
     let minimum = highest_min(reqs);
-    (ok && p.minimum == minimum).then_some(Sel::Git {
+    let tags = plain_tags(reqs);
+    (ok && p.minimum == minimum && p.tags == tags).then_some(Sel::Git {
         commit,
         version: p.version,
         minimum,
+        tags,
     })
 }
 

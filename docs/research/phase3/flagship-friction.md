@@ -190,6 +190,7 @@ sorts the lobby whenever any key changes.
   global, −1 rule, **+19,122 reevaluations** and +4,487 array elements
   per second; the board's rule costs 4.0 actions and 54 values per second.
   The board updates once a second instead of at once.
+- **Since then (2026-12-26):** `std::ui::board_row` and `ranked` do this.
 - Fix: a `std::ui` board over an array the mode refreshes (RFC 0002
   design question 2), or document the trade.
 
@@ -221,6 +222,17 @@ and indexes each field array, even when the closure reads one field.
   iterates that field's array directly (no `Mapped Array` of indices);
   in std, a circle of constant radius and a `move_to` (koth F3 asked for
   the first).
+- **Built 2026-12-26**: both, for `any`, `all` and `map`, and
+  `std::zone::Spot`. The mode with `Spot` for `Circle` against the mode
+  itself, both by the new compiler: 3,013 to 2,981 elements, 72 to 71
+  globals, 521 for 526 actions, 26,395 to 18,702 condition values a second
+  (full), 8,758 to 6,318 (skirmish), "same behaviour" in four worlds. The
+  compiler change alone does nothing here: `Circle` reads two fields. It
+  is for a closure that reads the struct's first field only, so the zone
+  comes first in `Beacon`. A closure that reads several fields still walks
+  the indices; walking the first and reading the others at `Current Array
+  Index` would save that too, once the index is read in game inside `Is
+  True For Any` and `All`.
 
 ### L4. `Round` has three fixed phases; the mode has five
 
@@ -235,6 +247,9 @@ playing and over, so `overtime` and `match_over` are flags beside it, and
   the per-player condition checked every tick, where `Round` has one phase
   value for both. So the fixed phase set is cheaper in work here and
   dearer in variables.
+- **Since then (2026-12-26):** `std::round::Stage` does this in one variable.
+  In a copy of the mode it saves 3 global variables and 1 condition for 3
+  elements, and the mode's tests pass. The example itself is unchanged.
 - Fix: as koth F1 (a phase set the mode chooses), but keep a cheap
   "in play" test: a phase enum with a range check, or overtime as a flag
   of the playing phase, which is what `Round` plus a flag amounts to.
@@ -250,6 +265,10 @@ is `Pool`, which keeps an owners array (here all `null`) and checks each
   `for` of destroys): +106 elements, **+5 globals**, +46 actions; no
   measurable work (made once a round).
 - Fix: a `Group<H>` (ids only: `add`, `clear`) for unowned handles.
+- **Built 2026-12-26** (`std::entity::Group`). A copy of the mode with five
+  groups against the mode itself: 3,013 to 2,947 elements, 72 to 67
+  globals, 526 to 495 actions, "same behaviour" in four worlds, work
+  unchanged (simulator). `examples/flagship` still uses pools.
 
 ### L6. Checked text creation costs 20 elements a text
 
@@ -266,6 +285,11 @@ count after, adopt). The mode makes its 8 shared HUD texts once.
 - Fix: none needed for correctness; a `make_all(n, ..)` that checks the
   budget once for a known-small batch would save most of it for a HUD
   made in one tick under `texts_fit`.
+- **Reduced 2026-12-26**: `checked_text` asked for room before the creation
+  too, which the count's rise answers (a refused creation did nothing else
+  in game, L1). Without it a text costs 11 elements and 1 action over the
+  unchecked form (`top`; 16 before). The mode, unchanged: 3,013 to 2,930 elements, 526 to 468 actions,
+  "same behaviour" in four worlds.
 
 ### L7. Two leave sweeps for two libraries
 
@@ -306,6 +330,11 @@ and icons are `create_effect` / `create_icon` followed by `adopt()`.
   the 56 elements and 6,749 reevaluations per second between that and the
   mode are the live colour itself. Six more source lines per creation.
 - Fix: a closure for `color` in `Fx::effect` and `Marker::over`.
+- **Built 2026-12-26**, for L8 and L9 as functions beside the old ones:
+  `Fx::follow_live`, `Fx::beam_live`, `Marker::over_live`. The mode's rings
+  and icons through them compile to the same text; its beams through
+  `beam_live` cost 8 elements more and 1 global less (2,938 and 71, from
+  2,930 and 72).
 
 ### Not measurable (no compiling alternative, or no cost)
 

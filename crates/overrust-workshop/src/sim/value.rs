@@ -47,22 +47,21 @@ impl Value {
         Value::Array(Rc::new(items))
     }
 
-    /// The value as a number.
+    /// The value as a number: a vector, a text, a player, a hero and a team
+    /// are 0, an array is its first element (e26.ow N1 to N3).
     pub fn to_num(&self) -> f64 {
         match self {
             Value::Null => 0.0,
             Value::Num(n) => *n,
             Value::Bool(b) => f64::from(u8::from(*b)),
-            Value::Vector(v) => v[0],
-            Value::Str(_) => 0.0,
-            Value::Player(p) => f64::from(*p) + 1.0,
-            Value::Enum(_, v) => f64::from(*v),
+            Value::Vector(_) | Value::Str(_) | Value::Player(_) | Value::Enum(..) => 0.0,
             Value::Array(a) => a.first().map_or(0.0, Value::to_num),
             Value::Opaque(h) => (h % 1000) as f64,
         }
     }
 
-    /// The value as a condition.
+    /// The value as a condition: an array is what its first element is
+    /// (e25.ow T1 to T4).
     pub fn truthy(&self) -> bool {
         match self {
             Value::Null => false,
@@ -71,7 +70,7 @@ impl Value {
             Value::Vector(v) => v.iter().any(|c| *c != 0.0),
             Value::Str(s) => !s.is_empty(),
             Value::Player(_) | Value::Enum(..) => true,
-            Value::Array(a) => !a.is_empty(),
+            Value::Array(a) => a.first().is_some_and(Value::truthy),
             Value::Opaque(h) => h & 1 == 1,
         }
     }
@@ -108,12 +107,12 @@ impl Value {
         matches!(self, Value::Null | Value::Num(_) | Value::Bool(_))
     }
 
-    /// The game's `==`: a boolean against a number or null compares as a
-    /// boolean (seen in game, check A11: `7 == True` and `2 == True`, `0 ==
-    /// False`); numbers and null compare by number, within the band of
-    /// [`num_eq`]; vectors by component; arrays element by element; an array
-    /// against a number by its first element, but an empty array equals no
-    /// number nor Null (render.ow V8).
+    /// The game's `==`: a boolean asks whether the other value counts as
+    /// true (check A11: `7 == True` and `2 == True`, `0 == False`; e25.ow
+    /// K1, K5, K7: a player, a text, a vector, a hero, a team and `[1, 2]`);
+    /// numbers and null compare by number, within the band of [`num_eq`];
+    /// vectors by component; arrays element by element; an array equals no
+    /// number nor Null, empty (render.ow V8) or not (e25.ow K1, K2).
     pub fn loose_eq(&self, other: &Value) -> bool {
         self.eq_banded(other).0
     }
@@ -127,21 +126,11 @@ impl Value {
             k.fold((true, false), |(e, b), (x, y)| (e && x, b || y))
         };
         match (self, other) {
-            (Value::Bool(b), x) | (x, Value::Bool(b)) if x.is_numeric() => {
+            // What an unknown value counts as is made up: not equal.
+            (Value::Bool(b), x) | (x, Value::Bool(b)) if !matches!(x, Value::Opaque(_)) => {
                 (*b == x.truthy(), false)
             }
             (a, b) if a.is_numeric() && b.is_numeric() => num_eq(a.to_num(), b.to_num()),
-            // A number or Null is not equal to an empty array (render.ow
-            // V8, `compare.empty-array`).
-            (Value::Array(a), Value::Num(_) | Value::Null)
-            | (Value::Num(_) | Value::Null, Value::Array(a))
-                if a.is_empty() =>
-            {
-                (false, false)
-            }
-            (Value::Array(a), b) | (b, Value::Array(a)) if b.is_numeric() => {
-                num_eq(a.first().map_or(0.0, Value::to_num), b.to_num())
-            }
             (Value::Vector(a), Value::Vector(b)) => all(&mut (0..3).map(|i| num_eq(a[i], b[i]))),
             (Value::Str(a), Value::Str(b)) => (a == b, false),
             (Value::Player(a), Value::Player(b)) => (a == b, false),
@@ -334,8 +323,14 @@ pub(crate) fn text_edge(v: &Value) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Unlike {
     No,
-    /// An array that is not empty and a number, Bool or Null.
+    /// An array that is not empty and a number or Null.
     ArrayNumber,
+    /// A number and a player, a text or a vector.
+    NumberOther,
+    /// A Bool and a value of another kind, in a form read in game.
+    BoolRead,
+    /// Any other Bool and value of another kind.
+    BoolOther,
     /// Any other two kinds.
     Kinds,
 }
@@ -347,9 +342,10 @@ pub(crate) fn unlike(a: &Value, b: &Value) -> Unlike {
         {
             Unlike::No
         }
+        (Value::Bool(b), x) | (x, Value::Bool(b)) => bool_unlike(*b, x),
+        // Empty: `compare.empty-array`.
         (Value::Array(x), n) | (n, Value::Array(x)) if n.is_numeric() => {
-            // Empty: `compare.empty-array`.
-            if x.is_empty() && !matches!(n, Value::Bool(_)) {
+            if x.is_empty() {
                 Unlike::No
             } else {
                 Unlike::ArrayNumber
@@ -364,8 +360,50 @@ pub(crate) fn unlike(a: &Value, b: &Value) -> Unlike {
         {
             Unlike::No
         }
+        (Value::Num(_), Value::Player(_) | Value::Str(_) | Value::Vector(_))
+        | (Value::Player(_) | Value::Str(_) | Value::Vector(_), Value::Num(_)) => {
+            Unlike::NumberOther
+        }
         _ => Unlike::Kinds,
     }
+}
+
+/// A Bool compared with `x`, which is no number, Bool or Null. Read in game
+/// (e25.ow K1, K2, K5, K7): `True` against values that count as true, and
+/// `[] == False`.
+fn bool_unlike(b: bool, x: &Value) -> Unlike {
+    let read = match x {
+        Value::Opaque(_) => return Unlike::Kinds,
+        Value::Array(a) => match a.first() {
+            None => !b,
+            Some(first) => b && first.is_numeric() && first.truthy(),
+        },
+        x => b && x.truthy() && known_truth(x),
+    };
+    if read {
+        Unlike::BoolRead
+    } else {
+        Unlike::BoolOther
+    }
+}
+
+/// Whether what `v` counts as in a condition was read in game for values of
+/// its kind (e25.ow T1 to T4): of an enum only a hero and a team.
+pub(crate) fn known_truth(v: &Value) -> bool {
+    match v {
+        Value::Null | Value::Num(_) | Value::Bool(_) => true,
+        Value::Player(_) | Value::Vector(_) | Value::Str(_) => true,
+        Value::Enum(e, _) => is_hero_or_team(*e),
+        Value::Array(a) => a.first().is_none_or(Value::is_numeric),
+        Value::Opaque(_) => false,
+    }
+}
+
+fn is_hero_or_team(e: overrust_catalog::EnumId) -> bool {
+    use std::sync::OnceLock;
+    static IDS: OnceLock<[Option<overrust_catalog::EnumId>; 2]> = OnceLock::new();
+    IDS.get_or_init(|| ["Hero", "Team"].map(|n| overrust_catalog::catalog().enum_by_name(n)))
+        .contains(&Some(e))
 }
 
 /// Writes a value as the game writes it into a Custom String: an array as
@@ -454,11 +492,10 @@ mod tests {
     fn coercions() {
         assert_eq!(Value::Null.to_num(), 0.0);
         assert!(Value::Null.loose_eq(&Value::ZERO));
-        // An empty array equals no number nor Null (render.ow V8); a
-        // non-empty one compares by its first element.
+        // An array equals no number nor Null (render.ow V8, e25.ow K1, K2).
         assert!(!Value::array(vec![]).loose_eq(&Value::ZERO));
         assert!(!Value::Null.loose_eq(&Value::array(vec![])));
-        assert!(Value::array(vec![Value::ZERO]).loose_eq(&Value::ZERO));
+        assert!(!Value::array(vec![Value::ZERO]).loose_eq(&Value::ZERO));
         assert!(Value::Bool(true).loose_eq(&Value::Num(1.0)));
         assert!(!Value::Bool(true).same(&Value::Num(1.0)));
         assert!(Value::Num(0.1 + 0.2).same(&Value::Num(0.3)));

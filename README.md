@@ -70,8 +70,11 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 </details>
 
 > [!NOTE]
-> **[1.0.0-rc.9](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.9)
-> is a release candidate (2026-12-25).** The second Phase III release:
+> **[1.0.0-rc.10](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.10)
+> is a release candidate (2027-01-01).** Programs that were wrong in the game, most without
+> a warning, are fixed or refused, the simulator follows the game's order of rules,
+> packages keep their locked versions, and the library has clocks, stages and
+> scoreboards. 1.0.0-rc.9 (2026-12-25) brought
 > smaller output at every goal, a debugger that shows the right values, a
 > simulator closer to the game and more warnings. 1.0.0-rc.8 (2026-12-24)
 > was a corrective release for 1.0.0-rc.7: a value
@@ -232,7 +235,8 @@ Copy `koth.txt`, open a custom game's **Workshop** and choose **Paste
 Rule Set**. In VS Code, **OverRust: Compile and Copy Workshop Code**
 (`Ctrl+Shift+B`) does both steps.
 [docs/getting-started.md](docs/getting-started.md) takes you from
-installing to a mode running in game, and [examples/](examples) has
+installing to a mode running in game, [docs/tutorial.md](docs/tutorial.md)
+builds a small team mode in five steps, and [examples/](examples) has
 complete modes to start from.
 
 <details>
@@ -303,8 +307,9 @@ checked, in game included, is in
 [its qualification report](docs/qualification/v1.0.0-rc.5.md), and
 the corrections since in [1.0.0-rc.6's](docs/qualification/v1.0.0-rc.6.md),
 [1.0.0-rc.7's](docs/qualification/v1.0.0-rc.7.md) and
-[1.0.0-rc.8's](docs/qualification/v1.0.0-rc.8.md). What this version adds
-is in [1.0.0-rc.9's](docs/qualification/v1.0.0-rc.9.md).
+[1.0.0-rc.8's](docs/qualification/v1.0.0-rc.8.md), and
+[1.0.0-rc.9's](docs/qualification/v1.0.0-rc.9.md). What this version adds
+is in [1.0.0-rc.10's](docs/qualification/v1.0.0-rc.10.md).
 
 Things to know before you rely on it:
 
@@ -342,10 +347,11 @@ Things to know before you rely on it:
   now outlines repeated code, 2.2 times slower.
 * **`--goal size` may add work:** it puts elements first and keeps no
   bound on the work it adds. Against the default goal, on the corpus, summed:
-  +0.40% over 60 s and +0.27% over 300 s; one program +3.5% over 60 s. Small
-  in-repo test programs do up to +88.4% (`tests/behaviour/fields_v03.ovr`,
-  300 s), and 71 of 139 do more (1.0.0-rc.9, 2026-12-25). On 2026-12-19 the
-  most was +31.2%, and +20.3% in probes written for it.
+  +0.05% over 60 s, 30 of 42 programs more, the worst +0.66% (1.0.0-rc.10,
+  2027-01-01, in the corrected simulator). Small in-repo test programs can do
+  far more: 79 of 152 do more, and with the
+  [old order of rules](docs/qualification/errata-rule-order-work.md) the worst
+  had +88.4% (`tests/behaviour/fields_v03.ovr`, 300 s, 1.0.0-rc.9).
   Measure a size build with `overrust cost --seconds 300` before shipping it
   ([docs/optimisation.md](docs/optimisation.md)).
 * **`--goal size` and tests:** in a mode near the 128-subroutine limit,
@@ -359,7 +365,7 @@ The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations).
 [qualification](docs/qualification/phase2-final.md)), and the first
 Phase III work in 1.0.0-rc.5 on 2026-12-17
 ([plan](docs/design/phase3.md)), corrected in 1.0.0-rc.6,
-1.0.0-rc.7 and 1.0.0-rc.8, and continued in 1.0.0-rc.9. The focus now is
+1.0.0-rc.7 and 1.0.0-rc.8, and continued in 1.0.0-rc.9 and 1.0.0-rc.10. The focus now is
 on people using OverRust on real modes, and on reaching a stable 1.0
 from what they find ([roadmap](docs/ROADMAP.md)). If you try it, an
 [issue](https://github.com/Sepinz/overrust/issues) describing what
@@ -370,10 +376,11 @@ worked and what didn't helps the most.
 | Learn | Reference | Project |
 |---|---|---|
 | [Getting started](docs/getting-started.md) | [Actions, values, events](docs/reference/) | [Changelog](CHANGELOG.md) |
-| [Language guide](docs/language.md) | [Error and warning codes](docs/diagnostics.md) | [Status and limitations](docs/STATUS.md) |
-| [Testing](docs/testing.md) | [Standard library](docs/std.md) | [Roadmap](docs/ROADMAP.md) |
-| [Debugging](docs/debugging.md) | [Packages](docs/packages.md) | [Architecture](docs/ARCHITECTURE.md) |
-| [Coming from OverPy](docs/overpy.md) | [OverPy compatibility matrix](docs/overpy-matrix.md) | [Benchmarks](bench/README.md) |
+| [Tutorial: a mode in five steps](docs/tutorial.md) | [Standard library](docs/std.md) | [Status and limitations](docs/STATUS.md) |
+| [Language guide](docs/language.md) | [Error and warning codes](docs/diagnostics.md) | [Roadmap](docs/ROADMAP.md) |
+| [Testing](docs/testing.md) | [Packages](docs/packages.md) | [Architecture](docs/ARCHITECTURE.md) |
+| [Debugging](docs/debugging.md) | [OverPy compatibility matrix](docs/overpy-matrix.md) | [Benchmarks](bench/README.md) |
+| [Coming from OverPy](docs/overpy.md) | | |
 | [Examples](examples) | [Source maps](docs/source-maps.md) | [Releasing](docs/releasing.md) |
 | | [Optimisations](docs/optimisation.md) | [In-game verification](verify/README.md) |
 
@@ -382,6 +389,7 @@ worked and what didn't helps the most.
 
 | | |
 |---|---|
+| [1.0.0-rc.10](docs/qualification/v1.0.0-rc.10.md) | Silent faults in compiled modes, the simulator's order of rules, packages, library parts |
 | [1.0.0-rc.9](docs/qualification/v1.0.0-rc.9.md) | Phase III's second release: smaller output at every goal, the debugger, the simulator, warnings |
 | [1.0.0-rc.8](docs/qualification/v1.0.0-rc.8.md) | A corrective release: a value kept in a local and then assigned to several players |
 | [1.0.0-rc.7](docs/qualification/v1.0.0-rc.7.md) | A corrective release: updates at an array index that may be -1, writes and waits in a parameter's default, OverPy's `#!disableOptimizations`, `analyze --deny` |

@@ -66,3 +66,80 @@ impl Round {
         self.phase == Phase::Over
     }
 }
+
+/// Which stage a match is in, for a mode with overtime or an end after
+/// several rounds: setup, playing (regulation, then maybe overtime), over,
+/// and finished. One variable, and [`Stage::is_playing`] is one comparison
+/// for regulation and overtime together, so a condition checked every tick
+/// may read it. Declared with no initial value it is in setup.
+///
+/// It keeps no round number and no clock: a mode that counts rounds
+/// declares a number of its own, and pays for it only then. A mode that
+/// wants both and has no overtime uses [`Round`].
+///
+/// **Unstable**: its names may change until modes outside this project
+/// have used it.
+///
+/// ```
+/// use std::round::Stage;
+/// global stage: Stage;
+/// rule "Start" when stage.in_setup() { wait(10); stage.begin(); }
+/// ```
+pub struct Stage {
+    // Above 0 while the game is played, below 0 once it is over.
+    at: Number,
+}
+
+impl Stage {
+    /// In setup, as a stage given no initial value is.
+    pub fn setup() -> Self {
+        Stage { at: 0 }
+    }
+    /// Starts play, or goes back to regulation from overtime. It does so
+    /// from any stage: a rule that waited meanwhile asks `in_overtime()`
+    /// first, or it starts a match again that was won while it waited.
+    pub fn begin(&mut self) {
+        self.at = 1;
+    }
+    /// Goes into overtime, which still counts as playing.
+    pub fn overtime(&mut self) {
+        self.at = 2;
+    }
+    /// Ends the round.
+    pub fn end(&mut self) {
+        self.at = -1;
+    }
+    /// Ends the match: over, with no next round to come. A mode of one round
+    /// calls this and never `end`, after which `is_finished` stays false.
+    pub fn finish(&mut self) {
+        self.at = -2;
+    }
+    /// Back to setup, for the next round.
+    pub fn next(&mut self) {
+        self.at = 0;
+    }
+    /// Whether it is in setup.
+    pub fn in_setup(&self) -> Bool {
+        self.at == 0
+    }
+    /// Whether it is being played, in regulation or in overtime.
+    pub fn is_playing(&self) -> Bool {
+        self.at > 0
+    }
+    /// Whether it is being played and not in overtime.
+    pub fn in_regulation(&self) -> Bool {
+        self.at == 1
+    }
+    /// Whether it is in overtime.
+    pub fn in_overtime(&self) -> Bool {
+        self.at == 2
+    }
+    /// Whether the round has ended (true once the match has, too).
+    pub fn is_over(&self) -> Bool {
+        self.at < 0
+    }
+    /// Whether the match has ended.
+    pub fn is_finished(&self) -> Bool {
+        self.at == -2
+    }
+}

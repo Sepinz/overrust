@@ -315,7 +315,7 @@ impl<'a> Emitter<'a> {
             .iter()
             .map(|r| (c.rule(r).elements, r.name.as_str()))
             .collect();
-        let total: u32 = rules.iter().map(|r| r.0).sum();
+        let total = rules.iter().map(|r| r.0).fold(0, u32::saturating_add);
         rules.sort_by_key(|r| std::cmp::Reverse(r.0));
         let width = rules.first().map_or(1, |r| r.0.to_string().len());
         let mut text = format!("/* Element count: (total {total})\n\n");

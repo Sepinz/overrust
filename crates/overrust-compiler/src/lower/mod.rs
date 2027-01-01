@@ -19,6 +19,7 @@ mod exhaust;
 mod expr;
 mod generics;
 mod leaf_names;
+mod list_start;
 mod live;
 mod option;
 mod order;
@@ -53,6 +54,7 @@ use overrust_syntax::{
     DiagExt, Diagnostic, Diagnostics, FxHashMap, Interner, SourceMap, Span, Sym,
 };
 use overrust_workshop::build::Builder;
+use overrust_workshop::graph::{Look, any};
 use overrust_workshop::{
     EventHeader, Expr, ExprId, Rule, Special, Src, Stmt, SubIdx, VarIdx, VarScope,
 };
@@ -268,6 +270,10 @@ pub struct Lowerer<'a> {
 
     /// Items by the package that declares them and their name.
     pub items: FxHashMap<(u16, Sym), ItemRef>,
+    /// The enums without payloads, by the same key: they enter `items` after
+    /// the variables, and hide an imported struct of their name before that
+    /// too ([`Lowerer::names_struct`]).
+    pub(crate) plain_enums: FxHashMap<(u16, Sym), ()>,
     pub globals: Vec<VarInfo>,
     pub players: Vec<VarInfo>,
     consts: Vec<(usize, ConstState)>,
@@ -796,6 +802,7 @@ fn lower_impl(
         let mut said = diags.clone();
         match lower_by(ast, int, sm, &mut said, mode, trust_counters, calls, last) {
             Ok(done) => {
+                note_private(ast, int, sm, &mut said.list[diags.list.len()..]);
                 *diags = said;
                 return done;
             }
@@ -803,6 +810,43 @@ fn lower_impl(
             // From the start, once: nothing is trusted then.
             Err(Again::WithoutCounters) => (trust_counters, calls) = (false, None),
         }
+    }
+}
+
+/// Says of a name not found that a package read by `use p::*` has it but
+/// does not mark it `pub`, and suggests no such name for a misspelt one.
+fn note_private(ast: &Ast, int: &Interner, sm: &SourceMap, said: &mut [Diagnostic]) {
+    const NOT_FOUND: [&str; 11] = [
+        "E0301", "E0330", "E0410", "E0413", "E0420", "E0440", "E0443", "E0453", "E0477", "E0484",
+        "E0542",
+    ];
+    for d in said.iter_mut().filter(|d| NOT_FOUND.contains(&d.code)) {
+        let owner =
+            |name: &str| (int.get(name)).and_then(|s| ast.packages.private_in_globs(s, d.span));
+        // The first name of a path or a call: `Mode` of `Mode::A`.
+        let written = sm.snippet(d.span);
+        let end = written
+            .find(|c: char| !c.is_alphanumeric() && c != '_')
+            .unwrap_or(written.len());
+        let name = &written[..end];
+        let note = owner(name).map(|pkg| {
+            format!(
+                "`{name}` is private to `{pkg}`: `use {pkg}::*` brings in only items marked `pub`"
+            )
+        });
+        let hint = |h: &str| {
+            let meant = h.strip_prefix("did you mean `")?.strip_suffix("`?")?;
+            owner(meant)
+        };
+        let help: Vec<String> = (d.help.iter())
+            .filter(|h| hint(h).is_none())
+            .cloned()
+            .collect();
+        if help.len() < d.help.len() {
+            d.help = help;
+            d.fixes.clear();
+        }
+        d.notes.extend(note);
     }
 }
 
@@ -866,6 +910,7 @@ fn lower_by(
         player_reads: Default::default(),
         mode_rules: None,
         items: FxHashMap::default(),
+        plain_enums: Default::default(),
         globals: Vec::new(),
         players: Vec::new(),
         consts: Vec::new(),
@@ -1037,6 +1082,7 @@ fn lower_by(
     let reach = l.settle_calls();
     let spills = l.check_recursion(&reach);
     l.place_spills(spills);
+    l.start_lists();
     l.warn_shared_waits(&reach);
     if indexed {
         l.index_functions();
@@ -1460,30 +1506,19 @@ impl<'a> Lowerer<'a> {
 
     /// Records the reads of subroutine-owned locals in `e` at this position.
     pub(crate) fn note_sub_reads(&mut self, e: ExprId) {
-        let mut stack = vec![e];
-        while let Some(id) = stack.pop() {
-            let v = match self.b.get(id) {
-                Expr::Global(v) => *v,
-                Expr::Player(p, v) => {
-                    stack.push(*p);
-                    *v
-                }
-                Expr::Value(_, args) => {
-                    stack.extend(args.iter().copied());
-                    continue;
-                }
-                _ => continue,
-            };
-            if v.0 < VIRTUAL_BASE || v.0 == u16::MAX {
-                continue;
-            }
-            let l = u32::from(v.0 - VIRTUAL_BASE);
-            if (l as usize) < self.locals.len()
-                && self.locals[l as usize].owner >= subcall::SUB_OWNER_BASE
+        let (locals, reads, pos) = (&self.locals, &mut self.sub_reads, self.pos);
+        any(&self.b.prog, e, |_, node| {
+            if let Expr::Global(v) | Expr::Player(_, v) = node
+                && v.0 != u16::MAX
+                && let Some(l) = v.0.checked_sub(VIRTUAL_BASE)
+                && locals
+                    .get(usize::from(l))
+                    .is_some_and(|x| x.owner >= subcall::SUB_OWNER_BASE)
             {
-                self.sub_reads.push((l, self.pos));
+                reads.push((u32::from(l), pos));
             }
-        }
+            Look::Inside
+        });
     }
 
     /// `touch_local` for a variable index that may be a local's, keeping
@@ -1787,27 +1822,21 @@ impl<'a> Lowerer<'a> {
 
     /// Pins every local read (transitively) by expression `e`.
     pub fn pin_locals_in(&mut self, e: ExprId, later: bool) {
-        let mut stack = vec![e];
-        while let Some(id) = stack.pop() {
-            match self.b.get(id) {
-                Expr::Global(v) | Expr::Player(_, v) if v.0 >= VIRTUAL_BASE && v.0 != u16::MAX => {
-                    let local = (v.0 - VIRTUAL_BASE) as usize;
-                    if let Expr::Player(p, _) = self.b.get(id) {
-                        stack.push(*p);
-                    }
-                    if let Some(l) = self.locals.get_mut(local) {
-                        l.pinned = true;
-                        l.reeval = true;
-                        if later {
-                            self.read_later.insert(local as u32);
-                        }
-                    }
+        let (locals, read_later) = (&mut self.locals, &mut self.read_later);
+        any(&self.b.prog, e, |_, node| {
+            if let Expr::Global(v) | Expr::Player(_, v) = node
+                && v.0 != u16::MAX
+                && let Some(local) = v.0.checked_sub(VIRTUAL_BASE)
+                && let Some(l) = locals.get_mut(usize::from(local))
+            {
+                l.pinned = true;
+                l.reeval = true;
+                if later {
+                    read_later.insert(u32::from(local));
                 }
-                Expr::Player(p, _) => stack.push(*p),
-                Expr::Value(_, args) => stack.extend(args.iter().copied()),
-                _ => {}
             }
-        }
+            Look::Inside
+        });
     }
 
     /// Records a use (read or write) of local `id` at the current position.
@@ -3233,39 +3262,39 @@ impl<'a> Lowerer<'a> {
             self.cur_item = None;
             let actions = self.end_body();
             if any {
-                let all = "All";
-                let header = if global {
-                    EventHeader::Global(self.cat.event_by_ident("ongoing_global").unwrap())
-                } else {
-                    // Player Joined Match, listed after the globals'
-                    // initialiser and before every rule of the program: an
-                    // Ongoing - Each Player rule ran after a Player Joined
-                    // Match rule and wiped what it set. This runs before
-                    // the player's own rules, for the host at the start and
-                    // for a dummy bot alike (sitting 2026-12-06, row 2j: D4
-                    // and D9). Ongoing - Global rules make their first pass
-                    // before any player is in the match, so it reads the
-                    // globals' initialised values (request s1-init-order).
-                    EventHeader::Player {
-                        event: self.cat.event_by_ident("player_joined_match").unwrap(),
-                        team: all.into(),
-                        player: all.into(),
-                    }
-                };
-                let name = if global {
-                    "OverRust: initialize globals"
-                } else {
-                    "OverRust: initialize player variables"
-                };
-                self.rules.push(Rule {
-                    name: name.into(),
-                    event: header,
-                    conditions: Vec::new(),
-                    actions,
-                    disabled: false,
-                    origin: None,
-                });
+                let rule = self.init_rule(global, actions);
+                self.rules.push(rule);
             }
+        }
+    }
+
+    /// The generated rule of the globals' or the players' initial values.
+    pub(crate) fn init_rule(&self, global: bool, actions: Vec<Stmt>) -> Rule {
+        let all = "All";
+        let event = if global {
+            EventHeader::Global(self.cat.event_by_ident("ongoing_global").unwrap())
+        } else {
+            // Player Joined Match, listed after the globals' initialiser and
+            // before every rule of the program: an Ongoing - Each Player rule
+            // ran after a Player Joined Match rule and wiped what it set.
+            // This runs before the player's own rules, for the host at the
+            // start and for a dummy bot alike (sitting 2026-12-06, row 2j: D4
+            // and D9). Ongoing - Global rules make their first pass before
+            // any player is in the match, so it reads the globals'
+            // initialised values (request s1-init-order).
+            EventHeader::Player {
+                event: self.cat.event_by_ident("player_joined_match").unwrap(),
+                team: all.into(),
+                player: all.into(),
+            }
+        };
+        Rule {
+            name: if global { INIT_GLOBALS } else { INIT_PLAYERS }.into(),
+            event,
+            conditions: Vec::new(),
+            actions,
+            disabled: false,
+            origin: None,
         }
     }
 
@@ -3291,6 +3320,10 @@ impl<'a> Lowerer<'a> {
         false
     }
 }
+
+/// The generated rules of the variables' initial values.
+pub(crate) const INIT_GLOBALS: &str = crate::tables::INIT_RULE;
+pub(crate) const INIT_PLAYERS: &str = "OverRust: initialize player variables";
 
 /// Inlined calls beyond which a program stops being lowered: functions
 /// that each call the next twice double the work per level, and so many

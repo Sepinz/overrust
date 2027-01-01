@@ -107,13 +107,12 @@ rule "Q1 second global" {
 
 // ------------------------------------------------------------ Q2: a later tick
 
-// The same three rules, started together by one write of `go` (the
-// bound only keeps the array short if `go` ever flickered). The game ran
-// both global rules before the player rule (sitting of 2026-12-09, again
-// 2026-12-10). The simulator now does too: the main rule's wait resumes
-// first in the tick, then the global rules' conditions are checked, then
-// the player rules' (`sched.order-mixed`). The row asks for list order, so
-// it shows FAIL in both.
+// The same three rules, started together by one write of `go` (the bound
+// only keeps the array short if `go` ever flickered). The row asks for list
+// order and shows FAIL: both global rules run before the player rule. That
+// says nothing of the order in one tick: on 2027-01-01 the Inspector's history
+// showed that no player had joined when `go` was written. e35, e36 and e38.ow
+// read that order (`sched.order-mixed`): player rules, then global rules.
 rule "Q2 first global" when go == 1 {
     if later.len() < 50 {
         later.push(1);
@@ -134,9 +133,12 @@ rule "Q2 second global" when go == 1 {
 
 // ------------------------------------------------------------ Q3: Restart When True
 
-// A player-event rule waiting with Restart When True. Its condition goes
-// false and true again during the wait, and the rule is not restarted
-// (sitting of 2026-12-09): each player counts one start and one finish.
+// A player-event rule waiting with Restart When True, whose condition should
+// go false and true again during the wait. In game each player counts one start
+// and one finish, but the gate moves before the player joins (read
+// 2027-01-01), so the row does not say whether such a rule is restarted
+// (`sched.restart-event-rule`): `wait_until` below sees no player and ends at
+// once. A next version must wait for a player first.
 rule "Q3 joined" on joined(team: All, player: All) when gate == 0 {
     starts += 1;
     wait(1.5, WaitBehavior::RestartWhenTrue);

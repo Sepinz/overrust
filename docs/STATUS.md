@@ -1,7 +1,9 @@
 # Status
 
-_Last updated: 2026-12-25, for 1.0.0-rc.9 (released 2026-12-25): the second
-Phase III release, with smaller output at every goal, the debugger, the
+_Last updated: 2027-01-01, for 1.0.0-rc.10 (released 2027-01-01): programs that were wrong in the
+game, the simulator's order of rules, packages and library
+parts ([qualification/v1.0.0-rc.10.md](qualification/v1.0.0-rc.10.md)).
+1.0.0-rc.9 (2026-12-25) was the second Phase III release, with smaller output at every goal, the debugger, the
 simulator and warnings
 ([qualification/v1.0.0-rc.9.md](qualification/v1.0.0-rc.9.md)).
 1.0.0-rc.8 (2026-12-24) was a corrective
@@ -40,6 +42,16 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
+* New in 1.0.0-rc.10: a list declared without a value starts empty; a method
+  on a struct made at the call, and `score_row` with a longer key, read the
+  right values; a constant typed `Any` no longer ends where the game refuses
+  it (or is E0536); E0550 refuses an element of a row written on several
+  players; `use kit::*` brings in `pub` items only; the simulator runs the
+  player rules and then the global rules of a tick, in list order, and heals,
+  compares and respawns as the game was read to; `overrust.lock` pins plain
+  tags and is not moved by other commands; nested calls compile in little
+  memory; `Clock`, `Stage`, `board_row`, `Spot`, `Group`, `Streak` and `Stack`
+  in the library (unstable), and a tutorial.
 * New in 1.0.0-rc.9 (Phase III, second release): every goal drops
   temporaries a program does not need and writes a 0 or 1 as `False` or
   `True` where the game was seen to read it as the number; `--goal size`
@@ -97,7 +109,7 @@ counter live across a recursive call in the loop is now E0464
     variables carry its prefix; libraries may not pin slots or set lobby
     settings; `overrust tree` shows each package's elements, rules and
     variables.
-  * **`std`**: math, vec, players, timer, zone, round and hud, built into
+  * **`std`**: math, vec, players, timer, zone, round, stats and hud, built into
     the compiler with no variables or rules of its own, each with tests
     run in the simulator ([std.md](std.md)).
 * New in v0.5 (details in the [qualification report](qualification/v0.5.0.md)):
@@ -323,6 +335,8 @@ counter live across a recursive call in the loop is now E0464
   profiles count only the checks the game makes (the strict on-change
   model, check A19s), which changes its decision for 127 of about 3,650
   reordered rules ([qualification](qualification/phase2-condition-order-strict.md)).
+  These counts, too, are to be measured again
+  ([erratum](qualification/errata-rule-order-work.md)).
 * Promoted to defaults on 2026-11-29, after checks A9 and A12 passed in
   game: `!is_alive(p)` → `Is Dead(p)` (and back), and `len(all_players(t))`
   with its living, dead and hero forms → `Number Of Players(t)` and the
@@ -376,7 +390,11 @@ counter live across a recursive call in the loop is now E0464
     most +88.4% (`tests/behaviour/fields_v03.ovr`, 300 s). On 2026-12-19,
     before later changes: +0.28% at 300 s, one program +3.80% at 60 s,
     in-repo at most +31.2% (`tests/behaviour/checks.ovr`), probes written for
-    it +20.3%. See [optimisation.md](optimisation.md).
+    it +20.3%. See [optimisation.md](optimisation.md). These work figures are
+    from the simulator's rule order before 2027-01-01
+    ([erratum](qualification/errata-rule-order-work.md)). In the corrected
+    simulator, 1.0.0-rc.10 over 60 s: corpus +0.048% summed, 30 of 42 programs
+    more, the worst +0.66%; in-repo 79 of 152 more.
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an
@@ -687,9 +705,9 @@ on either.
   what it does; and with `--goal size` a mode near the 128-subroutine
   limit can leave a test too few subroutines (E0476, where rc.4 ran it).
   `--goal size` compiles 2.2 times slower than in rc.4. They remain in
-  1.0.0-rc.9. (The one 1.0.0-rc.6 added, an enum-valued `match` refused in
+  1.0.0-rc.10. (The one 1.0.0-rc.6 added, an enum-valued `match` refused in
   an argument the game keeps evaluating, is gone: it is accepted.)
-* Limits of 1.0.0-rc.9: `--goal size` takes about 1.5 times as long to compile as
+* Limits of 1.0.0-rc.9 and 1.0.0-rc.10: `--goal size` takes about 1.5 times as long to compile as
   in 1.0.0-rc.8, summed over the 48 OverPy programs of the corpus that
   compile, since it builds a program in more than one way and keeps the
   smallest. A group of players is taken for one player wherever the source
@@ -815,9 +833,8 @@ on either.
   is unmeasured: `==` holds two numbers within 1/65536 (absolute) equal,
   inside the bounds A16 and X9 set ([1.0e-5, 1e-4)), and the ordered
   comparisons take numbers within it as equal (N8); a wait lasts at least one tick; `For` re-evaluates its
-  stop and step every iteration; appending to a variable holding 0 gives
-  a one-element array (to an element read past the end of an array the
-  game gave [0, 7] instead: `array.append-past-end`, contradicted); `And`/`Or` evaluate both operands. A rule's
+  stop and step every iteration; appending 5 to a variable
+  holding 0, or never set, gives [0, 5], as in game (E34, 2026-12-31); `And`/`Or` evaluate both operands. A rule's
   conditions stop at the first false one (S12, measured); their work is
   counted only when what they read changes (A18, A19), and a rule that
   the game may see change late is recorded (`cond.sampled`,

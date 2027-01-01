@@ -55,6 +55,11 @@ pub struct Nested {
 }
 
 impl Nested {
+    /// Whether a row of a player variable is copied and stored back.
+    pub(crate) fn copies_a_players_row(&self) -> bool {
+        self.idx.len() > 1 && matches!(self.base.base, PlaceBase::Player(..))
+    }
+
     /// The type of the innermost element named (the array a method changes).
     pub(crate) fn last_ty(&self) -> Type {
         self.tys.last().copied().unwrap_or(Type::ANY)
@@ -832,6 +837,7 @@ impl<'a> Lowerer<'a> {
             let Some(n) = self.nested_target(inner, index, &mut held) else {
                 return;
             };
+            self.check_group_row(&n, target, span);
             let (place, rows) = self.nested_open(&n);
             self.assign_place(op, &place, held[0].0, vt, value_span, span);
             self.nested_close(rows);
@@ -880,7 +886,9 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// `a[i][j]` (any depth) as `(a[i], j)`, the parentheses dropped.
+    /// `a[i][j]` (any depth) as `(a[i], j)`, the parentheses dropped, and
+    /// `s.f[j]` as `(s.f, j)` for a field of a struct: that field can be an
+    /// element of an array itself (a packed struct, an array of structs).
     pub(crate) fn nested_index(&self, target: AstExpr) -> Option<(AstExpr, AstExpr)> {
         let strip = |mut e: AstExpr| {
             while let ExprKind::Paren(inner) = &self.ast.expr(e).kind {
@@ -892,7 +900,12 @@ impl<'a> Lowerer<'a> {
             return None;
         };
         let inner = strip(*base);
-        matches!(self.ast.expr(inner).kind, ExprKind::Index { .. }).then_some((inner, *index))
+        let nested = match &self.ast.expr(inner).kind {
+            ExprKind::Index { .. } => true,
+            ExprKind::Field { base, .. } => self.peek_struct(*base).is_some(),
+            _ => false,
+        };
+        nested.then_some((inner, *index))
     }
 
     /// The parts of `a[i]..[j]` (`inner` is `a[i]..`, `index` is `j`),
@@ -933,6 +946,12 @@ impl<'a> Lowerer<'a> {
             _ => false,
         };
         let mut tys = vec![base.ty];
+        // A field kept in an array: its position there is the outermost
+        // index.
+        if let Some(i) = base.index {
+            items.push((i, Type::NUMBER));
+            tys.insert(0, Type::ANY);
+        }
         for &ix in &indices {
             let t = *tys.last().expect("the base type");
             if !t.is_array_like() && !t.is_error() {
@@ -955,7 +974,10 @@ impl<'a> Lowerer<'a> {
         }
         let n = held.len();
         held.copy_from_slice(&items[..n]);
-        let mut base = base;
+        let mut base = Place {
+            index: None,
+            ..base
+        };
         if player && let PlaceBase::Player(_, v) = base.base {
             base.base = PlaceBase::Player(items[n].0, v);
         }
@@ -979,7 +1001,8 @@ impl<'a> Lowerer<'a> {
 
     /// The Workshop sets one level of an array element only, so `a[i][j]`
     /// is set through copies: `t = a[i]`, then `t[j]` is set, then
-    /// [`Self::nested_close`] stores `a[i] = t`. Returns the place `t[j]`
+    /// [`Self::nested_close`] stores `a[i] = t`. One index alone (`s.f[j]`,
+    /// the field a variable of its own) needs no copy. Returns the place `t[j]`
     /// and the copies to store back, outermost first.
     pub(crate) fn nested_open(&mut self, n: &Nested) -> (Place, Vec<(Place, u32)>) {
         let mut rows = Vec::new();
@@ -1129,8 +1152,8 @@ impl<'a> Lowerer<'a> {
     /// negative: at -1 a read gives 0 but a write goes to element 0, so the
     /// Set makes element 0 `0 op y`, where a Modify, which reads element 0
     /// too, makes it `element 0 op y` (sitting 2026-12-21, E06 row A1). And
-    /// only on what is known to be one player: a Set gives a group one
-    /// value, a Modify adds to each player's own.
+    /// only on what is known to be one player: on a group a Set works its value
+    /// out again for each player in turn, a Modify adds to each player's own.
     fn as_modify(&mut self, place: &Place, v: ExprId) -> Option<(&'static str, ExprId)> {
         if !(place.ty.is_numeric() || Type::VECTOR.accepts(place.ty)) || place.ty.is_error() {
             return None;

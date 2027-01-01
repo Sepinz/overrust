@@ -9,7 +9,7 @@
 use overrust_compiler::{FileLoader, PackageInfo};
 use overrust_pkg::cache::Cache;
 use overrust_pkg::git::GitRegistry;
-use overrust_pkg::lock::Lockfile;
+use overrust_pkg::lock::{LockedPackage, Lockfile};
 use overrust_pkg::manifest::Manifest;
 use overrust_pkg::resolve::{Registry, Resolution, Source, resolve};
 use overrust_pkg::semver::Version;
@@ -115,7 +115,8 @@ fn release_version(cargo: &str) -> Version {
 /// Reads and checks `dir/overrust.toml`.
 pub(crate) fn read_manifest(dir: &Path) -> Result<(String, Manifest), String> {
     let path = dir.join(MANIFEST);
-    let text = std::fs::read_to_string(&path)
+    let text = crate::fixwrite::read_whole(&path)
+        .and_then(|t| t.ok_or_else(|| std::io::ErrorKind::NotFound.into()))
         .map_err(|e| format!("cannot read `{}`: {e}", path.display()))?;
     let m = Manifest::parse(&text).map_err(|e| {
         let mut s = format!("{}:{}:{}: {}", path.display(), e.line, e.col, e.message);
@@ -170,16 +171,31 @@ pub(crate) fn open_once(dir: &Path, flags: Flags) -> Result<std::sync::Arc<Proje
     Ok(p)
 }
 
+/// The lockfile's text, `None` where there is none. One that cannot be read
+/// is an error: taken as missing, it would be written anew and the versions
+/// it holds could move.
+pub(crate) fn read_lock(path: &Path) -> Result<Option<String>, String> {
+    crate::fixwrite::read_whole(path).map_err(|e| {
+        let damaged = e.kind() == std::io::ErrorKind::InvalidData;
+        let help = if damaged {
+            " (it holds the versions in use: restore it, or delete it to choose them again)"
+        } else {
+            ""
+        };
+        format!("cannot read `{}`: {e}{help}", path.display())
+    })
+}
+
 /// Opens the project in `dir`: resolves, writes the lockfile when it
 /// changed (unless `--locked`), and fetches what is not cached (unless
 /// `--offline`).
 pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
-    let (_, manifest) = read_manifest(dir)?;
+    let (manifest_text, manifest) = read_manifest(dir)?;
     let entry = entry_of(dir, &manifest, false);
     let lock_path = dir.join(LOCKFILE);
     if manifest.dependencies.is_empty() {
         if flags.locked && lock_path.is_file() {
-            let old = std::fs::read_to_string(&lock_path).unwrap_or_default();
+            let old = read_lock(&lock_path)?.unwrap_or_default();
             if Lockfile::parse(&old).is_ok_and(|l| !l.packages.is_empty()) {
                 return Err(format!(
                     "{LOCKFILE} lists packages the manifest no longer has, and `--locked` keeps it as it is"
@@ -201,7 +217,7 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
             loader,
         });
     }
-    let old_text = std::fs::read_to_string(&lock_path).ok();
+    let old_text = read_lock(&lock_path)?;
     let old = match &old_text {
         Some(t) => Some(Lockfile::parse(t).map_err(|e| format!("{}: {e}", lock_path.display()))?),
         None => None,
@@ -219,7 +235,12 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
         _ => cache.package_hash(u, c),
     })?;
     let text = lock.to_string();
-    if old_text.as_deref() != Some(text.as_str()) {
+    // A lockfile from before tags were recorded that says the same otherwise
+    // is good for `--locked`: the tags were just asked for upstream.
+    // Git for Windows checks files out with CRLF: that is the same lockfile.
+    let old_lf = old_text.as_ref().map(|t| t.replace("\r\n", "\n"));
+    let untagged = || old_lf.as_deref() == Some(lock.without_tags().to_string().as_str());
+    if old_lf.as_deref() != Some(text.as_str()) && !(flags.locked && untagged()) {
         if flags.locked {
             return Err(match old_text {
                 None => format!(
@@ -230,8 +251,15 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
                 ),
             });
         }
-        crate::fixwrite::write_whole(&lock_path, &text)
-            .map_err(|e| format!("cannot write `{}`: {e}", lock_path.display()))?;
+        // `overrust add` or `remove` may have run since the manifest was read:
+        // the lockfile is then theirs, and this one is out of date.
+        if manifest_is(dir, &manifest_text) {
+            crate::fixwrite::write_whole(&lock_path, &text)
+                .map_err(|e| format!("cannot write `{}`: {e}", lock_path.display()))?;
+        }
+        for note in old.iter().flat_map(|old| moved_commits(old, &lock)) {
+            eprintln!("note: {note}");
+        }
     }
     let packages = materialise(&resolution, &lock, &cache)?;
     let loader = ProjectLoader {
@@ -244,6 +272,34 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
         resolution,
         loader,
     })
+}
+
+/// Whether `overrust.toml` still has the text `text`.
+fn manifest_is(dir: &Path, text: &str) -> bool {
+    crate::fixwrite::read_whole(&dir.join(MANIFEST)).is_ok_and(|t| t.as_deref() == Some(text))
+}
+
+/// What to say of the packages whose commit is not the one `old` has though
+/// their version is the same, or they are at a plain tag (`beta`).
+fn moved_commits(old: &Lockfile, new: &Lockfile) -> Vec<String> {
+    let commit = |p: &LockedPackage| p.commit.clone().unwrap_or_default();
+    new.packages
+        .iter()
+        .filter_map(|n| {
+            let o = old.find(&n.name)?;
+            let same = o.source == n.source && o.version == n.version;
+            // Between two `rev`s the user named the commit.
+            let named = n.version.is_none() && n.tags.is_empty();
+            (same && !named && o.commit != n.commit).then(|| {
+                format!(
+                    "`{}` is now at commit {:.10}; {LOCKFILE} had {:.10}",
+                    n.name,
+                    commit(n),
+                    commit(o)
+                )
+            })
+        })
+        .collect()
 }
 
 /// Resolves the project's dependencies, reusing `lock` where it fits.

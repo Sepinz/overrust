@@ -98,7 +98,7 @@ macro_rules! registry {
 
 registry! {
     EQ_TOLERANCE = "num.eq-tolerance", Unknown,
-        "check A16 and numerics.ow N6, N8: `1 + 0.00001` is equal to 1; num-b.ow Q9 (2026-12-13, game 2.26.0.0 - 155905.1, run 12): `1 + 0.000012`, and each larger step tried up to `1 + 0.0001`, is not, nor are `1000 + 0.002` and `1000 + 0.005` equal to 1000; check X9 (2026-12-09): nor `1 + 0.001` and `1000 + 0.01`. So at 1 the band ends between 32-bit differences of 1.0014e-5 and 1.2040e-5, and a band relative to the larger number does not fit. Where in that gap it ends, and its form at magnitudes other than 1 and 1000, are not measured",
+        "check A16 and numerics.ow N6, N8: `1 + 0.00001` is equal to 1; num-b.ow Q9 (2026-12-13, game 2.26.0.0 - 155905.1, run 12): `1 + 0.000012`, and each larger step tried up to `1 + 0.0001`, is not, nor are `1000 + 0.002` and `1000 + 0.005` equal to 1000; check X9 (2026-12-09): nor `1 + 0.001` and `1000 + 0.01`. So at 1 the band ends between 32-bit differences of 1.0014e-5 and 1.2040e-5, and a band relative to the larger number does not fit. Where in that gap it ends, and its form at magnitudes other than 1 and 1000, are not measured. e26.ow Q1, Q2 (2026-12-31, two equal runs) fit the band near 0 and at 10 but not at 100: `100 + 0.000015 == 100` was True (this simulator: False), `1000 + 0.00006` and `1000 + 0.00018` False. One fixed limit does not explain all of them; no rule is claimed",
         "`==` compared two numbers less than 0.1% apart, judged equal within 1.1e-5 (absolute)";
     ORDER_TOLERANCE = "num.order-tolerance", Derived,
         "numerics.ow N8 (2026-12-09): `1 < 1.00001` False and `1 >= 1.00001` True; check X9: `1 < 1 + 0.0001` True; e02a-ordered.ow T0, T19 (2026-12-21, game 2.26.0.1 - 156318.1): `0.00001 > 0` False and `0.00001 <= Null` True",
@@ -133,12 +133,27 @@ registry! {
     TRIG_ENDS = "num.trig-ends", Unknown,
         "not read: the arcsine of -1, the arccosine of 1, arguments beyond the ends other than 2 and -2, the arcsine in radians but for 2, and the arccosine in radians",
         "an arcsine or arccosine of -1, 1 or beyond, other than those read, gave the end value of the argument read on that side (in radians the arcsine's on both, and the arccosine's exact)";
+    NUM_COERCION_READ = "num.coercion-read", Derived,
+        "e26.ow N1 to N3 (2026-12-31, two equal runs), each held in a variable: `Max(x, -9)` was 0 for the vector (3, 4, 5), the host, a hero (Ana), the text 5 and Team 1, 5 for [5, 6] and 0 for []; host + 10 and text 5 + 10 were 10. Other values of these kinds, and other places a number is expected in, follow the same way, not read",
+        "a vector, player, hero, team or text used as a number was 0, and an array its first element (an empty one 0)";
     NUM_COERCION = "num.coercion", Unknown,
-        "null, numbers and booleans as numbers are measured (checks A2, A11), and `Absolute Value` of a vector is its length (numerics.ow N9, 2026-12-09, not this entry); other uses are not",
-        "a vector, array, player, string or unknown value was used as a number (a vector's X, an array's first element, a player's slot + 1, a string 0)";
+        "null, numbers and booleans as numbers are measured (checks A2, A11), `num.coercion-read` gives the kinds read, and `Absolute Value` of a vector is its length (numerics.ow N9, 2026-12-09, not this entry); other uses are not",
+        "an enum other than a hero or team was used as a number (0), or an array whose first element is no number (what that element is as one), or an unknown value";
+    COMPONENT_OF_NUMBER = "num.component-of-number", Derived,
+        "e26.ow P1 (2026-12-31, two equal runs): `X Component Of` and `Y Component Of` a variable holding 5 were 0. No other number was read",
+        "the X or Y component of a number was 0";
+    DISTANCE_FROM_NUMBER = "num.distance-from-number", Derived,
+        "e37.ow A1 to A9 (2027-01-01, two equal runs), the numbers in variables: `Distance Between` of (3, 4, 0) and 0 was 0, of (3, 4, 0) and 7 7, of 0 and 0 0, of 5 and 7 2, of -5 and (3, 4, 0) 5, of a bot and 0, either way round, 0. e26.ow P1 to P3 and e28 V1, V2 (2026-12-31, equal in all runs), the value first and a position second: 5 gave 5, 0 and Null (also written out) 0, True 1, the text 5 0. One reading fits every row: a position or player beside a number counts as 0. Not read: Null, a Bool or text as the second argument, or beside another number",
+        "`Distance Between` with a number, Bool, Null or text on either side was the difference of the two as numbers, without its sign, a position or player counting as 0";
+    TOWARDS_NUMBER = "num.towards-number", Derived,
+        "e37.ow B1 to B6 (2027-01-01, two equal runs), the numbers in variables: `Vector Towards` from 0 to (3, 4, 0) was 0, from 5 to (3, 4, 0) -5, from (3, 4, 0) to 0 0 and to 7 7, from 5 to 7 2, from a bot to 0 0. One reading fits every row: the second minus the first, a position or player beside a number counting as 0. Not read: Null, a Bool or text on either side",
+        "`Vector Towards` with a number, Bool, Null or text on either side was a number: the second minus the first, a position or player counting as 0";
+    TELEPORT_TO_NUMBER = "num.teleport-to-number", Measured,
+        "e37.ow C2, C3 (2027-01-01, two equal runs): `Teleport` of a bot to a variable holding 0, and to one holding 5, put it at (0, 0, 0), where one to (0, 0, 0) did. No other number was read",
+        "`Teleport` to a number went to (0, 0, 0)";
     VECTOR_ARGUMENT = "num.vector-argument", Unknown,
-        "not read in game",
-        "a number, Bool, text, enum or entity given where a position or vector is expected was the vector (n, 0, 0)";
+        "four forms were read (`num.component-of-number`, `num.distance-from-number`, `num.towards-number`, `num.teleport-to-number`), and `Distance Between(hero, origin)` 0 (e26.ow P3), which fits; nothing else. The zero vector is taken from the components of 5 and from the teleports",
+        "a number, Bool, text, enum or entity given where a position or vector is expected was the zero vector";
     VECTOR_PLUS_NUMBER = "num.vector-plus-number", Measured,
         "num-a.ow Q1 (2026-12-13, game 2.26.0.0 - 155905.1, run 11), with v = (1, 2, 3): `v + 1` 1, `v - 1` -1, `1 + v` 1, `v + 0` 0, `v + True` 1, `v - True` -1, and the same through Modify (`w = v; w += 1` 1, `w += True` 1, `w -= True` -1); `v + (1, 1, 1)` and `v * 2` were vectors (control), and so was `v * True`. It repeats the low-confidence rows F1j and F1k of 2026-12-12",
         "a vector plus a number or a Bool (either order), or minus one, was the number: the vector counted as 0";
@@ -206,11 +221,11 @@ registry! {
         "arrays.ow Q8a, Q8b (2026-12-13, game 2.26.0.0 - 155905.1, run 15), on [10, 20, 30]: a write of 7 at 0.5 gave [10, 7, 30], at 1.5 [10, 20, 7], at 2.5 [10, 20, 30, 7]: halves round up, as reads do (numerics.ow N12). Other fractions, and negative ones, were not tried",
         "a write at a fractional index was rounded as a read is, to the nearest";
     ARRAY_INDEX_NON_ARRAY = "array.index-non-array", Derived,
-        "arrays.ow R6 (2026-12-09, again 2026-12-10): `0[0]` 0, `0[1]` 0, `7[0]` 7, `7[1]` 0; R7: a write at index 2 of 0 made [0, 0, 5]; render.ow V10, V11: `First Of` 7 and Null, `7[0]`; reads of other values (a vector, a string, a player) and writes into a number other than 0 are taken the same way, not checked. `Append To Array` to an element read past the end of an array is `array.append-past-end`; to a literal 0, a variable that is 0, or Null, it was not read",
+        "arrays.ow R6 (2026-12-09, again 2026-12-10): `0[0]` 0, `0[1]` 0, `7[0]` 7, `7[1]` 0; R7: a write at index 2 of 0 made [0, 0, 5]; render.ow V10, V11: `First Of` 7 and Null, `7[0]`; reads of other values (a vector, a string, a player) and writes into a number other than 0 are taken the same way, not checked. `Append To Array` to such a value is `array.append-non-array`",
         "Value In Array, or a write at an index, of a value that is not an array: 0 and null were the empty array, any other value an array of itself";
-    ARRAY_APPEND_PAST_END = "array.append-past-end", Contradicted,
-        "e14-modify-at-index.ow Q2 (2026-12-22, game 2.26.0.1 - 156318.1): `Append To Array` of 7 to element 3 of a 3-element array gave length 2, first 0, last 7, by a Set and by a Modify. Only that was read: not a literal 0, a variable that is 0, or Null, nor any other array function on such a value",
-        "`Append To Array` to an element read past the end of an array took it as the empty array, so appending 7 gave [7]";
+    ARRAY_APPEND_NON_ARRAY = "array.append-non-array", Derived,
+        "E34 (2026-12-31, two runs): 5 appended by a Modify to a global and to a player variable never set, and to one set to 0, gave length 2, 0, 5; to `Empty Array`, length 1. The sitting before (J2, 2026-12-31): length 2 after an append to 0, Null and 7. e14-modify-at-index.ow Q2 (2026-12-22, game 2.26.0.1 - 156318.1): 7 appended to element 3 of a 3-element array, which reads 0, gave length 2, first 0, last 7, by a Set and by a Modify. What the first element is after an append to Null, and a boolean, vector, string or other value, are taken the same way, not checked",
+        "`Append To Array` to a value that is not an array, other than a number, made an array with that value first";
     COUNT_NON_ARRAY = "array.count-non-array", Derived,
         "nesting/t9 (2026-12-10): `Count Of(Host Player)` showed 0; render.ow V7 (2026-12-09, again 2026-12-10): `Count Of` of 7 and of Null showed 0. `First Of` of a number or a boolean is the value itself (t7, t8, V10), so only the count differs from an array of one. A boolean, vector, string, enum or other value is taken the same way, not checked",
         "`Count Of` of a value that is not an array and not a player, number or null gave 0";
@@ -235,18 +250,30 @@ registry! {
     EMPTY_ARRAY_EQ = "compare.empty-array", Measured,
         "render.ow V8 (2026-12-05): 0, 7 and Null are not equal to `Empty Array`",
         "a number or Null compared with an empty array was not equal to it";
-    COMPARE_ARRAY_NUMBER = "compare.array-number", Unknown,
-        "render.ow V8 read an empty array (`compare.empty-array`), no other",
-        "`==` of an array that is not empty and a number, Bool or Null (or of an empty one and a Bool) compared the array's first element";
+    COMPARE_ARRAY_NUMBER = "compare.array-number", Derived,
+        "e25.ow K1, K2 (2026-12-31, two equal runs), from variables: [5, 6] is not equal to 5, 6 or Null, nor [0, 7] to Null. Other arrays, one of a single element among them, follow the same way, not read",
+        "a number or Null compared with an array that is not empty was not equal to it";
+    COMPARE_NUMBER_OTHER = "compare.number-other", Derived,
+        "e25.ow K5, K6 (2026-12-31, two equal runs): 1 is not equal to the host, 5 not to the text 5, 3 not to the vector (3, 4, 5). Other values of these kinds follow the same way, not read",
+        "a number compared with a player, a text or a vector was not equal to it";
+    COMPARE_BOOL = "compare.bool-other", Derived,
+        "e25.ow K1, K2, K5, K7 (2026-12-31, two equal runs), from variables: True is equal to the host, the text 5, (1, 0, 0), a hero (Ana), Team 1 and [1, 2], and False to []. One reading fits them all: a Bool asks what the other value counts as in a condition",
+        "True was equal to a player, text, vector, hero, team or array that counts as true, or False to an empty array";
+    COMPARE_BOOL_OTHER = "compare.bool-other-unread", Assumed,
+        "`compare.bool-other` gives the forms read: True against values that count as true, and `[] == False`. False against any other value, True against one that counts as false, and enums other than a hero or a team were not read",
+        "a Bool compared with a value that is no number, Bool or Null was equal when that value counts as the same in a condition";
     COMPARE_KINDS = "compare.kinds", Assumed,
-        "nulls.ow U1 to U14 (2026-12-09, again 2026-12-10): a player, an entity's or a text's id, a hero, a team, a button, a colour, a vector and a text are not equal to Null, nor a player, an id and a hero to 0. Other pairs were not read, a Bool against a player or a text among them",
+        "nulls.ow U1 to U14 (2026-12-09, again 2026-12-10): a player, an entity's or a text's id, a hero, a team, a button, a colour, a vector and a text are not equal to Null, nor a player, an id and a hero to 0. A Bool and a number against other kinds have entries of their own; other pairs were not read",
         "`==` of two values of different kinds was False";
     LOGIC_OPERAND = "logic.operand", Derived,
         "render.ow V9 (2026-12-05): `Or(3, 0)` showed 3, `Or(0, 5)` 5, `And(True, 5)` 5 and `And(False, 5)` False: each gave an operand, the first that decides (`Or` a true one, `And` a false one) or else the second; other operands are taken the same way, not checked",
         "`And` or `Or` gave one of its operands rather than True or False";
+    TRUTHINESS_READ = "logic.truthiness-read", Derived,
+        "e25.ow T1 to T4 (2026-12-31, two equal runs), each held in a variable and read through `Not(Not(x))` in an If-Then-Else: true for the host, a hero (Ana), Team 1, (3, 4, 5), (0, 0, 1), the texts 5 and 0, and [5, 6]; false for (0, 0, 0), the empty text, [] and [0, 7]. O1 fits (`Or` of the host or a text, `And` of [5, 6]). Other values of these kinds, and other places a condition stands in, follow the same way, not read",
+        "a value that is no number, Bool or Null decided a condition, `If`, `And`, `Or`, `Not` or a filter: a player, hero and team true; a vector true unless it is zero, a text unless it is empty; an array what its first element is, an empty one false";
     TRUTHINESS = "logic.truthiness", Assumed,
-        "numbers, Bools and Null as conditions are measured (checks A11; render.ow V9); other kinds were not read",
-        "a value that is no number, Bool or Null decided a condition, `If`, `And`, `Or`, `Not` or a filter: a player, and an enum, true; a vector true unless it is zero; a text and an array true unless empty";
+        "`logic.truthiness-read` gives the kinds read; an enum other than a hero or a team, and an array whose first element is no number, were not read",
+        "a value of a kind not read decided a condition: an enum true, an array what its first element is, an unknown value one or the other";
     ARRAY_SLICE_BOUNDS = "array.slice-bounds", Derived,
         "arrays.ow R5 (2026-12-09): `slice(-1, 2)` of 4 elements has 1, `slice(2, 10)` 2, `slice(1.5, 1)` begins at index 2; other starts before 0 or fractions are taken by the same rule, not each checked",
         "an Array Slice started before 0 or at a fraction, or ran past the end: it kept the part of [start, start + length) inside the array, the start rounded to the nearest as an index is";
@@ -256,9 +283,9 @@ registry! {
     ARRAY_SLICE_COUNT_OTHER = "array.slice-count-other", Derived,
         "arrays.ow Q8d (2026-12-13, game 2.26.0.0 - 155905.1) read the lengths 1.5, 0.4 and -1",
         "an Array Slice had another fractional or negative length: taken by the rule that fits those read";
-    ARRAY_COMPARE_ARRAYS = "array.compare-arrays", Unknown,
-        "n-ledger.ow R4 (2026-12-12) measured `Array Contains` and `Index Of Array Value` (`array.contains-rows`, `array.index-of-flat`); `==` of two arrays and `Remove From Array` of an array value are not measured",
-        "`==` of two arrays, and `Remove From Array` of an array, compared the arrays element by element";
+    ARRAY_COMPARE_ARRAYS = "array.compare-arrays", Derived,
+        "e25.ow K3, K4 (2026-12-31, two equal runs): [5, 6] is equal to [5, 6], not to [5, 7] or [5, 6, 7]; `Remove From Array([5, 6, 7, 5], [5, 6])` left [7]. Arrays of other values or of arrays were not read this way (`Array Contains` and `Index Of Array Value` were: `array.contains-rows`, `array.index-of-flat`)",
+        "`==` of two arrays compared them element by element, and `Remove From Array` of an array removed each of its elements";
     ARRAY_CONTAINS_ROWS = "array.contains-rows", Measured,
         "n-ledger.ow R4a to R4h (2026-12-12, game 2.26.0.0; R4a repeats arrays.ow R4 of 2026-12-09): `Array Contains` of an array needle was True for an equal row ([5, 6] in [[1, 2], [5, 6], [7]], in [[9], [5, 6]], in [[1, 2, 3], [5, 6]], in [[5], [5, 6]], in [[5, 6], [1, 2]]) and False for the same elements in another order ([[1, 2], [6, 5]]) or flat ([1, 2, 5, 6]); a number needle (5 in [[1, 2], [5, 6]]) was False",
         "`Array Contains` compared whole elements: an array needle matched only an equal array element (element by element), a number never matched an array element (other single values were not tried)";
@@ -349,12 +376,15 @@ registry! {
     WAIT_LENGTH = "sched.wait-length", Assumed,
         "the game runs rules 62.5 times a second; that a wait ends at the first tick at or after its time is assumed. facts f4j-tdm.ow F4j (2026-12-12) read a match clock of 29.75 after `Wait(0.25)`, where 16 whole ticks are 0.256 s",
         "a `Wait` that is no whole number of ticks of 0.016 s lasted the next whole number, and at least one (not recorded by a run: nearly every one waits)";
-    WAIT_UNTIL = "sched.wait-until", Assumed,
-        "not read in game: when a `Wait Until` sees its condition become true, and whether it checks every tick or on a change as a rule condition does",
+    WAIT_UNTIL = "sched.wait-until", Derived,
+        "e19.ow U1 to U3 (2026-12-31, two equal runs, each 40 changes held 0.32 s and 40 held 0.064 s, 4 ticks): a `Wait Until` on a variable, on `Total Time Elapsed` and on a bot's `Health` went on in the tick of the change, every time. Not read: a condition on another value (facing and position reach a rule condition late, `cond.volatile`), one true for a single tick, and whether it checks every tick or on a change",
         "a `Wait Until` whose condition was false checked it at every tick and went on in the first that found it true (not recorded for a count of players, with which every test starts)";
-    START_RULE = "sched.start-rule", Assumed,
-        "p7-entity-facts.ow E (2026-12-13, game 2.26.0.0 - 155905.1, run 1): a started rule does not run between two actions of the rule that starts it (`sched.no-interleaving`). When in the tick it runs was not read, nor what `Restart Rule` and `Do Nothing` do to one that is running",
-        "a rule started by `Start Rule` first ran at the end of the tick, after every other rule; one already running for the same player began again or was left alone, as the option says";
+    START_RULE = "sched.start-rule", Derived,
+        "e36.ow (2027-01-01, two equal runs, five listings, 8 of 8 trials each) and e38.ow (the same day, two listings, 8 of 8): a subroutine a global rule started, after a wait or begun by its condition, ran at its own place in the list: listed after that rule in the same tick, among the waits that ended and the conditions that became true (starter, then 7 0 8 as listed), listed before it one tick later, after the player rules. e22.ow R0, R1 (2026-12-31) fit. Not read: a start by a player rule (`sched.start-rule-player`), two rules starting one subroutine in a tick, and one rule starting it twice in one turn, which runs it once here, whichever the option. e22.ow R2, R3: started again 64 ms later while it waited, `Restart Rule` began it again and `Do Nothing` left it alone. p7-entity-facts.ow E (2026-12-13, game 2.26.0.0 - 155905.1, run 1): it does not run between two actions of the rule that starts it (`sched.no-interleaving`)",
+        "a rule started by `Start Rule` ran at its own place in the list, among the rules of the kind that started it: in the same tick if listed after that rule, else in the next; one already running for the same player began again or was left alone, as the option says";
+    START_RULE_PLAYER = "sched.start-rule-player", Assumed,
+        "not read: the starts of e22, e36 and e38.ow were all by global rules (`sched.start-rule`)",
+        "a subroutine started by a player rule ran for that player at its own place among the player rules: in the same tick if listed after the rule that started it, else in the next";
     SKIP_DISABLED = "exec.skip-disabled", Measured,
         "check P1 of strings-numbers.ow (IG01 row 8, S05 row 4, S09 row 4; not the P1 of verify.ow or packed.ow): `Skip(1)` counted the disabled action, 1 (1 yes, 0 no)",
         "`Skip(n)` passed a disabled action as one of its n";
@@ -400,9 +430,12 @@ registry! {
     DAMAGE_NULL = "event.damage-null", Derived,
         "verify.ovr A1 (2026-11-28): `Damage` with no damager took health from 250 to 220 and raised no event. The reading stands in the paste's comment and in commit 7631341f, with no screenshot; a `Heal` by Null, read three times since, does the same (`event.heal-null`)",
         "a `Damage` with no damager took health and fired no `Player Took Damage`";
-    ONE_EVENT_PER_TICK = "event.one-per-tick", Assumed,
-        "events.ow T17 (S05, S09, S12): two damages in one tick ran a rule with no wait twice; T13: a rule busy with a wait once. When the second run came, in the same tick as the first or in the next, was not read",
-        "several events of one kind for one player in one tick reached the rules one per tick, in order";
+    SEVERAL_EVENTS = "event.several-in-one-tick", Derived,
+        "e22.ow E1 (2026-12-31, two equal runs): `Damage` of 5 and then 6 in one tick, one rule with no wait: it ran twice in the same tick, 16 ms after, for the 5 first. events.ow T17 (S05, S09, S12): twice, the tick not read; T13: a rule busy with a wait ran once. Other events follow the same way, not read. Nor were two cases of a rule still running when they come: one whose `Wait` ends in that tick runs for each of them here, and one that ends a tick later misses them all. Several rules on the same events: `event.several-rules-order`",
+        "several events of one kind for one player in one tick ran a rule once for each, in order, in one tick";
+    SEVERAL_EVENTS_RULES = "event.several-rules-order", Assumed,
+        "not read in game: e22.ow E1 and events.ow T17 had one rule on the events (`event.several-in-one-tick`)",
+        "several rules took the same several events of one tick: each rule ran for all of them before the next rule ran";
     DESTROY_NOTHING = "entity.destroy-nothing", Measured,
         "p3-destroys-vars.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 6): destroying Null (an effect and an icon as a literal, the four text kinds through a variable), an id already destroyed, and an id with another kind's action (an icon with Destroy Effect, an effect with Destroy Icon, an in-world text with Destroy HUD Text) changed no count. At import the game refuses a literal Null in `Destroy HUD Text`, `Destroy In-World Text` and both progress bar destroys, and takes it in `Destroy Effect` (run 26, no screenshots)",
         "a destroy action given Null, an id already destroyed or an id of another kind did nothing";
@@ -431,13 +464,13 @@ registry! {
         "f2-split.ow F2a to F2k (2026-12-12, game 2.26.0.0): `String Split` on the number 0 of texts written with upper- and lower-case letters (F2b), double spaces (F2c), one space (F2d) and a space at the start (F2e), the end or both (F2f) gave pieces equal to the literals (`==` True), of the lengths written (F2g 5, 6, 6); a text of 128 characters gave 20 pieces, none unequal (F2i, F2j); `==` on texts was case-sensitive (F2h control: two differing in case were not equal). e03-strings.ow, e03b-long.ow (2026-12-21, game 2.26.0.1 - 156318.1): the same with accented Latin, Greek, Cyrillic, Japanese, Korean, Chinese, Thai, Arabic, Vietnamese and fullwidth letters, with 239 characters through a nested text, and with 127 characters of 319 bytes",
         "the pieces of `String Split` on 0 equalled the literals they were joined from, letter case and spaces included, and `==` on texts told letter case";
     ORDER_MIXED = "sched.order-mixed", Derived,
-        "global rules run in list order (check E9); schedule.ow Q2 (2026-12-09; on 2026-12-10 only the row's status could be read): three rules listed global, each player, global, whose condition a global rule's write after a wait made true, ran 1, 2, then the player rule; the simulator resumes the waits that end in a tick first, then checks the global rules' conditions, then the player rules' (Q1 to Q3 agree); with one player in game, and Abort When False against a resume in the same tick, not checked",
-        "a global rule and a player rule used one variable in one tick, one writing it: the waits that end in the tick resumed first, then the global rules ran in list order, then the player rules, each player rule player by player (`Order::ResumedFirst`); a test run with `--fidelity strict` also runs it with the player rules first";
+        "2027-01-01, the host and two dummy bots, each paste twice, all trials equal. e35.ow: where waits of a global and a player rule ended in one tick the player rule ran first (144 of 144, whichever was listed first and whichever wait began first). e36.ow: waits that ended and conditions that became true ran in one pass in list order among the global rules, and a player rule whose condition a global rule's write made true ran one tick later (80 of 80). e38.ow: so did a global rule listed before the writer, after the player rule (64 of 64). e22.ow (2026-12-31) fits, and so does check E9 (global rules run in list order). schedule.ow Q2 (2026-12-09) seemed to read otherwise; repeated on 2027-01-01 with the Inspector's history, it showed that no player had joined when its global rules ran, so it says nothing of the order. Not read, and assumed the same: player rules with other events, several player rules among themselves, real players other than the host, more than three players. Seen in e35, e36 and e38 and not followed here, since the cause is open: the player rule ran for the enemy bot, then the host's bot, then the host, where this simulator goes by player number",
+        "a global rule and a player rule used one variable in one tick, one writing it: the player rules ran first, each player by player, then the global rules, each kind in list order";
     COND_SAMPLED = "cond.sampled", Contradicted,
         "check A20: a condition on `Position Of` saw 0.24 of 330 rises, on a ray cast 0.20, with `Update Every Frame` 0.99",
         "a rule started, ended or restarted on a change of `Position Of` or a ray cast its conditions read, seen in the tick it happened";
     COND_VOLATILE = "cond.volatile", Unknown,
-        "checks A18 and A19 (and A19n: load, 2026-12-01) show conditions re-checked when a variable changes; how the game samples a value that changes without an event was read for `Position Of` and ray casts (`cond.sampled`) and for a random value (`cond.random`) only",
+        "checks A18 and A19 (and A19n: load, 2026-12-01) show conditions re-checked when a variable changes; how the game samples a value that changes without an event was read for `Position Of` and ray casts (`cond.sampled`), for a random value (`cond.random`) and in e19.ow (2026-12-31, two runs, each 40 changes held 0.32 s and 40 held 0.064 s, all seen; a shorter change was not read): `Total Time Elapsed` (C2) and a bot's `Health` (C3; C6 with `Update Every Frame`) in the tick of the change, as here; a bot's `Facing Direction Of` after `Set Facing` (C4) 16 ms later on average in one run and 40 in the other, at most 64; `Distance Between` after a teleport (C5) 29 to 33 ms and 16, at most 48. The delays differ between the runs, so no number is taken, and whether the condition or the facing and position were late was not separated: the simulator sees both at once. The entry stays unknown for the values not read",
         "a rule started, ended or restarted on a change of a value that changes without an event (time, facing, health, a player given as a point ...), seen in the tick it happened";
     COND_RANDOM = "cond.random", Contradicted,
         "e06-assumptions.ow D2 (2026-12-21, game 2.26.0.1 - 156318.1): a condition with `Random Integer(0, 1)` beside a global nothing writes started its rule 0 times in 20 s, where the simulator, which draws again every tick, starts it about 300 times. With a changing global beside it (C1) the game started the rule 328 times, and a run lists this row there too. This decides what runs, not only the work counted. Check A19n (load, 2026-12-01) fits it. Only `Random Integer` was read; the other random values are taken the same way. A run does not list a rule decided by its first draw, so such a test can pass strict under one seed and fail under another; and it lists a random value that decides nothing, as in `Count Of(Randomized Array(x))`",
@@ -445,12 +478,12 @@ registry! {
     COND_UNCHANGED = "cond.unchanged", Contradicted,
         "load only. It fits sums of globals (A18 -0.2; a same-value write, A19s +0.8; L2:S12_sum +0.1 and -0.5) and a `Vector` comparison (L2:S12_vector -0.2 and 0.0). It fails for `Distance Between` of points nothing moves: load experiment S12 +6.9, +7.7 and +5.9, L2:S12_distance +2.5 and +3.0 (2026-12-01, 12-05, 12-09; every interval above 0), where the count is 0. e06-assumptions.ow D1 (2026-12-21, game 2.26.0.1 - 156318.1): the condition `Random Integer(0, 1) + Distance Between(Global.p0, Global.p1) * 0 == 1`, with points nothing wrote, was checked 314 times in 20 s; with a global nothing wrote in its place 0 times, with a changing one 328. In that form the game re-checks, which would explain the load. Other values of unchanged inputs were not read. KNOWN UNDERCOUNT, kept so that registered figures stay comparable: a player given as a point (`Distance Between(Event Player, p)`) counts as unchanged though the player walks. Charging every such check, as for `Position Of`, would change the registered units of 9 of 46 comparable corpus programs, +7.6% in total and +35.2% in four of them (2026-12-14). Only the opt-in table `fitted-2026-12-13` charges them",
         "work counts only: `on-change-strict` charged no check of a condition whose inputs kept their values (not recorded by a run: the simulator checks every condition every tick, and a re-check of unchanged inputs gives the same result unless it draws a random value, `cond.random`)";
-    TERNARY_LAZY = "value.ternary-lazy", Contradicted,
-        "e12-operands.ow (2026-12-22, game 2.26.0.1 - 156318.1), a probe seen as a load spike, all controls held: the branch not taken was evaluated in 5 of 5 trials, with a false condition (L1) and with a true one and the probe in Else (L2). e08-evaluation.ow (2026-12-21) had read L1 249 246 240 and L2 mixed. One kind of probe; whether a random value in that branch is drawn was not read. The simulator evaluates only the branch taken, so it counts too little work, and a program that guards work with If-Then-Else is not cheaper in game for this kind of probe",
-        "`If-Then-Else` evaluated only the branch it takes, which decides the work counted and the random values drawn (not recorded by a run)";
-    RESTART_EVENT_RULE = "sched.restart-event-rule", Derived,
-        "schedule.ow Q3 (2026-12-09): a waiting `Player Joined Match` rule whose condition fell and rose again was not restarted (1 start, 1 finish); other events are taken the same way, not checked",
-        "a player-event rule waited with Restart When True: it was not restarted, the wait running out as with Ignore Condition";
+    TERNARY_BOTH = "value.ternary-both", Derived,
+        "e12-operands.ow (2026-12-22, game 2.26.0.1 - 156318.1), a probe seen as a load spike, all controls held: the branch not taken was evaluated in 5 of 5 trials, with a false condition (L1) and with a true one and the probe in Else (L2). e08-evaluation.ow (2026-12-21) had read L1 249 246 240 and L2 mixed. One kind of probe; other values are taken the same way. Whether a random value in that branch is drawn was not read: the simulator lets it draw nothing that later draws notice. Until 2026-12-26 the simulator evaluated only the branch taken (`value.ternary-lazy`) and counted too little work",
+        "`If-Then-Else` evaluated both branches, so that both count as work, and gave the one its condition picks (not recorded by a run)";
+    RESTART_EVENT_RULE = "sched.restart-event-rule", Unknown,
+        "not read: the Workshop's description of Restart When True names no kind of rule. schedule.ow Q3 (2026-12-09) was taken to show that a `Player Joined Match` rule is not restarted; repeated on 2027-01-01 with the Inspector's history, its condition had risen and fallen before the player joined, so the wait never saw a rise",
+        "a player-event rule waited with Restart When True while its conditions became true again: it was not restarted, the wait running out as with Ignore Condition";
     SYNTHETIC_EVENT = "event.synthetic", Assumed,
         "stand-in world: events on a pseudo-random schedule, not caused by players",
         "a player event fired on the default world's random schedule";
@@ -461,32 +494,38 @@ registry! {
         "verify.ow A1 (2026-12-09): the death event from `Kill` fired (Kill PASS; it had not in the three earlier runs, F6); events.ow T4 to T6 measured its Attacker and credit",
         "`Kill` fired `Player Died`";
     RESPAWN_TIME = "world.respawn-time", Assumed,
-        "the game's respawn time depends on mode and settings; runs 13 and 14 (2026-12-13, Skirmish, an enemy bot killed in the host's spawn room) showed about 10 s; 2 s is not measured; E3 (sim-gaps-1217.md) settles it by mode",
-        "a dead player respawned after 2 s";
+        "read in Skirmish only: e22.ow B0 (2026-12-31, two equal runs, a bot killed by nobody), alive again 10,096 ms after the `Kill`; about 10 s in runs 13 and 14 (2026-12-13). The test world takes that for every mode, which no other mode's reading supports. The profiling worlds keep 2 s, chosen with their invented rate of deaths, not read",
+        "a dead player respawned after 10.1 s in the test world, or 2 s in a profiling world";
     BOT_BEHAVIOUR = "world.bot-behaviour", Assumed,
         "the bot world (`--scenario bots`): T7/T8 measured a bot's join and leave events and L5 that its player rule runs and stops when it leaves. What a bot does by itself is not modelled, nor is what the game does to it. A bot can die without any action of the program: bot-death.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 14) made two bots 3 m from the host, who stood in his spawn room: the enemy one died at 0.05 s with a `Player Died` event, the one on the host's team read alive in all 48 samples (12 s); in life.ow (run 13) an enemy bot spawned alive there and was dead within about 0.75 s. That the spawn room kills an enemy bot is likely, not checked: `Is In Spawn Room` read False for both bots at the end (True for the host), and the event's attacker looks to have been the bot itself. The bot read dead on 2026-12-12 (f5-alive.ow F5e) may have had the same cause, likewise not checked. In events.ow (T4 to T6) a bot's deaths were those its program caused. The stand-in world's random events and deaths, which stand for players fighting, leave bots out",
         "a dummy bot joined as a player that stands still, runs its player rules, and is hurt, healed or killed only by actions: in the game one may also die without any";
     BOT_ENTITY = "world.bot-entity", Measured,
         "events.ow T18 (2026-12-09): `Last Created Entity` after `Create Dummy Bot` was the bot (entity 406, bot entity 406)",
         "`Last Created Entity` after `Create Dummy Bot` was the new bot";
-    DAMAGE_MODIFIERS = "world.damage-modifiers", Unknown,
-        "not checked in game: whether Damage and Heal actions follow the damage and healing modifiers, and how they combine",
-        "a `Damage` or `Heal` amount was multiplied by the dealer's dealt and the target's received modifier (negative percentages as 0)";
-    RESPAWN_SETTINGS = "world.respawn-settings", Unknown,
-        "not checked in game: how Set Respawn Max Time combines with the mode's respawn time, and whether disabling respawning cancels one already pending",
-        "a respawn followed `Set Respawn Max Time` (the shorter of it and 2 s) or `Disable Built-In Game Mode Respawning` (no respawn until enabled, then the full delay)";
-    HEAL_AMOUNT = "world.heal-amount", Contradicted,
-        "events.ow T3: `Heal(bot, host, 20)` after `Damage(bot, host, 30)` healed 14 in Skirmish (2026-12-01, IG01 row 5b) and in Team Deathmatch (2026-12-09, 2026-12-12), as both healing events reported, with no modifier set: a factor of 0.7. world-tdm.ow Q10 (2026-12-13, game 2.26.0.0 - 155905.1, run 16, Team Deathmatch, one Ana bot, damaged by the host): heal 20 with 30 missing gave 14 again, by the host and by Null, and after Healing Received and Healing Dealt were set to 100. p9-left-writes.ow (the same day, run 25, Skirmish): 37 healed 37, by Null and by the host. So neither the healer, nor those settings, nor the mode alone is the cause. What else differs: in every run that gave 14 the host, an enemy, had just damaged the bot; in p9 the damage had no source and the bot was on the host's team. Which of these decides is not known",
-        "a `Heal` restored its whole amount (up to the maximum), where the game restored 0.7 of it in some runs";
+    DAMAGE_MODIFIERS = "world.damage-modifiers", Derived,
+        "e21.ow D0 to D3 (2026-12-31, two equal runs), `Damage(enemy bot, host, 20)`: 40 with Damage Dealt 200 on the host, 10 with Damage Received 50 on the bot, 80 with both at 200. Other percentages follow the same way, not read; a negative one as 0 is assumed",
+        "a `Damage` amount was multiplied by the dealer's damage dealt and the target's damage received";
+    HEALING_MODIFIERS = "world.healing-modifiers", Derived,
+        "e29.ow (2026-12-31, two equal runs), `Heal` of 20 on an ally: 40, 10 and 0 with Healing Received 200, 50 and 0; 20 with Healing Dealt 200 or 50 on the healer, 40 with both at 200. Other percentages follow the same way, not read. Of the `Heal` action only: healing by weapons and abilities was not read",
+        "a `Heal` amount was multiplied by the target's healing received, and the healer's healing dealt changed nothing";
+    RESPAWN_SETTINGS = "world.respawn-settings", Assumed,
+        "e22.ow (2026-12-31, two equal runs, Skirmish, one bot, one death a row): alive again 2,032 ms after the death with Set Respawn Max Time 1 (B1) and 4,032 ms with 6 (B2); with 3, and respawning disabled 0.1 s after the death, still dead after 20 s (B3), and alive 2,096 ms after it was enabled again (B4: counted from the enabling, about 20 s after the death, so perhaps another clock). The rule, 2 s less than the maximum and at least 2 s, was chosen here because it fits these; others fit them too. Other maximums (10 and more above all), other modes, enabling with no maximum set, and a maximum set after the death, which leaves that respawn as it was here, were not read",
+        "a respawn followed `Set Respawn Max Time` (2 s less than it, at least 2 s, never later than with no maximum) or `Disable Built-In Game Mode Respawning` (no respawn until enabled, then the full delay)";
+    HEAL_REDUCED = "world.heal-amount", Derived,
+        "e30.ow (2026-12-31, two equal runs), `Heal` of 20 after `Damage`: 14 for an Ana and a Soldier: 76 and 17 for a Reinhardt hurt by a player of the other team (the damager's hero and the amount, 60 or 1, did not matter), 0.1 s after it, and for the Ana also 1 and 2 s after; 20 after damage by nobody or by the own team. e29.ow M14: with Healing Received 200 it was 28. Before: 14 in events.ow T3 (2026-12-01, 2026-12-09, 2026-12-12), world-tdm.ow Q10 (2026-12-13) and e21.ow H4, H5, where the host, an enemy, had hurt the bot; 37 of 37 in p9-left-writes.ow, where nobody had",
+        "a `Heal` within 2 s of damage from the other team restored 0.7 of its amount to an Ana, and within 0.1 s 0.7 to a Soldier: 76 and 0.85 to a Reinhardt";
+    HEAL_REDUCED_OTHER = "world.heal-amount-other", Assumed,
+        "`world.heal-amount` gives what was read: for Ana the reduction 2 s after the damage and none 3 s after, for Soldier: 76 and Reinhardt the reduction 0.1 s after. When it ends between 2 and 3 s, when it ends for anyone but Ana, what it is for other heroes (Reinhardt's 0.85 may be his role's), and whether it outlasts a respawn or a change of hero were not read",
+        "a `Heal` some time after damage from the other team, in a case not read: 0.7 of its amount (0.85 for Reinhardt) until 2.5 s after the damage, the whole amount from there, also after a respawn or a change of hero";
     SCORE_ACTIONS = "world.score-actions", Contradicted,
         "in Skirmish events.ow T14 (IG01, 2026-12-01) read 0 after `Set Player Score` 5 and `Modify Player Score` +2: neither acted. In Team Deathmatch world-tdm.ow Q11a (2026-12-13, game 2.26.0.0 - 155905.1, run 16, a bot's score, game in progress): 0 before, 0 after Set 5, 2 after Modify +2, so Set did nothing and Modify worked; the host's row F4i failed its control. T14 in Team Deathmatch (S05, S09, S12) read 1, which fits that if the bot's score stood at -1 from its self-kill in T5, as its team's score did; the score before was not read",
         "`Set Player Score` and `Modify Player Score` set and added to `Score Of` as written, where Team Deathmatch ignored the Set and Skirmish both";
     TEAM_SCORE_ACTIONS = "world.team-score-actions", Contradicted,
         "in Team Deathmatch `Modify Team Score` +3 read back (events.ow T14: -1 to 2, S09 and S12; world-tdm.ow Q11c, 2026-12-13, game 2.26.0.0 - 155905.1, run 16: 0 to 3); in Skirmish the score stayed 0 (T14, IG01, 2026-12-01). The simulator has no mode",
         "`Set Team Score` and `Modify Team Score` acted in every mode, where Skirmish ignored them";
-    SET_HEALTH = "world.set-health", Unknown,
-        "not checked in game: whether Set Player Health is bounded by the health pools, acts on a dead player, or kills at 0",
-        "`Set Player Health` set a living player's health, held within 0 and the maximum; at 0 the player stayed alive";
+    SET_HEALTH = "world.set-health", Derived,
+        "e21.ow S1 to S3 (2026-12-31, two equal runs): twice the maximum gave the maximum, 0 left the bot alive with a health of 1, and 100 on a dead bot left it dead with 0. Amounts between 0 and 1 and below 0 are taken as 0 is, not read",
+        "`Set Player Health` set a living player's health, held within 1 and the maximum, and did nothing to a dead one";
     HERO_HEALTH = "world.hero-health", Measured,
         "heroes.ow (2026-12-09, build 2.26.0.0 - 135905.1, row 2g): `Max Health` and the health, armour and shield pools of all 55 heroes, each Max Health the sum of its pools (verify/heroes-observed.txt)",
         "a player's maximum health, and `Max Health Of Type`, were their hero's measured pools";
@@ -789,7 +828,8 @@ impl Reliance {
     }
 
     /// One line: `rests on 2 unknown (oracle:facing_direction_of, ...),
-    /// 1 assumed (...)`, or `None` when nothing is relied on.
+    /// 1 assumed (...)`, or `None` when nothing of these is relied on (what
+    /// is derived from measured behaviour is not named).
     pub fn line(&self, limit: usize) -> Option<String> {
         if self.items.is_empty() {
             return None;
@@ -812,7 +852,7 @@ impl Reliance {
             };
             parts.push(format!("{} {e} ({}{more})", ids.len(), shown.join(", ")));
         }
-        Some(format!("rests on {}", parts.join("; ")))
+        (!parts.is_empty()).then(|| format!("rests on {}", parts.join("; ")))
     }
 }
 
@@ -1219,6 +1259,15 @@ mod tests {
             r.line(4).unwrap(),
             "rests on 1 contradicted (ignored:set_status); 1 unknown (oracle:facing_direction_of); 1 assumed (world.respawn-time)"
         );
+    }
+
+    #[test]
+    fn a_run_that_relies_on_derived_behaviour_only_has_no_line() {
+        let mut l = Ledger::new();
+        l.record(ORDER_TOLERANCE.dep(), 3, Src::NONE);
+        let r = l.reliance();
+        assert_eq!((r.items.len(), r.counts()), (1, (0, 0, 0)));
+        assert_eq!(r.line(4), None);
     }
 
     #[test]

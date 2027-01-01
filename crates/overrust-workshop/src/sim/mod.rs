@@ -186,11 +186,6 @@ pub struct Config {
 /// own; the alternatives show whether an outcome depends on the choice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Schedule {
-    /// The order rules run in within a tick after the first
-    /// (`sched.order-mixed`). The first tick is not affected: there the
-    /// global rules' first pass runs before any player is present
-    /// (`s1-init-order`).
-    pub order: Order,
     /// Conditions reading a value the game samples, or one whose sampling
     /// is not measured (`cond.sampled`, `cond.volatile`), are re-checked
     /// only every this many ticks, each rule instance at its own phase,
@@ -200,27 +195,15 @@ pub struct Schedule {
     pub join: Join,
 }
 
-/// The order rules run in within a tick (`sched.order-mixed`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Order {
-    /// The rules whose wait ignoring its condition ends in the tick resume
-    /// first, in list order; then every global rule's conditions are
-    /// checked before every player rule's (each kind in list order), and
-    /// a wait with Abort When False or Restart When True resumes in its
-    /// rule's place, after its condition is checked. The order
-    /// schedule.ow Q2 showed (2026-12-09, again 2026-12-10): a write
-    /// after a wait started two global rules and a player rule, listed
-    /// global, player, global, and they ran global, global, player. With
-    /// one player in game; more players, and when a conditional wait
-    /// resumes, not checked.
-    #[default]
-    ResumedFirst,
-    /// All rules in list order, a resumed wait in its rule's place (the
-    /// simulator's order before Q2; an alternative).
-    Listed,
-    /// Every player rule before every global rule, each kind in list
-    /// order (an alternative).
-    PlayersFirst,
+/// A rule begun by `Start Rule` that has not ended.
+struct Started {
+    /// The subroutine's action list.
+    sub: usize,
+    /// Its rule: its place in the list.
+    place: usize,
+    thread: Thread,
+    /// The last tick it had its turn in.
+    ran: Option<u32>,
 }
 
 /// When the players present at the start of a run join the match. The game
@@ -713,10 +696,14 @@ struct Instance {
     thread: Option<Thread>,
 }
 
-/// Ticks a dead player waits before respawning (2 s; the game's time
-/// depends on the mode and settings and is not modelled further). A
-/// `Set Respawn Max Time` can only shorten it (`world::Respawning`).
-pub const RESPAWN_TICKS: u32 = 125;
+/// Ticks a dead player waits before respawning in the test world: 10.1 s
+/// from the `Kill`, as read in Skirmish (e22.ow B0). A `Set Respawn Max
+/// Time` can only shorten it (`world::Respawning`).
+pub const RESPAWN_TICKS: u32 = 630;
+/// The same in the other worlds, whose deaths come at invented rates that
+/// go with it: 2 s, chosen, not read. With 10.1 s most of a lobby would be
+/// dead at times, and the compiler's choices would rest on one mode's time.
+pub const PROFILE_RESPAWN_TICKS: u32 = 125;
 
 pub(crate) struct Sim<'p, const OBS: bool = false> {
     prog: &'p Program,
@@ -735,11 +722,16 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     world: Vec<SimPlayer>,
     /// Per player: the tick it respawns, while dead.
     respawn_at: Vec<Option<u32>>,
+    /// The delay with nothing set: [`RESPAWN_TICKS`] in the test world,
+    /// else [`PROFILE_RESPAWN_TICKS`].
+    respawn_ticks: u32,
     /// Per player: how it respawns (`Set Respawn Max Time`, built-in
     /// respawning disabled).
     respawning: Vec<world::Respawning>,
     /// Per player: damage and healing dealt and received, as fractions.
     modifiers: Vec<world::Modifiers>,
+    /// When each player last lost health to one of the other team.
+    hurt_by_enemy: Vec<Option<world::Hurt>>,
     /// Per player: did the world kill it this tick (`Player Died` fires)?
     died_now: Vec<bool>,
     /// Per player: the pending death, and this tick's, came from `Kill`.
@@ -761,8 +753,6 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     writes: recurring::Writes,
     /// Re-evaluating an entity: record no reliance and no variable use.
     reevaluating: bool,
-    /// The last `Value In Array` read past the end of an array.
-    read_past_end: bool,
     /// While re-evaluating: the tick the entity was made. `Local Player`,
     /// each viewer's own, keeps the answer it had then.
     viewer_tick: Option<u32>,
@@ -772,6 +762,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// and the `Evaluate Once` values the entity keeps.
     shown_viewer: Option<u8>,
     shown_once: Box<[(crate::ir::ExprId, Value)]>,
+    /// Answering one: only the value counts, no branch is evaluated for its
+    /// work.
+    value_only: bool,
     /// While a creation the queries read evaluates its arguments: the
     /// value of each `Evaluate Once` in them, as evaluated.
     once_seen: Option<Vec<(crate::ir::ExprId, Value)>>,
@@ -1239,7 +1232,7 @@ where
     fn run_ticks(&mut self, cfg: &Config, until: Option<usize>) -> Option<u32> {
         let sim = self;
         let mut instances = sim.instances();
-        let mut started: Vec<(usize, Thread)> = Vec::new();
+        let mut started: Vec<Started> = Vec::new();
         let has_global = instances.iter().any(|x| x.ev.is_none());
         if has_global && instances.iter().any(|x| x.ev.is_some()) {
             sim.order = Some(Box::default());
@@ -1262,7 +1255,7 @@ where
                 sim.tick_proposed = proposed::Proposed::default();
             }
             if sim.script.next_delivery() {
-                sim.rely(fidelity::ONE_EVENT_PER_TICK.dep());
+                sim.rely(fidelity::SEVERAL_EVENTS.dep());
             }
             sim.finish_displaced();
             sim.world_deaths();
@@ -1273,33 +1266,31 @@ where
             if due > sim.seated {
                 sim.seat(due);
             }
-            // The waits that end resume, then the global rules and then the
-            // player rules (the default); or, the alternatives, all in list
-            // order, or player rules first. In the first tick the global
-            // rules' first pass runs with no player present; with `Join::SameTick` the players join right after
-            // it and their rules run.
+            // The player rules run, then the global rules, each kind in list
+            // order and each rule once: a wait that ends, a condition that
+            // became true and a started rule all take their turn at the
+            // rule's place, so a write is seen by the rules after it in
+            // this tick and by those before it in the next
+            // (`sched.order-mixed`). In the first tick the global rules'
+            // first pass runs with no player present; with `Join::SameTick`
+            // the players join right after it and their rules run.
             let first = tick == 0 && sim.seated < sim.present;
-            if sim.sched.order == Order::ResumedFirst && !first {
-                sim.resume_waits(&mut instances, &mut started);
-            }
-            let passes: &[Option<bool>] = match sim.sched.order {
-                _ if first => &[Some(false), Some(true)],
-                Order::ResumedFirst => &[Some(false), Some(true)],
-                Order::PlayersFirst => &[Some(true), Some(false)],
-                Order::Listed => &[None],
-            };
-            'rules: for &pass in passes {
-                // A stop in the resumed waits still ends the tick below,
-                // which counts its work.
+            'rules: for player in [!first, first] {
                 if sim.stop.is_some() {
                     break;
                 }
-                if pass == Some(true) && first && sim.sched.join == Join::SameTick {
+                if player && first && sim.sched.join == Join::SameTick {
                     sim.seat(sim.present);
                 }
                 for inst in &mut instances {
-                    if pass.is_some_and(|player| inst.ev.is_some() != player) {
+                    if inst.ev.is_some() != player {
                         continue;
+                    }
+                    if !started.is_empty() {
+                        sim.run_started(&mut started, player, Some((inst.rule, inst.ev)));
+                        if sim.stop.is_some() {
+                            break 'rules;
+                        }
                     }
                     // A player not seated yet runs no rule (`schedule`).
                     if inst.ev.is_some_and(|k| sim.unseated(usize::from(k))) {
@@ -1309,21 +1300,12 @@ where
                         continue;
                     }
                     sim.schedule(inst);
-                    sim.start_threads(&mut started);
+                    sim.start_threads(&mut started, inst.rule);
                     if sim.stop.is_some() {
                         break 'rules;
                     }
                 }
-            }
-            let mut i = 0;
-            while i < started.len() && sim.stop.is_none() {
-                let (_, t) = &mut started[i];
-                if sim.resume(t) == Turn::Done {
-                    started.remove(i);
-                } else {
-                    i += 1;
-                }
-                sim.start_threads(&mut started);
+                sim.run_started(&mut started, player, None);
             }
             sim.cost.peak_actions = sim.cost.peak_actions.max(sim.tick_actions);
             sim.cost.peak_values = sim.cost.peak_values.max(sim.tick_values);
@@ -1599,6 +1581,11 @@ where
     fn bare(prog: &'p Program, cfg: &Config) -> Self {
         let sp = Special::get();
         let cat = catalog();
+        let respawn_ticks = if cfg.scripted {
+            RESPAWN_TICKS
+        } else {
+            PROFILE_RESPAWN_TICKS
+        };
         let mut s = Self {
             prog,
             sp,
@@ -1608,16 +1595,18 @@ where
             acts: Acts::load(sp, cat),
             world: cfg.players.iter().copied().take(255).collect(),
             respawn_at: vec![None; cfg.players.len().min(255)],
-            respawning: vec![world::Respawning::default(); cfg.players.len().min(255)],
+            respawn_ticks,
+            respawning: vec![world::Respawning::after(respawn_ticks); cfg.players.len().min(255)],
             modifiers: vec![world::Modifiers::default(); cfg.players.len().min(255)],
+            hurt_by_enemy: vec![None; cfg.players.len().min(255)],
             live: entities::Live::capped(),
             recurring: Vec::new(),
             writes: recurring::Writes::default(),
             reevaluating: false,
-            read_past_end: false,
             viewer_tick: None,
             shown: None,
             shown_viewer: None,
+            value_only: false,
             shown_once: Box::default(),
             once_seen: None,
             waiting: Vec::new(),
@@ -1917,48 +1906,6 @@ where
         filter::Filter::parse(team, player, self.cat.enum_(self.sp.hero_enum))
     }
 
-    /// Resumes, in list order, every rule instance whose wait ignoring its
-    /// condition ends this tick, before any condition is checked
-    /// ([`Order::ResumedFirst`]). A wait with Abort When False or Restart
-    /// When True resumes in its rule's pass, after its condition is
-    /// checked, as in list order; so does an instance whose player no
-    /// longer passes the rule's filter, which `schedule` ends (A22c).
-    fn resume_waits(&mut self, instances: &mut [Instance], started: &mut Vec<(usize, Thread)>) {
-        for inst in instances.iter_mut() {
-            // No thread, nothing to resume: what follows only reads.
-            if inst.thread.is_none() {
-                continue;
-            }
-            if let Some(k) = inst.ev {
-                let k = usize::from(k);
-                if self.unseated(k) || self.is_gone(k) {
-                    continue;
-                }
-                let filtered_out = inst
-                    .filter
-                    .as_ref()
-                    .is_some_and(|f| !self.world.get(k).is_some_and(|p| f.passes(p)));
-                if filtered_out {
-                    continue;
-                }
-            }
-            let Some(mut t) = inst.thread.take() else {
-                continue;
-            };
-            if t.wake <= self.tick && matches!(t.wait, Wait::None) {
-                if self.resume(&mut t) != Turn::Done {
-                    inst.thread = Some(t);
-                }
-                self.start_threads(started);
-            } else {
-                inst.thread = Some(t);
-            }
-            if self.stop.is_some() {
-                return;
-            }
-        }
-    }
-
     /// Starts, aborts, restarts and resumes one rule instance.
     fn schedule(&mut self, inst: &mut Instance) {
         if inst.fires.is_some() || inst.queued.is_some() {
@@ -2099,7 +2046,7 @@ where
 
     /// The world's own deaths and respawns, whatever rules the program
     /// has: a player dies at the ticks its `Player Died` event fires (if
-    /// player events fire at all) and respawns `RESPAWN_TICKS` later, as
+    /// player events fire at all) and respawns `respawn_ticks` later, as
     /// does a player an action killed. A dummy bot dies only by an action.
     fn world_deaths(&mut self) {
         let died = self.cat.event_by_ident("player_died");
@@ -2150,6 +2097,7 @@ where
                 self.respawn_at[k] = (!how.off).then_some(self.tick + how.delay);
                 self.died_now[k] = true;
                 self.held.died(k, None);
+                self.died_since_hurt(k);
             }
         }
     }
@@ -2163,7 +2111,26 @@ where
             return;
         }
         self.leaving = inst.ev.filter(|_| self.is_left_rule(inst.rule));
-        self.run_event(inst, spread);
+        let busy = inst.thread.is_some();
+        self.run_event(inst, spread, 0);
+        if let Some(event) = inst.queued.filter(|_| !busy && self.script.several) {
+            if let Some(k) = inst.ev
+                && self.delivered(event, inst.ev, inst.rule, 1).is_some()
+                && self.script.offer(event, k, inst.rule)
+            {
+                self.rely(fidelity::SEVERAL_EVENTS_RULES.dep());
+            }
+            // The tick's other events of this kind, unless a run waits.
+            let mut nth = 1;
+            while inst.thread.is_none()
+                && !(inst.ev.is_some_and(|k| self.is_gone(usize::from(k)))
+                    && Some(event) != self.left_event)
+                && self.delivered(event, inst.ev, inst.rule, nth).is_some()
+            {
+                self.run_event(inst, spread, nth);
+                nth += 1;
+            }
+        }
         self.leaving = None;
     }
 
@@ -2173,11 +2140,13 @@ where
             if Some(*event) == self.left_event)
     }
 
-    fn run_event(&mut self, inst: &mut Instance, spread: u64) {
+    /// Starts the rule for the `nth` of the tick's events of its kind, if
+    /// it is not running, and goes on with it.
+    fn run_event(&mut self, inst: &mut Instance, spread: u64, nth: usize) {
         let mut th = inst.thread.take();
         let data = inst
             .queued
-            .and_then(|e| self.delivered(e, inst.ev, inst.rule));
+            .and_then(|e| self.delivered(e, inst.ev, inst.rule, nth));
         let fired = if data.is_some() {
             if th.is_none() && data.is_some_and(|d| d.kill) {
                 self.rely(fidelity::KILL_DEATH.dep());
@@ -2223,12 +2192,12 @@ where
                     self.sampled_change(inst.rule, ended);
                     ended
                 }
-                // An event rule is not restarted: its wait runs out as with
-                // Ignore Condition (schedule.ow Q3, 2026-12-09, a Player
-                // Joined Match rule; `sched.restart-event-rule`). A rise of
-                // the conditions, where an ongoing rule would restart, is
-                // where that choice is made: recorded once per rise, with
-                // when the game may have seen the change.
+                // An event rule is taken not to be restarted: its wait runs
+                // out as with Ignore Condition. Nobody has read it in game
+                // (`sched.restart-event-rule`). A rise of the conditions,
+                // where an ongoing rule would restart, is where that choice
+                // is made: recorded once per rise, with when the game may
+                // have seen the change.
                 Wait::RestartWhenTrue => {
                     let cond = self.conditions(inst.rule, inst.ev);
                     if cond && !t.prev_cond {
@@ -2402,14 +2371,72 @@ where
         self.run(t)
     }
 
-    /// `Start Rule` requests made during the last turn.
-    fn start_threads(&mut self, started: &mut Vec<(usize, Thread)>) {
+    /// Gives the started rules of one kind that stand before `next` in the
+    /// list (all of them with `None`) their turn in this tick, if they have
+    /// not had it: a player's go by that player's own rules
+    /// (`sched.start-rule`).
+    fn run_started(
+        &mut self,
+        started: &mut Vec<Started>,
+        player: bool,
+        next: Option<(usize, Option<u8>)>,
+    ) {
+        let mut i = 0;
+        while i < started.len() && self.stop.is_none() {
+            let s = &mut started[i];
+            let due = s.ran != Some(self.tick)
+                && s.thread.ev.is_some() == player
+                && next.is_none_or(|(rule, ev)| s.place < rule && s.thread.ev == ev);
+            if !due {
+                i += 1;
+                continue;
+            }
+            s.ran = Some(self.tick);
+            let place = s.place;
+            if self.resume(&mut s.thread) == Turn::Done {
+                started.remove(i);
+            } else {
+                i += 1;
+            }
+            if !self.start_requests.is_empty() {
+                self.start_threads(started, place);
+                // One it started may stand anywhere after it.
+                i = 0;
+            }
+        }
+    }
+
+    /// `Start Rule` requests made during the last turn, by the rule at
+    /// `place`. A rule listed after it takes its turn in this tick, one
+    /// listed before it in the next; `started` stays in list order.
+    fn start_threads(&mut self, started: &mut Vec<Started>, place: usize) {
         for (sub, ev, restart) in std::mem::take(&mut self.start_requests) {
-            self.rely(fidelity::START_RULE.dep());
-            match started.iter_mut().find(|(s, t)| *s == sub && t.ev == ev) {
-                Some((_, t)) if restart => t.restart(self.tick),
+            self.rely(if ev.is_some() {
+                fidelity::START_RULE_PLAYER.dep()
+            } else {
+                fidelity::START_RULE.dep()
+            });
+            let own = self.code_rule[sub];
+            let tick = self.tick + u32::from(own <= place);
+            let running = started
+                .iter_mut()
+                .find(|s| s.sub == sub && s.thread.ev == ev);
+            match running {
+                Some(s) if restart => s.thread.restart(tick),
                 Some(_) => {}
-                None => started.push((sub, Thread::new(None, ev, sub, self.tick))),
+                None => {
+                    let at = started.partition_point(|s| s.place <= own);
+                    let thread = Thread::new(None, ev, sub, tick);
+                    started.insert(
+                        at,
+                        Started {
+                            sub,
+                            place: own,
+                            thread,
+                            ran: None,
+                        },
+                    );
+                }
             }
         }
     }
@@ -3169,6 +3196,9 @@ where
         match value::unlike(a, b) {
             value::Unlike::No => {}
             value::Unlike::ArrayNumber => self.rely(fidelity::COMPARE_ARRAY_NUMBER.dep()),
+            value::Unlike::NumberOther => self.rely(fidelity::COMPARE_NUMBER_OTHER.dep()),
+            value::Unlike::BoolRead => self.rely(fidelity::COMPARE_BOOL.dep()),
+            value::Unlike::BoolOther => self.rely(fidelity::COMPARE_BOOL_OTHER.dep()),
             value::Unlike::Kinds => self.rely(fidelity::COMPARE_KINDS.dep()),
         }
         let (eq, banded) = a.eq_banded(b);
@@ -3191,9 +3221,13 @@ where
 #[cfg(test)]
 mod group_tests;
 #[cfg(test)]
+mod host_chase_tests;
+#[cfg(test)]
 mod join_tests;
 #[cfg(test)]
 mod ledger_tests;
+#[cfg(test)]
+mod ternary_tests;
 #[cfg(test)]
 mod tests;
 
@@ -3220,4 +3254,10 @@ mod proposed_tests;
 #[cfg(test)]
 mod reliance_tests;
 #[cfg(test)]
+mod sitting_0101_tests;
+#[cfg(test)]
 mod sitting_1213_tests;
+#[cfg(test)]
+mod sitting_1231_tests;
+#[cfg(test)]
+mod sitting_1231_world_tests;

@@ -31,8 +31,10 @@ slots of the game's text and entity pools) is in [std-costs.md](std-costs.md).
 | [`std::entity`](#stdmod-entity) | **Unstable.** Typed handles for what the game caps (effects, beams, icons, texts), shape helpers that create and adopt in one call, pools that destroy by owner, budget checks read from the game's own counts, and a server-load throttle. The API is provisional (RFC 0001) and may change in any release; see docs/std/entity.md, which also lists the rules a mode writes for it. |
 | [`std::hud`](#stdmod-hud) | HUDs that keep themselves up to date. Each is created once, and the game re-evaluates it when what it shows changes, so no rule has to update it. Create them in a rule that runs once (`rule "HUD" { ... }`). |
 | [`std::math`](#stdmod-math) | Arithmetic the Workshop has no single value for. Every function is inlined, and folds to a number when its arguments are constants. |
+| [`std::modifiers`](#stdmod-modifiers) | **Unstable.** Several effects on one setting of a player: a speed boost and a slow, a damage bonus and a penalty. The game keeps one number for each setting, so the last `set_move_speed` wins, and an effect that ends by setting 100 also ends every other. This module keeps each effect's share apart and works out the number to set. |
 | [`std::players`](#stdmod-players) | Questions about players a mode asks often. Each is one Workshop value, inlined where it is asked. |
 | [`std::round`](#stdmod-round) | A round-based mode's state: which phase it is in, which round, and since when. Store it in a global you declare; the rules stay yours. |
+| [`std::stats`](#stdmod-stats) | **Unstable.** What a mode counts about its players. The game keeps counts of its own, which cost no variable: `number_of_eliminations`, `number_of_final_blows`, `number_of_deaths` and `player_stat`. This module holds what it does not keep. A scoreboard over any count is `std::ui`'s `board_row` and `ranked`. |
 | [`std::timer`](#stdmod-timer) | Timers that cost nothing while they run. |
 | [`std::ui`](#stdmod-ui) | **Unstable.** HUD lines, panels, progress bars, in-world labels and scoreboard rows, one short call each, every call creating through `std::entity`'s checked creation. The API is provisional (RFC 0002) and may change in any release; see docs/std/ui.md, which also lists the rules a mode writes for it. |
 | [`std::vec`](#stdmod-vec) | Vectors on the map: flat distances, directions on the ground, simple shapes. All inlined. |
@@ -82,8 +84,8 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `Handle::fn none() -> Self`: A handle that names nothing.
 * `Handle::fn destroy(&mut self)`: Destroys what it names and forgets it (it is none afterwards). A none handle issues no destroy (the game would ignore one).
 * `Handle::fn is_none(&self) -> Bool`: Whether it names nothing: never set, destroyed through the library, or made by a creation the game refused (an effect, beam or icon adopted at the cap, or a text handle's `create` that made no text). It assumes no live id equals Null, which is not measured (RFC 0001 question 3).
-* `Handle::fn raw(&self) -> Any`: The bare id. For `Pool` and `discard` only: a copy of it is stale after any destroy, and whether the game can give a destroyed id to a new entity is not measured (RFC 0001 question 3).
-* `Handle::fn destroy_id(id: Any)`: Destroys a bare id of this kind. For `Pool` and `discard` only.
+* `Handle::fn raw(&self) -> Any`: The bare id. For `Pool`, `Group` and `discard` only: a copy of it is stale after any destroy, and whether the game can give a destroyed id to a new entity is not measured (RFC 0001 question 3).
+* `Handle::fn destroy_id(id: Any)`: Destroys a bare id of this kind. For `Pool`, `Group` and `discard` only.
 * `struct Fx`: An effect or a beam. Both are destroyed with Destroy Effect: for a beam that is assumed, not measured (verify/lib C22; paste P3 D4).
 * `struct Marker`: An icon.
 * `struct Hud`: A HUD text.
@@ -95,13 +97,16 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `Fx::fn follow(kind: Any, target: fn() -> Any, radius: Number, color: Color) -> Self`: An effect for everyone that follows `target` (a player or a position), re-read. `radius` is a plain value: a constant stays a constant, anything else is frozen at the call into a variable of its own. `kind` is an `Effect` (typed `Any`).
 * `Fx::fn at(kind: Any, position: fn() -> Vector, radius: Number, color: Color) -> Self`: An effect for everyone that stays where it is made (nothing is re-read). `kind` is an `Effect` (typed `Any`).
 * `Fx::fn beam(kind: Any, start: fn() -> Any, end: fn() -> Any, color: Color) -> Self`: A beam for everyone from `start` to `end`, both re-read. `kind` is a `BeamEffect` (typed `Any`).
+* `Fx::fn follow_live(kind: Any, target: fn() -> Any, radius: fn() -> Number, color: fn() -> Color) -> Self`: `follow` with a radius and a colour that are read again too: a ring that takes its owner's colour (`|| owner_color(owner)`). Each costs server work when what it reads changes; a constant costs none.
+* `Fx::fn beam_live(kind: Any, start: fn() -> Any, end: fn() -> Any, color: fn() -> Color) -> Self`: `beam` with a colour that is read again too.
 * `Marker::fn adopt() -> Self`: The icon the last create action made; none when refused at the cap. Call it straight after `create_icon`, with no wait between.
 * `Marker::fn exists(&self) -> Bool`: The game's `Entity Exists` of the id. It informs in one measured case only: an icon the game removed when its maker left reads False (E5d), as does one destroyed (facts paste P3). Use `is_none()` for whether the handle names something.
 * `Marker::fn over(icon: Any, target: fn() -> Any, color: Color) -> Self`: An icon for everyone over `target` (a player or a position), shown off screen too, its position re-read. `icon` is an `Icon` (typed `Any`: E0301).
-* `Hud::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a HUD text, if the text pool has room, and names the text it made; none when it made none. See `checked_text`, which does the work: there is no `adopt()` for texts, because at the text cap the game keeps the previous Last Text ID (L1), which names another, live text.
-* `WorldText::fn create(make: fn()) -> Self`: Runs `make`, one action that creates an in-world text, if the text pool has room, and names the text it made; none when it made none (see `checked_text`).
-* `HudBar::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a progress bar HUD text, if the text pool has room, and names the text it made; none when it made none (see `checked_text`).
-* `WorldBar::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a progress bar in-world text, if the text pool has room, and names the text it made; none when it made none (see `checked_text`).
+* `Marker::fn over_live(icon: Any, target: fn() -> Any, color: fn() -> Color) -> Self`: `over` with a colour that is read again too: an icon that takes its owner's colour.
+* `Hud::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a HUD text, and names the text it made; none when the game refused it. See `checked_text`, which does the work: there is no `adopt()` for texts, because at the text cap the game keeps the previous Last Text ID (L1), which names another, live text.
+* `WorldText::fn create(make: fn()) -> Self`: Runs `make`, one action that creates an in-world text, and names the text it made; none when the game refused it (see `checked_text`).
+* `HudBar::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a progress bar HUD text, and names the text it made; none when the game refused it (see `checked_text`).
+* `WorldBar::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a progress bar in-world text, and names the text it made; none when the game refused it (see `checked_text`).
 * `struct Pool<H>`: Handles of one kind with the player each belongs to, so they can be destroyed by owner. Two variables where the mode declares it (the ids and the owners); the kind is the type parameter.
 * `Pool::fn empty() -> Self`: A pool with nothing in it.
 * `Pool::fn len(&self) -> Number`: How many handles it keeps.
@@ -113,12 +118,18 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `Pool::fn release_gone(&mut self)`: Destroys and forgets the handles of players who are no longer in the game. Run it from a global rule (glue rule E2), not a `left` rule. An entry may name an entity the game itself removed on the leave (E5d): destroying that id is safe only if a destroy of a dead id is harmless (RFC 0001 question 5) and the id was not given to a new entity meanwhile (question 3); neither is measured.
 * `Pool::fn recycle_oldest(&mut self)`: Destroys and forgets the oldest handle, to make room. That the slot is free again in the same tick is measured for effects (E3a, E3b), assumed for beams, icons and texts.
 * `Pool::fn clear(&mut self)`: Destroys and forgets them all, in one tick.
+* `struct Group<H>`: Handles of one kind that belong to no player: the rings, icons and labels of a map, made together and cleared together. One variable where the mode declares it. For handles a player's death or leaving should destroy, use a `Pool`.
+* `Group::fn empty() -> Self`: A group with nothing in it.
+* `Group::fn len(&self) -> Number`: How many handles it keeps.
+* `Group::fn raw_at(&self, i: Number) -> Any`: The bare id of the `i`th handle kept (0 first), null past the end. For tests, as `Pool`'s.
+* `Group::fn add(&mut self, h: H)`: Keeps `h` if it names something. There is no limit of its own: ask `entities_fit` or `texts_fit` before making a set.
+* `Group::fn clear(&mut self)`: Destroys and forgets them all, in one tick.
 * `fn discard<H: Handle>(h: H) -> H`: Destroys what `h` names and returns a none handle, for a handle that is not a variable of this rule (another player's, which cannot take a `&mut` method): `p.aura = discard(p.aura);`. A none `h` issues no destroy.
 * `fn entities_free(reserve: Number) -> Number`: Free slots in the effect, beam and icon pool, less `reserve`.
 * `fn entities_fit(n: Number, reserve: Number) -> Bool`: Whether `n` more effects, beams or icons fit, keeping `reserve` free.
 * `fn texts_free(reserve: Number) -> Number`: Free slots in the text pool, less `reserve`: one argument, given explicitly (`texts_free(0)` for none kept back). This and `texts_fit` are std's only text-budget checks; other modules (`std::ui`) use them rather than defining their own.
 * `fn texts_fit(n: Number, reserve: Number) -> Bool`: Whether `n` more texts fit, keeping `reserve` free: two arguments, both explicit (`texts_fit(3, 0)`).
-* `fn checked_text(make: fn()) -> TextId`: Runs `make`, which must be one action that creates one text, only when the text pool has room, and returns the id of the text it made, or null when it made none. The text handles' `create` calls it; it is public so that other code that adopts texts can use it too.  It reads `Text Count` before, and calls the creation a success only if the count is one higher after: the count is measured (pools.ow E1, L1, L2), and the test does not compare ids, so it rests nothing on whether ids are reused (not measured). Never `Last Text ID` alone: at the text cap the game keeps the previous one (L1), another feature's live text.  It assumes that no other rule creates or destroys a text between the count read and the check. That is derived, not measured: rules do not interleave without a wait (`sched.order-mixed`, derived), and the event of an action such as `Damage` runs a tick later (T12). So `make` must not wait, and must not contain an action that could run another rule at once: Create or Destroy Dummy Bot, Kill, Damage, Heal, Start Rule or a subroutine call. It must not create more than one text either: two would read as a failure, and neither would be named. The compiler enforces this (E0530): what `make` lowers to, its arguments and the functions they call included, may be one text-creating action, `if`s and variable assignments, and nothing else.
+* `fn checked_text(make: fn()) -> TextId`: Runs `make`, which must be one action that creates one text, and returns the id of the text it made, or null when it made none. The text handles' `create` calls it; it is public so that other code that adopts texts can use it too. At the text cap `make` runs and the game refuses the text (L1); a mode that would try again and again asks `texts_fit` first. It reads `Text Count` before, and calls the creation a success only if the count is one higher after: the count is measured (pools.ow E1, L1, L2), and the test does not compare ids, so it rests nothing on whether ids are reused (not measured). Never `Last Text ID` alone: at the text cap the game keeps the previous one (L1), another feature's live text. It assumes that no other rule creates or destroys a text between the count read and the check. That is derived, not measured: rules do not interleave without a wait (`sched.order-mixed`, derived), and the event of an action such as `Damage` runs a tick later (T12). So `make` must not wait, and must not contain an action that could run another rule at once: Create or Destroy Dummy Bot, Kill, Damage, Heal, Start Rule or a subroutine call. It must not create more than one text either: two would read as a failure, and neither would be named. The compiler enforces this (E0530): what `make` lowers to, its arguments and the functions they call included, may be one text-creating action, `if`s and variable assignments, and nothing else.
 * `const CALM: Number = 0`: A throttle level: calm.
 * `const BUSY: Number = 1`: A throttle level: busy.
 * `const OVERLOADED: Number = 2`: A throttle level: overloaded.
@@ -165,6 +176,26 @@ inlined, and folds to a number when its arguments are constants.
 * `fn percent(part: Number, whole: Number) -> Number`: `part` as a whole-number percentage of `whole` (0 when `whole` is 0).
 * `fn between(x: Number, lo: Number, hi: Number) -> Bool`: Whether `x` lies between `lo` and `hi`, both included.
 
+<a id="stdmod-modifiers"></a>
+## `std::modifiers`
+
+**Unstable.** Several effects on one setting of a player: a speed boost
+and a slow, a damage bonus and a penalty. The game keeps one number for
+each setting, so the last `set_move_speed` wins, and an effect that ends
+by setting 100 also ends every other. This module keeps each effect's
+share apart and works out the number to set.
+
+Like all of std, it declares no variables and no rules, and it sets
+nothing itself: the mode does.
+
+* `struct Stack`: The effects on one setting, in percent, each under a number of its own from 0: give them names with `const`. They multiply: 150 and 50 make 75. One variable, usually of a player, for each setting. Declared with no initial value nothing is in effect. After each change, set the game's setting to `percent()`. For an effect that ends by itself, keep the time beside it; one that is renewed then lasts longer and does not count twice: Damage dealt and damage received are two settings, so they take two stacks, and the game multiplies the two itself: 200 dealt against 200 received is four times the damage. For healing, `set_healing_received` changes what the `heal` action gives and `set_healing_dealt` does not; what either does to a weapon's healing has not been read in the game.
+* `Stack::fn new() -> Self`: Nothing in effect.
+* `Stack::fn set(&mut self, effect: Number, percent: Number)`: Puts an effect at `percent` (less than 0 counts as 0), in place of what the same effect had before. The effects are numbered from 0 with no large gaps: the list is as long as the highest number used.
+* `Stack::fn clear(&mut self, effect: Number)`: Ends one effect; the others stay.
+* `Stack::fn clear_all(&mut self)`: Ends them all.
+* `Stack::fn of(&self, effect: Number) -> Number`: The percent of one effect; 100 when it is not in effect.
+* `Stack::fn percent(&self) -> Number`: All effects multiplied, in percent; 100 when there are none. It runs over the list, so use it in actions, where something changed, not in a condition.
+
 <a id="stdmod-players"></a>
 ## `std::players`
 
@@ -204,6 +235,37 @@ rule "Start" when round.in_setup() && round.phase_time() >= 10 { round.begin(); 
 * `Round::fn in_setup(&self) -> Bool`: Whether the round is in setup.
 * `Round::fn is_playing(&self) -> Bool`: Whether the round is being played.
 * `Round::fn is_over(&self) -> Bool`: Whether the round has ended.
+* `struct Stage`: Which stage a match is in, for a mode with overtime or an end after several rounds: setup, playing (regulation, then maybe overtime), over, and finished. One variable, and [`Stage::is_playing`] is one comparison for regulation and overtime together, so a condition checked every tick may read it. Declared with no initial value it is in setup. It keeps no round number and no clock: a mode that counts rounds declares a number of its own, and pays for it only then. A mode that wants both and has no overtime uses [`Round`]. **Unstable**: its names may change until modes outside this project have used it.
+* `Stage::fn setup() -> Self`: In setup, as a stage given no initial value is.
+* `Stage::fn begin(&mut self)`: Starts play, or goes back to regulation from overtime. It does so from any stage: a rule that waited meanwhile asks `in_overtime()` first, or it starts a match again that was won while it waited.
+* `Stage::fn overtime(&mut self)`: Goes into overtime, which still counts as playing.
+* `Stage::fn end(&mut self)`: Ends the round.
+* `Stage::fn finish(&mut self)`: Ends the match: over, with no next round to come. A mode of one round calls this and never `end`, after which `is_finished` stays false.
+* `Stage::fn next(&mut self)`: Back to setup, for the next round.
+* `Stage::fn in_setup(&self) -> Bool`: Whether it is in setup.
+* `Stage::fn is_playing(&self) -> Bool`: Whether it is being played, in regulation or in overtime.
+* `Stage::fn in_regulation(&self) -> Bool`: Whether it is being played and not in overtime.
+* `Stage::fn in_overtime(&self) -> Bool`: Whether it is in overtime.
+* `Stage::fn is_over(&self) -> Bool`: Whether the round has ended (true once the match has, too).
+* `Stage::fn is_finished(&self) -> Bool`: Whether the match has ended.
+
+<a id="stdmod-stats"></a>
+## `std::stats`
+
+**Unstable.** What a mode counts about its players. The game keeps
+counts of its own, which cost no variable: `number_of_eliminations`,
+`number_of_final_blows`, `number_of_deaths` and `player_stat`. This
+module holds what it does not keep. A scoreboard over any count is
+`std::ui`'s `board_row` and `ranked`.
+
+Like all of std, it declares no variables and no rules: the mode does.
+
+* `struct Streak`: How often in a row something happened, and the most it ever was: final blows without dying, rounds won, jumps landed. Two variables, usually of a player. Declared with no initial value both are 0.
+* `Streak::fn new() -> Self`: No streak, and none before.
+* `Streak::fn extend(&mut self)`: One more.
+* `Streak::fn end(&mut self)`: Ends the streak; the best stays. Read `len` before it to say how long it was.
+* `Streak::fn len(&self) -> Number`: How long the streak is now.
+* `Streak::fn best(&self) -> Number`: The longest streak so far, this one included.
 
 <a id="stdmod-timer"></a>
 ## `std::timer`
@@ -237,6 +299,17 @@ not free. Read it after something else that rules a player out first.
 * `Countdown::fn is_done(&self) -> Bool`: Whether it has ended.
 * `Countdown::fn extend(&mut self, seconds: Number)`: Adds `seconds` to a running countdown (subtracts, if negative). It moves the end whether or not the countdown is running, so on one that has ended it starts it again if the new end lies ahead.
 * `Countdown::fn show(&self, label: String)`: Shows `label` and the whole seconds left to everyone, at the top of the screen, for as long as the match lasts. It reads the countdown itself, so it follows every `start`, `stop` and `extend`, and the match clock does the counting: no rule runs each second.
+* `struct Clock`: A countdown that can pause: for a hill, a payload or a round clock that stands still in overtime or while a fight is on. One variable, like a [`Countdown`]; use that where nothing pauses, its tests are cheaper. Declared with no initial value it has ended. **Unstable**: its names may change until modes outside this project have used it. To act when it ends, wait on it in the actions, so the game does not check the clock every tick, and look again after the wait, because the clock may have been given more time meanwhile: Start the clock before play begins, as here: one never started has ended. A pause ends the wait and `resume` begins it again, but `stop`, or a `start` with less time, does not wake it: it still waits as long as it meant to.
+* `Clock::fn held(seconds: Number) -> Self`: A clock paused with `seconds` left (0 or less: one that has ended). `resume` starts it.
+* `Clock::fn start(&mut self, seconds: Number)`: Starts it again: it ends `seconds` from now, whether or not it was paused.
+* `Clock::fn stop(&mut self)`: Ends it now.
+* `Clock::fn pause(&mut self)`: Stops the time where it is. Nothing happens to a clock that is paused or has ended.
+* `Clock::fn resume(&mut self)`: Goes on from where it was paused. Nothing happens to a clock that is not paused.
+* `Clock::fn remaining(&self) -> Number`: Seconds left, running or paused; 0 once it has ended.
+* `Clock::fn seconds_left(&self) -> Number`: Whole seconds left, rounded up, for showing, as [`Countdown::seconds_left`]; it stands still while paused.
+* `Clock::fn is_paused(&self) -> Bool`: Whether it is paused with time left.
+* `Clock::fn is_running(&self) -> Bool`: Whether the time is going down: not paused, not ended.
+* `Clock::fn is_done(&self) -> Bool`: Whether it has ended (a paused clock has not).
 * `struct Cooldown`: An ability cooldown: ready, or cooling down until a moment.
 * `Cooldown::fn ready() -> Self`: A cooldown that is ready now.
 * `Cooldown::fn start(&mut self, seconds: Number)`: Uses it: ready again `seconds` from now.
@@ -287,7 +360,9 @@ rule "HUD" {
 * `fn bar_top(value: fn() -> Number, label: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> HudBar`: A progress bar at the top for everyone: `value` from 0 to 100, with `label` beside it.
 * `fn bar_at(at: fn() -> Vector, value: fn() -> Number, label: fn() -> Any, color: Color = Color::White) -> WorldBar`: An objective bar in the world over `at`, for everyone, not hidden by walls: `value` from 0 to 100, with `label`.
 * `fn label_at(at: fn() -> Vector, text: fn() -> Any, scale: Number = 1.5, color: Color = Color::White) -> WorldText`: A label in the world over `at`, for everyone, hidden by walls.
-* `fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White, base: Number = 10) -> Hud`: Row `rank` (0 first; a constant, written out per row: in a loop every row would read the last rank) of a scoreboard on the right, for everyone: the player with that rank by `key`, highest first, and the key, in sort order `base + rank`. One text per row. Each row sorts the lobby twice whenever it is re-evaluated, and reads every player's key.
+* `fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White, base: Number = 10) -> Hud`: Row `rank` (0 first; a constant, written out per row: in a loop every row would read the last rank) of a scoreboard on the right, for everyone: the player with that rank by `key`, highest first, and the key, in sort order `base + rank`. One text per row. Each row sorts the lobby twice whenever it is re-evaluated, and reads every player's key: for more than one row, `board_row` over an array sorted once does less.
+* `fn ranked(key: fn(Player) -> Number) -> Array<Player>`: The players by `key`, highest first: what `board_row` shows. A rule of the mode sorts them into an array as often as the board should follow; docs/std/ui.md has the example.
+* `fn board_row(rank: Number, board: fn() -> Array<Player>, key: fn(Player) -> Number, color: Color = Color::White, base: Number = 10) -> Hud`: Row `rank` (0 first; a constant, written out per row, as for `score_row`) of a scoreboard on the right, for everyone: the player at that place of `board`, an array the mode keeps sorted (see `ranked`), and that player's key, in sort order `base + rank`. The key shown is always the present one; the order is as old as the last sort. A player who has left keeps the row until then in the simulator; in the game that is not measured. A row past the end of `board` has no player: it reads `3. 0 0` in the simulator, as `score_row`'s does.
 
 <a id="stdmod-vec"></a>
 ## `std::vec`
@@ -322,6 +397,13 @@ rule "Contest" when point.held_by_one() { ... }
 * `Circle::fn holders(&self, team: Team) -> Number`: How many living players of `team` are inside.
 * `Circle::fn held_by_one(&self) -> Bool`: Whether exactly one team has living players inside.
 * `Circle::fn show(&self, color: Color)`: Draws it for everyone, in `color`; the ring follows the circle.
+* `struct Spot`: A circle that keeps its centre only: one variable where a `Circle` takes two. The radius is given at each question, best as a `const`, which costs no variable. For zones of one size, above all several of them in an array, and zones that move. In a struct kept in an array, put it first: `any` and `all` over the first field alone cost least.
+* `Spot::fn at(center: Vector) -> Self`: The spot around `center`.
+* `Spot::fn move_to(&mut self, center: Vector)`: Puts it around `center`.
+* `Spot::fn contains(&self, p: Player, radius: Number) -> Bool`: Whether `p` is within `radius` of it, in three dimensions, as for a `Circle`.
+* `Spot::fn players(&self, team: Team, radius: Number) -> Array<Player>`: The living players of `team` within `radius`.
+* `Spot::fn holders(&self, team: Team, radius: Number) -> Number`: How many living players of `team` are within `radius`.
+* `Spot::fn held_by_one(&self, radius: Number) -> Bool`: Whether exactly one team has living players within `radius`.
 * `struct Box`: A box with opposite corners `lo` and `hi`.
 * `Box::fn between(a: Vector, b: Vector) -> Self`: The box between two corners, in any order.
 * `Box::fn contains(&self, p: Player) -> Bool`: Whether `p` stands inside.

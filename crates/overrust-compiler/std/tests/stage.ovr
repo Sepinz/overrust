@@ -1,0 +1,25 @@
+//! std::round::Stage: a match with overtime and an end.
+use std::round::Stage;
+
+global stage: Stage;
+
+#[test]
+fn a_stage_goes_through_a_match() {
+    assert(stage.in_setup() && !stage.is_playing() && !stage.is_over());
+    stage.begin();
+    assert(stage.is_playing() && stage.in_regulation() && !stage.in_overtime());
+    assert(!stage.in_setup() && !stage.is_over());
+    stage.overtime();
+    assert(stage.is_playing() && stage.in_overtime() && !stage.in_regulation());
+    stage.begin();
+    assert(stage.in_regulation(), "overtime can go back to regulation");
+    stage.end();
+    assert(stage.is_over() && !stage.is_finished() && !stage.is_playing());
+    stage.next();
+    assert(stage.in_setup() && !stage.is_over());
+    stage = Stage::setup();
+    assert(stage.in_setup());
+    stage.finish();
+    assert(stage.is_over() && stage.is_finished());
+    assert(!stage.is_playing() && !stage.in_setup());
+}

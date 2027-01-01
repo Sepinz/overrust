@@ -213,12 +213,12 @@ rule("make") {{ event {{ Ongoing - Global; }} actions {{
 
 #[test]
 fn reevaluations_whose_count_varies_are_evaluated_every_tick() {
-    // `If-Then-Else` evaluates one branch or the other: the count follows
-    // the condition (debug builds check every memoised count too).
+    // The list the text maps is as long as the condition says: the count
+    // follows it (debug builds check every memoised count too).
     let src = format!(
         r#"{VARS}
 rule("make") {{ event {{ Ongoing - Global; }} actions {{
-    Create HUD Text(All Players(All Teams), If-Then-Else(Global.a > 10, Custom String("{{0}} {{1}}", Global.a, Global.a * 2), 0), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+    Create HUD Text(All Players(All Teams), Mapped Array(Array Slice(Array(1, 2, 3, 4), 0, If-Then-Else(Global.a > 10, 4, 0)), Current Array Element + Global.a), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
 }} }}
 rule("count") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Condition); Global.a += 1; Loop; }} }}
 "#
@@ -240,7 +240,7 @@ fn a_count_that_follows_variables_is_reused_until_one_is_written() {
         format!(
             r#"{VARS}
 rule("make") {{ event {{ Ongoing - Global; }} actions {{
-    Create HUD Text(All Players(All Teams), If-Then-Else(Global.a > 10, Custom String("{{0}} {{1}}", Global.a, Global.a * 2), 0), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+    Create HUD Text(All Players(All Teams), Mapped Array(Array Slice(Array(1, 2, 3, 4), 0, If-Then-Else(Global.a > 10, 4, 0)), Current Array Element + Global.a), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
     Wait(0.3, Ignore Condition);
     Global.a = 20;
 }} }}
@@ -295,8 +295,7 @@ fn local_players_answer_is_not_reused_while_players_join() {
     // The oracle names one of the players seated, so its answer changes as
     // they join; a count reused past that fails debug builds' check, and is
     // the cheap one to the end in a release build.
-    let text =
-        "If-Then-Else(Local Player == Null, 0, Custom String(\"{0} {1}\", Global.a, Global.a * 2))";
+    let text = "Mapped Array(Array Slice(Array(1, 2, 3, 4), 0, If-Then-Else(Local Player == Null, 0, 4)), Current Array Element + Global.a)";
     for join in [Join::NextTick, Join::After(3), Join::After(20)] {
         let (total, peak) = joining_run(join, text);
         // At its first re-evaluation the text is cheap or not yet; from the
@@ -316,7 +315,7 @@ rule("nine") {{ event {{ Ongoing - Each Player; All; All; }} actions {{ Event Pl
 rule("make") {{ event {{ Ongoing - Global; }} actions {{
     Wait(1.5, Ignore Condition);
     {before}
-    Create HUD Text(All Players(All Teams), If-Then-Else({cond}, Custom String("{{0}} {{1}}", Global.a, Global.a * 2), 0), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+    Create HUD Text(All Players(All Teams), Mapped Array(Array Slice(Array(1, 2, 3, 4), 0, If-Then-Else({cond}, 4, 0)), Current Array Element + Global.a), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
     Wait(0.2, Ignore Condition);
     {change}
 }} }}
@@ -434,7 +433,7 @@ fn roster_run(cond: &str, change: &str) -> (u64, u64) {
 rule("make") {{ event {{ Ongoing - Global; }} actions {{
     Wait(0.1, Ignore Condition);
     Global.a = Players In Slot(0, Team 1);
-    Create HUD Text(All Players(All Teams), If-Then-Else({cond}, Custom String("{{0}} {{1}}", Global.b, Global.b * 2), 0), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+    Create HUD Text(All Players(All Teams), Mapped Array(Array Slice(Array(1, 2, 3, 4), 0, If-Then-Else({cond}, 4, 0)), Current Array Element + Global.b), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
     Wait(0.3, Ignore Condition);
     {change}
 }} }}
@@ -650,8 +649,8 @@ fn an_entity_keeps_the_event_values_of_the_run_that_made_it() {
     // its Event Damage stays the damage on later ticks (entities.ow N2,
     // 2026-12-11: "made for Ana, damage 30" until the bot left, not 0).
     // What a re-evaluation shows is not kept, so this reads it through the
-    // work: an If-Then-Else on Event Damage picks the costly branch exactly
-    // when the damage is still there. (A damage with no source fires no
+    // work: the list it maps is long exactly when the damage is still
+    // there. (A damage with no source fires no
     // event, check A1: the world's first player deals it.)
     let src = |cond: &str| {
         format!(
@@ -662,7 +661,7 @@ rule("bot") {{ event {{ Ongoing - Global; }} actions {{
     Damage(Players In Slot(5, Team 2), Players In Slot(0, Team 1), 30);
 }} }}
 rule("text") {{ event {{ Player Took Damage; All; All; }} actions {{
-    Create HUD Text(All Players(All Teams), Custom String("{{0}}", If-Then-Else({cond}, Global.a + Global.b + Global.c + Global.d + Global.a + Global.b, Global.a)), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+    Create HUD Text(All Players(All Teams), Custom String("{{0}}", Mapped Array(Array Slice(Array(1, 2, 3, 4), 0, If-Then-Else({cond}, 4, 0)), Current Array Element + Global.a)), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
 }} }}
 "#
         )

@@ -229,8 +229,12 @@ fn stacks_empty(src: &str, opts: Options) {
     let o = simulate(&p, &Config::default());
     let msgs: Vec<String> = o.effects.iter().map(|e| format!("{e:?}")).collect();
     assert!(msgs.iter().any(|m| m.contains("DONE ok")), "{msgs:#?}");
-    let empty = |v: &Value| {
-        matches!(v, Value::Array(a) if a.is_empty()) || matches!(v, Value::Num(n) if *n == 0.0)
+    // The 0 a stack starts as stays under what is pushed (E34); pushes and
+    // pops work from the end, so nothing reads it.
+    let zero = |v: &Value| matches!(v, Value::Num(n) if *n == 0.0);
+    let empty = |v: &Value| match v {
+        Value::Array(a) => a.is_empty() || (a.len() == 1 && zero(&a[0])),
+        v => zero(v),
     };
     for (n, v) in &o.globals {
         if n == "_stack" {

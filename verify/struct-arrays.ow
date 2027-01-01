@@ -34,7 +34,10 @@ variables
 		30: _hoist30
 		31: _hoist31
 		32: _hoist32
-		33: _nest33
+		33: _hoist33
+		34: _hoist34
+		35: _hoist35
+		36: _nest36
 }
 
 rule("OverRust: initialize globals")
@@ -387,54 +390,57 @@ rule("Picks")
 		Global._tmp0 = Filtered Array(Global._hoist28, (Global.zones_radius[Current Array Element] < Global.three) && (Global.zones_owner[Current Array Element] == Global.one));
 		Global.checks += 1;
 		Global._hoist29 = All Players(All Teams);
-		Global._hoist31 = Count Of(Global.zones_center_x);
-		Global._hoist30 = (Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Global._hoist31;
+		Global._hoist33 = Count Of(Global.zones_center_x);
+		Global._hoist30 = (Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Global._hoist33;
 		If(!(((Global.zones_center_x[Global._hoist30] == 3) && (Global.zones_center_y[Global._hoist30] == 9)) && (Global.zones_radius[Global._hoist30] == 2)));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL find gives the whole element"));
 		End;
 		Global._tmp1 = Filtered Array(Global._hoist28, Global.zones_owner[Current Array Element] == Global.two);
 		Global.checks += 1;
-		If(!(Global.zones_center_x[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist31] == 2));
+		If(!(Global.zones_center_x[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist33] == 2));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL find gives the first match"));
 		End;
-		Global._tmp0 = Filtered Array(Global._hoist28, Global.zones_owner[Current Array Element] == 9);
+		Global._hoist31 = Filtered Array(Global._hoist28, Global.zones_owner[Current Array Element] == 9);
+		Global._tmp0 = Global._hoist31;
 		Global.checks += 1;
-		Global._hoist30 = (Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Global._hoist31;
+		Global._hoist30 = (Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Global._hoist33;
 		If(!(((Global.zones_center_x[Global._hoist30] == 0) && (Global.zones_radius[Global._hoist30] == 0)) && (Global.zones_owner[Global._hoist30] == 0)));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL find of nothing reads 0"));
 		End;
-		Global._tmp1 = Sorted Array(Global._hoist28, Global.zones_radius[Current Array Element]);
+		Global._hoist32 = Sorted Array(Global._hoist28, Global.zones_radius[Current Array Element]);
+		Global._tmp1 = Global._hoist32;
 		Global.checks += 1;
-		Global._hoist30 = (Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist31;
+		Global._hoist30 = (Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist33;
 		If(!(((Global.zones_center_x[Global._hoist30] == 2) && (Global.zones_center_y[Global._hoist30] == 5)) && (Global.zones_owner[Global._hoist30] == 2)));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL min_by"));
 		End;
-		Global._tmp0 = Sorted Array(Global._hoist28, Global.zones_radius[Current Array Element]);
+		Global._tmp0 = Global._hoist32;
 		Global.checks += 1;
-		Global._hoist30 = (Count Of(Global._tmp0) > 0) ? Last Of(Global._tmp0) : Global._hoist31;
+		Global._hoist30 = (Count Of(Global._tmp0) > 0) ? Last Of(Global._tmp0) : Global._hoist33;
 		If(!(((Global.zones_center_x[Global._hoist30] == 4) && (Global.zones_radius[Global._hoist30] == 5)) && (Global.zones_owner[Global._hoist30] == 3)));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL max_by"));
 		End;
-		Global._tmp1 = Filtered Array(Global._hoist28, Global.zones_owner[Current Array Element] == Global.one);
+		Global._hoist30 = Filtered Array(Global._hoist28, Global.zones_owner[Current Array Element] == Global.one);
+		Global._tmp1 = Global._hoist30;
 		Global._tmp3 = Mapped Array(Global._tmp1, Global.zones_center_x[Current Array Element]);
 		Global._tmp0 = Mapped Array(Global._tmp1, Global.zones_center_y[Current Array Element]);
 		Global._tmp2 = Mapped Array(Global._tmp1, Global.zones_radius[Current Array Element]);
-		Global._hoist30 = Mapped Array(Global._tmp3, Current Array Index);
-		Global._tmp4 = Sorted Array(Global._hoist30, Global._tmp0[Current Array Element]);
+		Global._hoist34 = Mapped Array(Global._tmp3, Current Array Index);
+		Global._tmp4 = Sorted Array(Global._hoist34, Global._tmp0[Current Array Element]);
 		Global.checks += 1;
-		Global._hoist32 = Count Of(Global._tmp3);
-		If(!(Global._tmp2[(Count Of(Global._tmp4) > 0) ? Last Of(Global._tmp4) : Global._hoist32] == 2));
+		Global._hoist35 = Count Of(Global._tmp3);
+		If(!(Global._tmp2[(Count Of(Global._tmp4) > 0) ? Last Of(Global._tmp4) : Global._hoist35] == 2));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL max_by of a selection"));
 		End;
-		Global._tmp1 = Filtered Array(Global._hoist30, Global._tmp2[Current Array Element] == Global.three);
+		Global._tmp1 = Filtered Array(Global._hoist34, Global._tmp2[Current Array Element] == Global.three);
 		Global.checks += 1;
-		If(!(Global._tmp3[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist32] == 1));
+		If(!(Global._tmp3[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist35] == 1));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL find in a selection"));
 		End;
@@ -461,14 +467,14 @@ rule("Picks")
 			Small Message(Global._hoist29, Custom String("FAIL max_by with a key"));
 		End;
 		Global.checks += 1;
-		Global._nest33 = Global.zones_radius[(Count Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) : Count Of(Global.zones_center_x)];
-		If(!Is True For Any(Global._tmp4, Global._nest33 == Current Array Element));
+		Global._nest36 = Global.zones_radius[(Count Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) : Count Of(Global.zones_center_x)];
+		If(!Is True For Any(Global._tmp4, Global._nest36 == Current Array Element));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL max_by inside a closure"));
 		End;
 		Global.checks += 1;
-		Global._nest33 = Global.zones_radius[(Count Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) > 0) ? First Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) : Count Of(Global.zones_center_x)];
-		If(!(Count Of(Filtered Array(Global._tmp4, Current Array Element == Global._nest33)) == 1));
+		Global._nest36 = Global.zones_radius[(Count Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) > 0) ? First Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) : Count Of(Global.zones_center_x)];
+		If(!(Count Of(Filtered Array(Global._tmp4, Current Array Element == Global._nest36)) == 1));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL find inside a closure"));
 		End;
@@ -478,7 +484,7 @@ rule("Picks")
 			Small Message(Global._hoist29, Custom String("FAIL find and max_by in a rule condition"));
 		End;
 		Global._tmp1 = 0;
-		For Global Variable(_tmp5, 0, Global._hoist31, 1);
+		For Global Variable(_tmp5, 0, Global._hoist33, 1);
 			Global._tmp1 += Global.zones_radius[Global._tmp5];
 		End;
 		Global.checks += 1;
@@ -487,7 +493,7 @@ rule("Picks")
 			Small Message(Global._hoist29, Custom String("FAIL sum_by of a field of an array of structs"));
 		End;
 		Global._tmp5 = 0;
-		For Global Variable(_tmp1, 0, Global._hoist32, 1);
+		For Global Variable(_tmp1, 0, Global._hoist35, 1);
 			Global._tmp5 += Global._tmp0[Global._tmp1];
 		End;
 		Global.checks += 1;
@@ -520,7 +526,7 @@ rule("Picks")
 			Global._tmp1 += Global.no_numbers[Global._tmp5 + 1];
 		End;
 		If(Global._tmp1 == 0);
-			Global._tmp5 = Filtered Array(Global._hoist28, Global.zones_owner[Current Array Element] == 9);
+			Global._tmp5 = Global._hoist31;
 			Global._tmp7 = 0;
 			For Global Variable(_tmp8, 0, Count Of(Global._tmp5), 1);
 				Global._tmp7 += Global.zones_radius[Global._tmp5[Global._tmp8]];
@@ -543,9 +549,9 @@ rule("Picks")
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL sum_by with an array function inside"));
 		End;
-		Global._tmp4 = Sorted Array(Global._hoist30, Global._tmp2[Current Array Element]);
+		Global._tmp4 = Sorted Array(Global._hoist34, Global._tmp2[Current Array Element]);
 		Global.checks += 1;
-		If(!(Global._tmp3[(Count Of(Global._tmp4) > 0) ? First Of(Global._tmp4) : Global._hoist32] == 3));
+		If(!(Global._tmp3[(Count Of(Global._tmp4) > 0) ? First Of(Global._tmp4) : Global._hoist35] == 3));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL min_by of a selection"));
 		End;
@@ -555,7 +561,7 @@ rule("Picks")
 			Small Message(Global._hoist29, Custom String("FAIL find and max_by of an empty array of numbers"));
 		End;
 		Global._tmp0 = 0;
-		While(Global.zones_radius[(Count Of(Sorted Array(Global._hoist28, Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Global._hoist28, Global.zones_radius[Current Array Element])) : Global._hoist31] > (Global._tmp0 + 3));
+		While(Global.zones_radius[(Count Of(Global._hoist32) > 0) ? Last Of(Global._hoist32) : Global._hoist33] > (Global._tmp0 + 3));
 			Global._tmp0 += 1;
 		End;
 		Global.checks += 1;
@@ -563,14 +569,14 @@ rule("Picks")
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL max_by in a while condition"));
 		End;
-		Global._tmp1 = Filtered Array(Global._hoist28, Global.zones_owner[Current Array Element] == 9);
+		Global._tmp1 = Global._hoist31;
 		Global._tmp0 = Filtered Array(Global._hoist28, Global.zones_owner[Current Array Element] == 3);
 		Global.checks += 1;
-		If(!(((Global.one == 2) && (Global.zones_radius[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist31] == 0)) || (Global.zones_radius[(Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Global._hoist31] == 5)));
+		If(!(((Global.one == 2) && (Global.zones_radius[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist33] == 0)) || (Global.zones_radius[(Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Global._hoist33] == 5)));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL find in both sides of && and ||"));
 		End;
-		Global._tmp2 = Filtered Array(Global._hoist28, Global.zones_owner[Current Array Element] == Global.one);
+		Global._tmp2 = Global._hoist30;
 		Global.picked_center_x = Mapped Array(Global._tmp2, Global.zones_center_x[Current Array Element]);
 		Global.picked_center_y = Mapped Array(Global._tmp2, Global.zones_center_y[Current Array Element]);
 		Global.picked_radius = Mapped Array(Global._tmp2, Global.zones_radius[Current Array Element]);

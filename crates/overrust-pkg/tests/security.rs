@@ -127,6 +127,7 @@ fn lockfile_does_not_record_credentials() {
             },
             version: Some(Version::new(1, 0, 0)),
             minimum: Some(Version::new(1, 0, 0)),
+            tags: vec![],
             deps: vec![],
         }],
         root_deps: vec!["kit".into()],

@@ -347,6 +347,25 @@ Differences left:
 * a write to a literal `xs[-1]` without the directive: OverPy refuses it,
   OverRust compiles it. With the directive both write the Set.
 
+### Lists never given a value
+
+In the game a variable starts at 0, and appending to it keeps that 0: 5
+appended to a variable never set gives `[0, 5]` (read in game, 2026-12-31).
+In `.ovr` a list declared without a value is started as an empty array. In
+`.opy` it is not, as a `.opy` variable has no type that says it is a list, and
+OverPy 9.7 writes no start for it either (observed):
+
+| Source | after `xs.append(5)` or `xs.push(5)` |
+|---|---|
+| `.opy`, `globalvar xs` or `playervar xs`, never assigned | `[0, 5]`; OverRust adds nothing and gives no warning |
+| `.opy`, `xs = []` run first | `[5]` |
+| `.ovr`, `global xs: [Number];` | `[5]` |
+| `.ovr`, `global xs: Any;` | `[0, 5]` |
+
+`overrust migrate` writes such a variable as `Any`, so the program keeps what
+it did. Giving it a list type afterwards (`xs: [Number]`) removes the extra 0:
+check code that counted on it, such as a loop that starts at 1.
+
 ### Unsupported (reported as an error)
 
 | Feature | Why |
@@ -537,6 +556,9 @@ action):
 | Values evaluated per second, in actions | 4,371,094 | 4,347,885 | 0.995 |
 | Values evaluated per second, in conditions | 19,654,693 | 19,771,611 | 1.006 |
 
+The last three rows were measured with the simulator's rule order before
+2027-01-01, for both compilers' outputs, and are to be measured again
+([erratum](qualification/errata-rule-order-work.md)); the other rows stand.
 The simulated work is the simulator's, not the game's load. The details
 are in the v0.9 qualification report
 ([qualification/v0.9.0.md](qualification/v0.9.0.md), "OverPy comparison,

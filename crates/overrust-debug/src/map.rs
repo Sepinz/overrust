@@ -302,7 +302,7 @@ impl DebugMap {
     }
 
     /// Is this list a run of statements the compiler shared between places?
-    fn is_shared(&self, list: usize) -> bool {
+    pub fn is_shared(&self, list: usize) -> bool {
         self.shared.lists.get(list) == Some(&true)
     }
 

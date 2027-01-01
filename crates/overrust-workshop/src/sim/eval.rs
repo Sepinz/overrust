@@ -497,6 +497,15 @@ pub(crate) fn fractional_index(raw: f64) -> f64 {
     raw.round()
 }
 
+/// `b - a` when either is a number (or a Bool, Null or a text, which count
+/// as one), a position or player beside it counting as 0: what `Vector
+/// Towards` gives then, and, without its sign, `Distance Between`
+/// (`num.towards-number`, `num.distance-from-number`).
+fn beside_number(a: &Value, b: &Value) -> Option<f64> {
+    let counts = |v: &Value| v.is_numeric() || matches!(v, Value::Str(_));
+    (counts(a) || counts(b)).then(|| b.to_num() - a.to_num())
+}
+
 fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
@@ -583,6 +592,33 @@ where
         v
     }
 
+    /// Evaluates `e` for its work alone, its value going unused: its values
+    /// and work are counted, the random state is left as it was, and what it
+    /// reads and relies on is not recorded, as it decides nothing. Not for
+    /// a `shown_*` query, which wants a value alone: a text that asks for
+    /// itself in the branch not taken would never end.
+    fn eval_unused(&mut self, e: ExprId, ev: Option<u8>) {
+        if self.value_only {
+            return;
+        }
+        let saved = (self.rng, self.reevaluating);
+        let outer = self.echo.take();
+        if outer.is_some() {
+            self.echo = Some(Vec::new());
+        }
+        self.reevaluating = true;
+        self.eval(e, ev);
+        (self.rng, self.reevaluating) = saved;
+        let inner = std::mem::replace(&mut self.echo, outer);
+        if let (Some(log), Some(inner)) = (self.echo.as_mut(), inner) {
+            for x in inner {
+                if matches!(x, super::memo::Echo::Class(..)) {
+                    super::memo::push(log, x);
+                }
+            }
+        }
+    }
+
     fn arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> Value {
         match args.get(i) {
             Some(&e) => self.eval(e, ev),
@@ -590,9 +626,10 @@ where
         }
     }
 
-    /// Whether expression `e` is true, as a condition takes it: a number,
-    /// a Bool and Null are measured; of any other kind of value it is the
-    /// simulator's choice (`fidelity::TRUTHINESS`).
+    /// Whether expression `e` is true, as a condition takes it: numbers,
+    /// Bools and Null are measured, other kinds read for a few values
+    /// (`fidelity::TRUTHINESS_READ`) or the simulator's choice
+    /// (`fidelity::TRUTHINESS`).
     pub(crate) fn eval_true(&mut self, e: ExprId, ev: Option<u8>) -> bool {
         let v = self.eval(e, ev);
         self.truth(&v)
@@ -600,7 +637,11 @@ where
 
     fn truth(&mut self, v: &Value) -> bool {
         if !v.is_numeric() {
-            self.rely(super::fidelity::TRUTHINESS.dep());
+            self.rely(if super::value::known_truth(v) {
+                super::fidelity::TRUTHINESS_READ.dep()
+            } else {
+                super::fidelity::TRUTHINESS.dep()
+            });
         }
         v.truthy()
     }
@@ -654,20 +695,17 @@ where
     }
 
     /// A value used as a number. Null, numbers and booleans are measured
-    /// (checks A2, A11); a vector (its X component), an array (its first
-    /// element), a player, a string or an unknown value is the simulator's
-    /// choice (`fidelity::NUM_COERCION`).
+    /// (checks A2, A11); of a vector, an array, a player, a string, a hero
+    /// and a team one value each was read (`fidelity::NUM_COERCION_READ`);
+    /// others are the simulator's choice (`fidelity::NUM_COERCION`).
     pub(crate) fn num_rely(&mut self, v: &Value) -> f64 {
-        if matches!(
-            v,
-            Value::Vector(_)
-                | Value::Array(_)
-                | Value::Str(_)
-                | Value::Player(_)
-                | Value::Enum(..)
-                | Value::Opaque(_)
-        ) {
-            self.rely(super::fidelity::NUM_COERCION.dep());
+        if !v.is_numeric() {
+            // The same kinds as were read as conditions.
+            self.rely(if super::value::known_truth(v) {
+                super::fidelity::NUM_COERCION_READ.dep()
+            } else {
+                super::fidelity::NUM_COERCION.dep()
+            });
         }
         v.to_num()
     }
@@ -737,9 +775,9 @@ where
                 None => [0.0; 3],
             },
             Value::Null => [0.0; 3],
-            v => {
+            _ => {
                 self.rely(super::fidelity::VECTOR_ARGUMENT.dep());
-                [v.to_num(), 0.0, 0.0]
+                [0.0; 3]
             }
         }
     }
@@ -747,7 +785,8 @@ where
     /// Binary arithmetic; with a vector operand it works per component,
     /// a number standing for itself in every component, except that a
     /// vector plus or minus a number is a number, the vector counted as 0
-    /// (num-a.ow Q1, 2026-12-13: `num.vector-plus-number`).
+    /// (num-a.ow Q1, 2026-12-13: `num.vector-plus-number`), as is `Max` or
+    /// `Min` of the two (`num.coercion-read`).
     pub(crate) fn arith(&mut self, op: Arith, l: &Value, r: &Value) -> Value {
         let is_vec = |v: &Value| matches!(v, Value::Vector(_));
         if matches!(op, Arith::Add | Arith::Sub)
@@ -755,7 +794,9 @@ where
         {
             return self.vector_plus_number(op, l, r);
         }
-        if is_vec(l) || is_vec(r) {
+        // `Max` and `Min` are of numbers: a vector counts as 0 (e26.ow N1).
+        let numbers = matches!(op, Arith::Max | Arith::Min) && is_vec(l) != is_vec(r);
+        if (is_vec(l) || is_vec(r)) && !numbers {
             let spread = |s: &mut Self, v: &Value| match v {
                 Value::Vector(_) | Value::Player(_) => s.as_vec(v),
                 v => [s.num_rely(v); 3],
@@ -813,7 +854,12 @@ where
             }
             Op::Script(q) => {
                 let vals = self.take_value_args(v, args, ev);
-                let r = if self.script.on || (self.script.bots && matches!(q, Query::IsBot)) {
+                // The host is a player of every world; a drawn one would be
+                // another player each tick.
+                let modeled = self.script.on
+                    || matches!(q, Query::Host)
+                    || (self.script.bots && matches!(q, Query::IsBot));
+                let r = if modeled {
                     if matches!(q, Query::InSpawn) {
                         self.rely(super::fidelity::HERO_SELECT.dep());
                     }
@@ -1055,12 +1101,15 @@ where
                 })
             }
             Op::IfThenElse => {
-                let v = self.arg(args, 0, ev);
-                if self.truth(&v) {
-                    self.arg(args, 1, ev)
-                } else {
-                    self.arg(args, 2, ev)
+                // The branch not taken is evaluated too
+                // (`fidelity::TERNARY_BOTH`).
+                let c = self.arg(args, 0, ev);
+                let (take, leave) = if self.truth(&c) { (1, 2) } else { (2, 1) };
+                let v = self.arg(args, take, ev);
+                if let Some(&e) = args.get(leave) {
+                    self.eval_unused(e, ev);
                 }
+                v
             }
             _ => self.call_more(op, args, ev),
         }
@@ -1296,10 +1345,11 @@ where
         Value::array(out)
     }
 
-    /// Whether an expression is a `Value In Array`.
-    fn is_value_in(&self, e: Option<&ExprId>) -> bool {
-        matches!(e.map(|&e| self.prog.expr(e)), Some(Expr::Value(v, _))
-            if matches!(self.ops[usize::from(v.0)], Op::ValueIn))
+    /// Records what an append to `a` rests on.
+    pub(super) fn rely_on_append_to(&mut self, a: &Value) {
+        if !matches!(a, Value::Array(_) | Value::Num(_)) {
+            self.rely(super::fidelity::ARRAY_APPEND_NON_ARRAY.dep());
+        }
     }
 
     /// `Value In Array`.
@@ -1316,7 +1366,6 @@ where
             self.rely(super::fidelity::ARRAY_FRACTIONAL_INDEX.dep());
         }
         let i = fractional_index(raw);
-        self.read_past_end = is_array && i >= a.len() as f64;
         if i < 0.0 {
             self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
             return Value::ZERO;
@@ -1330,12 +1379,9 @@ where
             Op::Array => Value::array(args.iter().map(|&a| self.eval(a, ev)).collect()),
             Op::EmptyArray => Value::array(Vec::new()),
             Op::Append => {
-                self.read_past_end = false;
                 let a = self.arg(args, 0, ev);
-                if self.read_past_end && self.is_value_in(args.first()) {
-                    self.rely(super::fidelity::ARRAY_APPEND_PAST_END.dep());
-                }
                 let b = self.arg(args, 1, ev);
+                self.rely_on_append_to(&a);
                 append(&a, &b)
             }
             Op::Remove => {
@@ -1424,14 +1470,38 @@ where
                 Value::vector([x, y, z])
             }
             Op::Const(v) => Value::vector(v),
-            Op::Component(k) => Value::num(self.vec_arg(args, 0, ev)[k]),
-            Op::Towards | Op::Direction | Op::Distance | Op::Dot | Op::Cross => {
+            Op::Component(k) => {
+                let v = self.arg(args, 0, ev);
+                if matches!(v, Value::Num(_)) && k < 2 {
+                    self.rely(super::fidelity::COMPONENT_OF_NUMBER.dep());
+                    return Value::ZERO;
+                }
+                Value::num(self.as_vec(&v)[k])
+            }
+            Op::Distance | Op::Towards => {
+                let length = matches!(op, Op::Distance);
+                let (a, b) = (self.arg(args, 0, ev), self.arg(args, 1, ev));
+                if let Some(d) = beside_number(&a, &b) {
+                    self.rely(if length {
+                        super::fidelity::DISTANCE_FROM_NUMBER.dep()
+                    } else {
+                        super::fidelity::TOWARDS_NUMBER.dep()
+                    });
+                    return Value::num(if length { d.abs() } else { d });
+                }
+                let (a, b) = (self.as_vec(&a), self.as_vec(&b));
+                let d = sub3(b, a);
+                if length {
+                    Value::num(len3(d))
+                } else {
+                    Value::vector(d)
+                }
+            }
+            Op::Direction | Op::Dot | Op::Cross => {
                 let a = self.vec_arg(args, 0, ev);
                 let b = self.vec_arg(args, 1, ev);
                 match op {
-                    Op::Towards => Value::vector(sub3(b, a)),
                     Op::Direction => Value::vector(norm3(sub3(b, a))),
-                    Op::Distance => Value::num(len3(sub3(b, a))),
                     Op::Dot => Value::num(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]),
                     _ => Value::vector([
                         a[1] * b[2] - a[2] * b[1],
@@ -2115,9 +2185,14 @@ where
     }
 }
 
-/// `Append To Array`: an array operand contributes its elements.
+/// `Append To Array`: an array operand contributes its elements. Anything
+/// else appended to is the first element, 0 and Null too: a variable never
+/// set, given 5, is `[0, 5]` in game (`array.append-non-array`).
 pub(crate) fn append(a: &Value, b: &Value) -> Value {
-    let mut out = a.items().as_ref().clone();
+    let mut out = match a {
+        Value::Array(x) => x.as_ref().clone(),
+        x => vec![x.clone()],
+    };
     match b {
         Value::Array(x) => out.extend(x.iter().cloned()),
         x => out.push(x.clone()),
@@ -2199,7 +2274,12 @@ mod tests {
             append(&a, &Value::array(vec![Value::Num(4.0)])).to_string(),
             "{1, 2, 1, 4}"
         );
-        assert_eq!(append(&Value::Null, &Value::Num(4.0)).to_string(), "{4}");
+        for first in [Value::ZERO, Value::Null, Value::Num(7.0)] {
+            let Value::Array(x) = append(&first, &Value::Num(4.0)) else {
+                panic!("no array");
+            };
+            assert_eq!((x.len(), x[0].to_num()), (2, first.to_num()));
+        }
     }
 
     /// One operation computed in f64 and rounded to 32 bits equals the

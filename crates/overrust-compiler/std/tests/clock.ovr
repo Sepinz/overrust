@@ -1,0 +1,102 @@
+//! std::timer::Clock: a countdown that can pause.
+use std::timer::Clock;
+
+global hold: Clock;
+global bank: Clock = Clock::held(3);
+
+#[test]
+fn a_clock_with_no_value_has_ended() {
+    assert(hold.is_done() && !hold.is_paused() && !hold.is_running());
+    assert_eq(hold.remaining(), 0);
+    hold.pause();
+    hold.resume();
+    assert(hold.is_done() && !hold.is_paused());
+}
+
+#[test(seconds: 20)]
+fn a_paused_clock_keeps_its_time() {
+    hold.start(2);
+    assert_eq(hold.seconds_left(), 2);
+    wait(0.5);
+    hold.pause();
+    assert(hold.is_paused() && !hold.is_done() && !hold.is_running());
+    let left = hold.remaining();
+    assert(left > 1.45 && left < 1.52);
+    wait(3);
+    assert_eq(hold.remaining(), left);
+    assert_eq(hold.seconds_left(), 2);
+    hold.pause();
+    assert(hold.is_paused(), "pausing twice changes nothing");
+    assert_eq(hold.remaining(), left);
+    hold.resume();
+    assert(hold.is_running() && !hold.is_paused());
+    wait(1);
+    hold.resume();
+    assert(hold.is_running(), "resuming twice changes nothing");
+    wait(0.6);
+    assert(hold.is_done());
+    assert_eq(hold.remaining(), 0);
+}
+
+#[test]
+fn a_held_clock_waits_for_resume() {
+    assert(bank.is_paused());
+    assert_eq(bank.seconds_left(), 3);
+    wait(1);
+    assert_eq(bank.remaining(), 3);
+    bank.resume();
+    wait(1);
+    assert(bank.remaining() < 2.05 && bank.remaining() > 1.95);
+    bank.pause();
+    bank.start(1);
+    assert(bank.is_running(), "start runs a paused clock");
+    bank.pause();
+    bank.stop();
+    assert(bank.is_done() && !bank.is_paused() && !bank.is_running());
+    bank.start(0);
+    assert(bank.is_done() && !bank.is_running(), "no time is no running");
+}
+
+// As for a countdown, running and paused.
+#[test(seconds: 20)]
+fn a_clocks_seconds_left_is_whole_on_every_tick() {
+    let mut i = 0;
+    while i < 90 {
+        hold.start(3);
+        assert_eq(hold.seconds_left(), 3);
+        hold.pause();
+        assert_eq(hold.seconds_left(), 3);
+        hold.resume();
+        assert_eq(hold.seconds_left(), 3);
+        wait(0.016);
+        i += 1;
+    }
+}
+
+// A time below 0 would read as a pause.
+#[test]
+fn a_clock_takes_no_time_below_zero() {
+    let below = -5;
+    hold.start(below);
+    assert(hold.is_done() && !hold.is_paused());
+    hold = Clock::held(below);
+    assert(hold.is_done() && !hold.is_paused());
+}
+
+// A pause on the tick a clock ends, and on those around it, leaves it
+// ended or with at most what was left; it always ends after a resume.
+#[test(seconds: 60)]
+fn a_clock_can_pause_on_any_tick() {
+    let mut i = 0;
+    while i < 40 {
+        hold.start(0.016 * i);
+        wait(0.016 * max(1, i - 1));
+        hold.pause();
+        assert(hold.is_done() != hold.is_paused());
+        assert(hold.remaining() <= 0.017);
+        hold.resume();
+        wait(0.048);
+        assert(hold.is_done() && !hold.is_paused());
+        i += 1;
+    }
+}

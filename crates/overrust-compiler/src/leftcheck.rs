@@ -28,6 +28,7 @@ use overrust_catalog::catalog;
 use overrust_syntax::{Diagnostic, Diagnostics, Interner, Severity, Span};
 use overrust_workshop::Special;
 use overrust_workshop::check::is_event_value;
+use overrust_workshop::graph::Memo;
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Rule, Stmt, SubIdx, VarIdx, VarScope};
 use reads::{Lost, jumps, outermost, player_locals};
 use std::collections::{HashMap, HashSet};
@@ -445,7 +446,11 @@ impl<'h> Uses<'h> {
         // Each with whether a test for a player is around it, or its value
         // is the same whatever it reads.
         let mut todo = vec![(e, self.guarded)];
+        let mut been = Memo::default();
         while let Some((e, guarded)) = todo.pop() {
+            if !been.enter((e, guarded)) {
+                continue;
+            }
             match l.b.prog.expr(e) {
                 Expr::Value(f, args) => {
                     if is_event_value(*f) {

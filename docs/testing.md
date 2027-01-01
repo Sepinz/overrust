@@ -198,14 +198,25 @@ every run and sees exactly what its own actions cause:
   dealt: never more than the health that was left.
 * `heal(healee, healer, amount)` fires `Player Received Healing` and
   `Player Dealt Healing` with `Healer`, `Healee` and `Event Healing`, only
-  for health actually healed (none at full health).
+  for health actually healed (none at full health). For 2 to 3 seconds
+  after damage from the other team a heal gives only part of its amount:
+  70%, or 85% to Reinhardt (Ana, Soldier: 76 and Reinhardt were read in
+  game; the simulator takes 2.5 seconds, and 70% for every other hero). To
+  hurt a player in a test without this, use `damage(p, null, amount)`.
+  `set_healing_received` changes what a heal gives; `set_healing_dealt`
+  does not.
 * Damage and healing with no source (`null`) change health but fire no
   event, as in the game.
 * `kill(player, killer)`, or damage that leaves no health, fires `Player
   Died` (with `Attacker` the killer, or the player itself when the killer
   is `null`) and, when the killer is another
   player, `Player Dealt Final Blow` and `Player Earned Elimination` for
-  the killer. `resurrect` and `respawn` restore the player.
+  the killer. `resurrect` and `respawn` restore the player. Otherwise a
+  dead player respawns after 10.1 seconds, as in Skirmish (other modes were
+  not read), or sooner after `set_respawn_max_time`: 2 seconds less than the
+  maximum, and at least 2, a rule that fits the maximums read (1, 3 and 6). A
+  test runs for 10 seconds unless it says otherwise, so one that waits for a
+  respawn needs `#[test(seconds: 15)]` or more.
 * `create_dummy_bot` adds a player, which fires `Player Joined Match` and
   runs the mode's player rules; `destroy_dummy_bot` and
   `destroy_all_dummy_bots` remove it, firing `Player Left Match`. Counts
@@ -231,13 +242,18 @@ every run and sees exactly what its own actions cause:
   `set_player_score`, `modify_player_score`, `set_team_score` and
   `modify_team_score` set `score_of` and `team_score`.
 * `host_player()` is the first player who is not a bot, and nobody is in a
-  spawn room.
+  spawn room. The host is that player in `simulate`, `cost`, `compare` and
+  the optimiser's profile too, and nobody before the players join. Only bots
+  leave a simulated match, so who the host is after the host leaves is not
+  modelled.
 * An event an action causes reaches the rules in the next tick: it never
   interrupts the rule that acted. Several events of one kind for one
   player (one `kill` of three players credits the killer three final
-  blows) reach the rules one tick apart, so a rule that does not wait
-  runs for each. A rule still running for a player does not start again
-  for a new event of that player; the event is dropped.
+  blows) reach the rules in the same tick, in order, so a rule that does not
+  wait runs for each, one run after the other. Where several rules take them,
+  each runs for all of them before the next rule does (not checked in game).
+  A rule still running for a player does not start again for a new event of
+  that player; the event is dropped.
 * A player who has left runs no more rules but `Player Left Match`, and
   is no longer a bot or counted.
 
@@ -330,13 +346,13 @@ reasonable choice not checked in game. `docs/fidelity.md` lists every
 one. `--fidelity strict` fails a test that passes only by relying on
 something contradicted or unknown, so such a test cannot pass by
 accident in CI. Where the doubt is the schedule, strict mode runs the
-test again under the alternatives: all rules in list order, and player
-rules before global rules, when it relied on their order
-(`sched.order-mixed`; the default, derived from Q2, resumes the waits
-that end first, then runs global rules, then player rules), conditions that read
-sampled values re-checked only every 4 ticks when it relied on when
-they see a change (`cond.sampled`, `cond.volatile`; the game saw about a
-quarter of the rises of `Position Of`). A test with players in its world
+test again under the alternatives. Conditions that read sampled values are
+re-checked only every 4 ticks when it relied on when they see a change
+(`cond.sampled`, `cond.volatile`; the game saw about a quarter of the rises
+of `Position Of`). The order of rules has no alternative: in each tick the
+player rules run, then the global rules, each in list order, and a rule sees
+at once what the rules before it wrote, and a tick later what those after it
+wrote (`sched.order-mixed`, read 2027-01-01). A test with players in its world
 is always run again twice, with the host joining at the earliest and at
 the latest delay measured in game (49 and 84 ticks after the first
 pass), whether or not it recorded `sched.join-tick`: that reliance
@@ -378,7 +394,9 @@ game* are the simulator's best reading of the game, not a verified fact.
 | A rule busy with a wait does not start again for a second event (T13) | verified in game (2026-12-01) |
 | Overkill damage reports the health left (T15) | verified in game (2026-12-01) |
 | Healing at full health fires no event (T16) | verified in game (2026-12-01) |
-| Two events of one kind in one tick run a rule with no wait twice (T17) | verified in game (2026-12-01) |
+| A heal gives less for 2 to 3 seconds after damage from the other team | verified in game for three heroes (2026-12-31); the exact end and other heroes are not |
+| `set_player_health(p, 0)` leaves the player alive at 1 | verified in game (2026-12-31) |
+| Two events of one kind in one tick run a rule with no wait twice (T17), both in the next tick | verified in game (2026-12-01, 2026-12-31) |
 | Movement, abilities, line of sight, objectives, hero stats | not simulated: test these in game |
 
 ## How a test runs

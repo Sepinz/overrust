@@ -6,6 +6,7 @@ variables
 		2: ph
 		3: pl
 		4: _hoist4
+		5: _hoist5
 }
 
 rule("OverRust: initialize globals")
@@ -39,7 +40,8 @@ rule("R")
 		Global.ph = (((Global.ph == 0) ? 1 : 2) == 0) ? 1 : 2;
 		Global.out = Global.ph == 2;
 		Global._hoist4 = Vector(0, False, 0);
-		Global.pos = Vector(X Component Of(Vector(X Component Of(Global._hoist4) + 1, Y Component Of(Global._hoist4), Z Component Of(Global._hoist4))), False, Z Component Of(Vector(X Component Of(Global._hoist4) + 1, Y Component Of(Global._hoist4), Z Component Of(Global._hoist4))));
+		Global._hoist5 = Vector(X Component Of(Global._hoist4) + 1, Y Component Of(Global._hoist4), Z Component Of(Global._hoist4));
+		Global.pos = Vector(X Component Of(Global._hoist5), False, Z Component Of(Global._hoist5));
 		Global.out = 9;
 		If(Health(Event Player) > 500);
 			Global.pl = Event Player;

@@ -48,6 +48,53 @@ impl Circle {
     }
 }
 
+/// A circle that keeps its centre only: one variable where a `Circle` takes
+/// two. The radius is given at each question, best as a `const`, which costs
+/// no variable. For zones of one size, above all several of them in an array,
+/// and zones that move. In a struct kept in an array, put it first: `any` and
+/// `all` over the first field alone cost least.
+///
+/// ```
+/// use std::zone::Spot;
+/// const RADIUS: Number = 5;
+/// struct Beacon { zone: Spot, owner: Any }
+/// global beacons: Array<Beacon>;
+/// player near: Bool;
+/// rule "Lay out" { beacons.push(Beacon { zone: Spot::at(vector(9, 0, 0)), owner: null }); }
+/// rule "Near" on each_player when beacons.any(|b| b.zone.contains(event_player(), RADIUS)) { near = true; }
+/// ```
+pub struct Spot {
+    center: Vector,
+}
+
+impl Spot {
+    /// The spot around `center`.
+    pub fn at(center: Vector) -> Self {
+        Spot { center }
+    }
+    /// Puts it around `center`.
+    pub fn move_to(&mut self, center: Vector) {
+        self.center = center;
+    }
+    /// Whether `p` is within `radius` of it, in three dimensions, as for a
+    /// `Circle`.
+    pub fn contains(&self, p: Player, radius: Number) -> Bool {
+        distance_between(position_of(p), self.center) <= radius
+    }
+    /// The living players of `team` within `radius`.
+    pub fn players(&self, team: Team, radius: Number) -> Array<Player> {
+        all_living_players(team).filter(|q| distance_between(position_of(q), self.center) <= radius)
+    }
+    /// How many living players of `team` are within `radius`.
+    pub fn holders(&self, team: Team, radius: Number) -> Number {
+        count_of(self.players(team, radius))
+    }
+    /// Whether exactly one team has living players within `radius`.
+    pub fn held_by_one(&self, radius: Number) -> Bool {
+        (self.holders(Team::Team1, radius) > 0) != (self.holders(Team::Team2, radius) > 0)
+    }
+}
+
 /// A box with opposite corners `lo` and `hi`.
 pub struct Box {
     lo: Vector,

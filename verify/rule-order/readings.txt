@@ -1,0 +1,16 @@
+# What the game showed, 2027-01-01: the host and two dummy bots, each paste
+# twice, every trial equal. paste, rules in list order (README.md), trials,
+# and per tick (from the first entry) who ran: a digit is a global or started
+# rule, P the player rule, once for each player. The order of the players
+# among themselves is left out.
+e35 gp 72 0:PPP|0:1
+e35 pg 72 0:PPP|0:1
+e36 6XS08P 16 0:612708|1:PPP
+e36 6X08SP 16 0:612087|1:PPP
+e36 S6X0P8 16 0:61208|1:PPP|1:7
+e36 D83C0SP 16 0:831207|1:PPP
+e36 PD8S3C0 16 0:83120|1:PPP|1:7
+e38 3P6X 16 0:12|1:PPP|1:36
+e38 3P6SX0 16 0:120|1:PPP|1:367
+e38 D3P6SY0 16 0:120|1:PPP|1:367
+e38 8NPX 16 0:12|1:PPP|1:3|2:8

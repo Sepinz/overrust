@@ -46,15 +46,28 @@ Variable types are optional when the initialiser makes them clear.
 Variables are created only for what you declare; initialisers run in
 generated rules named `OverRust: initialize globals` and
 `OverRust: initialize player variables`. Global variables start at 0 in the
-Workshop, so zero initialisers for globals cost nothing. Player variables
-are set when the player joins (`Player Joined Match`, listed before any rule
+Workshop, so zero initialisers for globals cost nothing. A list declared
+without a value (`global xs: [Number];`) is an empty list, also as a field of
+a struct. The game would take the 0 as its first element (`xs.push(5)` made
+`[0, 5]`, in game, 2026-12-31), so it is set to `Empty Array` in those rules
+where that could show; not where nothing tells the two apart, or where each
+rule that uses it assigns it first. This is known from the type only: a
+variable declared `Any` gets no such start, and a row that was never made is
+no list either. Give the first a value (`= []`), and make a row before adding
+to it (`rows[2] = []; rows[2].push(5);`). Player variables are set when the player joins (`Player Joined Match`, listed before any rule
 of yours), so the player's own rules, `joined` ones included, see them set,
 and a `joined` rule's writes stay. It runs once per join: for every player
 present when the match starts, and for each player who joins later. A
 player's variables also start at 0. Global rules make their first pass
 before any player is in the match, so a player initialiser sees the
 globals' initialised values, and a global rule that reads players at once
-finds none (in game, 2026-12-07). OverPy input keeps OverPy's own rule, on
+finds none (in game, 2026-12-07). A global rule that waits for a player and
+writes their variables at once can come before the player's start, which then
+replaces what it wrote: `wait_until(all_players().len() > 0, 99);
+all_players().xs.push(5);` loses the 5 in the simulator (the order within that
+tick is not read in game). This holds for every start of a player variable,
+`= []` and that of a list declared without a value alike. Write from a player
+rule, or wait first (`wait(0.1);`). OverPy input keeps OverPy's own rule, on
 `Ongoing - Each Player`.
 
 ## Types
@@ -186,6 +199,10 @@ in a `let`. This goes by the types: a
 group is taken for one player wherever the source calls it `Player`, as in the
 cast `(group as Player).kills = f(..)`, in a variable, parameter, field or
 function result declared `Player`, or in an array whose first element is one.
+
+One element of a row, `gs.rows[i][j] = 5`, cannot be written on several
+players at once (E0550): it goes through a copy of the row, and they would all
+get the first player's. Write it in a loop, `for p in gs { p.rows[i][j] = 5; }`.
 
 ## Expansion with `#[each]`
 
@@ -676,10 +693,13 @@ ps.add(event_player());
   path (`Pool::<Number>::new(3)`), from an argument (`Wrapper::of(x)`
   with `of(v: T)`), or from the type the result is expected to have (a
   `let` with a type, a typed parameter or field). A struct literal takes
-  them from the type it is expected to have, from the `impl` it is
-  written in, or from its fields' values when the source says what they
-  are (a local, a global, a literal); `[]` and the result of a Workshop
-  call say nothing. When no source gives them it is E0540, with the
+  them, in this order, from the type it is expected to have; from its
+  fields' values when the source says what they are (a local, a global, a
+  literal, a function's result, or a list by its first local, parameter or
+  function result); from the `impl` it is written in; and from a list of
+  literals of one type (`[1, 2]`, not `[1, "a"]`) or another generic
+  literal in a field. `[]`, the result of a Workshop call and that of a
+  generic function say nothing. When no source gives them it is E0540, with the
   fix. A method's own receiver gives them to the method.
   Inside the `impl`, `Self::f(..)` and `Self { .. }` are the same
   instance.
@@ -797,7 +817,10 @@ Use one for code that is long or called from many places.
   One rule never overlaps itself for one player: while it waits it is not
   started again. An inlined function (no `#[subroutine]`) has locals of
   its own in each rule that calls it. `start_rule` runs a subroutine
-  beside the rule that starts it, so a call of it can overlap that run.
+  beside the rule that starts it, so a call of it can overlap that run. The
+  started run takes its turn at the subroutine's place in the list of rules:
+  in the same tick if that is after the rule that started it, else in the
+  next (read in game for global rules).
 
   What the game goes on evaluating counts as read during the wait: a
   `wait_until` condition, and the arguments that the re-evaluation option of
@@ -949,9 +972,9 @@ players, arrays, other structs, and any other type.
   by field, because comparing two arrays is not checked in game.
 
   Every packed variable is written whole before anything else, with
-  zeros for a variable declared without a value, so field writes are
-  always within the array. A rule that reads one before the
-  initialisation rule has run reads `Value In Array` of 0, which is
+  zeros, and `Empty Array` for a list, where it is declared without a
+  value, so field writes are always within the array. A rule that reads
+  one before the initialisation rule has run reads `Value In Array` of 0, which is
   not yet checked in game (arrays R6).
 
   It saves Workshop variables (one per struct variable) and costs
@@ -1164,7 +1187,7 @@ reads the current values:
 
 `mod util;` loads `util.ovr` from the same folder. The files of one
 package share one namespace: write `RADIUS`, not `util::RADIUS` (that is
-an error with the fix).
+an error with the fix), and no `use`: that is for packages (E0510).
 
 Packages, a program's dependencies and the standard library, each have
 their own namespace. Their `pub` items are reached by path or imported
@@ -1181,7 +1204,8 @@ rule "r" {
 ```
 
 `pub` marks what other packages may use; inside its own package an item
-is always visible. A local variable hides an item of the same name, and
+is always visible. `use kit::*;` brings in every `pub` item of `kit`; if
+two such lines bring in the same name, the first is meant. A local variable hides an item of the same name, and
 an item hides a package of the same name in paths: with a `struct s`,
 `s::new()` is the struct's (E0510 if the struct has no `new`); give the
 package another name in `overrust.toml` to reach it. See

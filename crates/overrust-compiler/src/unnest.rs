@@ -119,6 +119,11 @@ struct Unnest<'a> {
     pre: Vec<(u16, ExprId)>,
     /// Slot of each value assigned for the statement.
     lifted: FxHashMap<ExprId, u16>,
+    /// What [`Unnest::top`] and [`Unnest::slot`] made of each expression of
+    /// the statement: one that is written twice stays one expression, and
+    /// takes one temporary. One that draws is not kept: it draws at each.
+    tops: FxHashMap<ExprId, ExprId>,
+    slots: FxHashMap<ExprId, ExprId>,
     refused: Option<Refusal>,
     moved: usize,
     /// Also fix a value of a type its place does not take (OverRust
@@ -150,6 +155,8 @@ pub fn unnest(p: &mut Program, diags: &mut Diagnostics, types: bool) -> usize {
         start_peak: 0,
         pre: Vec::new(),
         lifted: FxHashMap::default(),
+        tops: FxHashMap::default(),
+        slots: FxHashMap::default(),
         refused: None,
         moved: 0,
         types,
@@ -269,6 +276,8 @@ fn pair_of(p: &Program, types: bool, slot: Option<Type>, arg: ExprId) -> bool {
     let (true, Some(slot)) = (types, slot) else {
         return false;
     };
+    let sp = overrust_workshop::Special::get();
+    let is = |v| matches!(p.expr(arg), Expr::Value(w, _) if *w == v);
     let literal = matches!(p.expr(arg), Expr::Num(_));
     let ret = match p.expr(arg) {
         // A literal is a `Number` however the program came by it: `(2 + 0)
@@ -277,8 +286,18 @@ fn pair_of(p: &Program, types: bool, slot: Option<Type>, arg: ExprId) -> bool {
         Expr::Value(w, _) => Type::from_catalog(catalog().value(*w).ret),
         _ => return false,
     };
-    (slot == Type::NUMBER && matches!(ret, Type::VECTOR | Type::STRING))
-        || (slot == Type::STRING && literal)
+    match slot {
+        Type::NUMBER => is(sp.null) || matches!(ret, Type::VECTOR | Type::STRING),
+        Type::STRING => literal,
+        Type::VECTOR => {
+            literal
+                || [sp.r#true, sp.r#false, sp.custom_string, sp.string]
+                    .into_iter()
+                    .any(is)
+        }
+        Type::BOOL => ret == Type::VECTOR,
+        _ => false,
+    }
 }
 
 impl Unnest<'_> {
@@ -307,7 +326,15 @@ impl Unnest<'_> {
     /// 2026-12-10: "Encountered a value of an incompatible type"; the probe
     /// of the same day imported `2 + 0`, `Update Every Frame(2)`, a variable
     /// holding 2 and `Custom String("{0}", 2)` there, so only a bare
-    /// literal is moved). Every other pair
+    /// literal is moved). On 2026-12-31 it refused a `Number` literal where a
+    /// `Vector` goes (`Distance Between(0, ..)`), a `Vector` where a `Bool`
+    /// goes (`Not(Vector(0, 0, 1))`) and `Null` where a `Number` goes
+    /// (`Vector(Null, False, 6)`; it named no error at `Vector(True, False, 6)`
+    /// two lines above, so it took that if it reads from the top). Later that
+    /// day, one paste each, it refused `True` and a text as the first position
+    /// of `Distance Between`, and took `Null` there and `True` as the X of
+    /// `Vector`. That other places of the same type refuse the same, and that
+    /// `False` is as `True`, is inferred. Every other pair
     /// is left as written: the game imported a `Vector` or a `String` where
     /// an array goes and a `Number` where a `Bool` goes (verify/render.ow),
     /// and a Bool or an array where a `Number` goes, a Vector through a
@@ -370,6 +397,17 @@ impl Unnest<'_> {
         if !self.needs(e) {
             return e;
         }
+        if let Some(&n) = self.tops.get(&e) {
+            return n;
+        }
+        let n = self.top_anew(e);
+        if !self.info(e).random {
+            self.tops.insert(e, n);
+        }
+        n
+    }
+
+    fn top_anew(&mut self, e: ExprId) -> ExprId {
         match self.p.expr(e).clone() {
             Expr::Value(v, args) => {
                 let lambda = lambda_functions().contains(&v);
@@ -410,6 +448,17 @@ impl Unnest<'_> {
         if !i.has_lambda && !i.bad {
             return e;
         }
+        if let Some(&n) = self.slots.get(&e) {
+            return n;
+        }
+        let n = self.slot_anew(e, i);
+        if !i.random {
+            self.slots.insert(e, n);
+        }
+        n
+    }
+
+    fn slot_anew(&mut self, e: ExprId, i: Info) -> ExprId {
         if !i.free_ctx && !i.random {
             let v = self.top(e);
             // A part with only a type to fix keeps its place, its own
@@ -462,7 +511,9 @@ impl Unnest<'_> {
             self.refuse(Refusal::Local);
             return v;
         }
-        let t = if let Some(&t) = self.lifted.get(&v) {
+        // A random value is drawn at each of its uses.
+        let kept = self.lifted.get(&v).copied();
+        let t = if let Some(t) = kept.filter(|_| !self.info(v).random) {
             t
         } else {
             let Some(&t) = self.free.get(self.used) else {
@@ -484,6 +535,8 @@ impl Unnest<'_> {
         self.used = 0;
         self.pre.clear();
         self.lifted.clear();
+        self.tops.clear();
+        self.slots.clear();
         self.refused = None;
     }
 
@@ -1184,12 +1237,22 @@ mod tests {
 
     #[test]
     fn a_pair_that_is_not_the_refused_one_is_left_in_a_condition() {
-        let lines = ["If(Vector(1, 2, 3));", "	Global.result = 1;", "End;"];
+        let lines = ["If(2);", "	Global.result = 1;", "End;"];
         let mut p = program(&actions(&lines), "");
         let before = text(&p);
         let (d, n) = run(&mut p);
         assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
         assert_eq!(text(&p), before);
+    }
+
+    /// Refused as `Not(Vector(0, 0, 1))` on 2026-12-31.
+    #[test]
+    fn a_vector_as_a_condition_is_assigned_to_a_variable_first() {
+        let lines = ["If(Vector(1, 2, 3));", "	Global.result = 1;", "End;"];
+        let mut p = program(&actions(&lines), "");
+        let (d, n) = run(&mut p);
+        assert!(d.list.is_empty() && n == 1, "{:?}", d.list);
+        assert!(!text(&p).contains("If(Vector("), "{}", text(&p));
     }
 
     #[test]

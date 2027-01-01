@@ -496,16 +496,16 @@ fn each_function_compiles_to_the_text_the_docs_describe() {
     ] {
         assert!(out.contains(&text), "no `{text}` in:\n{out}");
     }
-    // Each reads the count, creates only below the cap, and adopts only
-    // when the count rose by one across the creation.
+    // Each reads the count, creates, and names the text only when the count
+    // rose by one across the creation.
     assert_eq!(out.matches(" = Text Count;").count(), 11, "{out}");
-    assert_eq!(out.matches(" < 128);").count(), 11, "{out}");
     assert_eq!(
-        out.matches("If(Text Count == (Global._tmp").count(),
+        out.matches(" = (Text Count == (Global._tmp").count(),
         11,
         "{out}"
     );
-    assert_eq!(out.matches("= Last Text ID;").count(), 11, "{out}");
+    assert_eq!(out.matches(" ? Last Text ID : Null;").count(), 11, "{out}");
+    assert!(!out.contains("128"), "{out}");
     // The closures are live reads: no copy of `score` or `spot` is kept,
     // and constant options need no variable. The handles pass through
     // shared temporaries.
@@ -560,7 +560,7 @@ rule "Panel" on each_player(team: All, player: All) {
     for text in [
         "Create HUD Text(All Players(All Teams), Custom String(\"Objective\"), Custom String(\"Hold the hill\"), Local Player.hill_time, Left, True, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);",
         "Create HUD Text(Event Player, Custom String(\"You\"), Hero Of(Event Player), Event Player.hill_time, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);",
-        "Create HUD Text(All Players(All Teams), Null, Null, Custom String(\"{0}. {1} {2}\", 2, Sorted Array(All Players(All Teams), 0 - Current Array Element.hill_time)[True], Sorted Array(All Players(All Teams), 0 - Current Array Element.hill_time)[True].hill_time), Right, 11, Color(White), Color(White), Color(Orange), Visible To and String, Default Visibility);",
+        "Create HUD Text(All Players(All Teams), Null, Null, Custom String(\"{0}. {1} {2}\", 2, Sorted Array(All Players(All Teams), 0 - Current Array Element.hill_time)[True], First Of(Mapped Array(Array(Sorted Array(All Players(All Teams), 0 - Current Array Element.hill_time)[True]), Current Array Element.hill_time))), Right, 11, Color(White), Color(White), Color(Orange), Visible To and String, Default Visibility);",
     ] {
         assert!(
             out.contains(text),
@@ -569,7 +569,7 @@ rule "Panel" on each_player(team: All, player: All) {
         );
     }
     // The two ids kept; `let _` keeps none.
-    assert_eq!(out.matches("= Last Text ID;").count(), 2, "{out}");
+    assert_eq!(out.matches("Last Text ID").count(), 2, "{out}");
 }
 
 #[test]

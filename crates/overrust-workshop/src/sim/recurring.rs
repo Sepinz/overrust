@@ -49,9 +49,8 @@
 //! would otherwise answer anew every tick, which no viewer sees).
 //!
 //! Performance: an entity whose re-evaluated arguments contain nothing
-//! whose work varies with the data (`If-Then-Else`, the array lambdas,
-//! and the array searches that stop at a match) does the same work every
-//! tick, so it is evaluated once and that work reused. One whose every
+//! whose work varies with the data (the array lambdas, and the array
+//! searches that stop at a match) does the same work every tick, so it is evaluated once and that work reused. One whose every
 //! such choice depends only on constants, variables, its event player,
 //! `Local Player` and the roster (who is in the match, their teams,
 //! slots, heroes and lives) does the same work while none of those has
@@ -221,8 +220,7 @@ fn fixed_count(prog: &Program, ops: &[Op], e: ExprId) -> bool {
             let lazy = matches!(
                 ops.get(usize::from(v.0)),
                 Some(
-                    Op::IfThenElse
-                        | Op::Filtered
+                    Op::Filtered
                         | Op::Mapped
                         | Op::Sorted
                         | Op::ForAll
@@ -240,18 +238,12 @@ fn fixed_count(prog: &Program, ops: &[Op], e: ExprId) -> bool {
 }
 
 /// Whether evaluating `e` does the same work as long as the variables it
-/// adds to `reads` keep their values: every choice it makes (an
-/// `If-Then-Else`'s condition, an array lambda's array and body, an array
-/// search) is a function of constants, variables and its event player.
+/// adds to `reads` keep their values: every choice it makes (an array
+/// lambda's array and body, an array search) is a function of constants,
+/// variables and its event player.
 fn work_by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
     match prog.expr(e) {
         Expr::Value(v, args) => match ops.get(usize::from(v.0)) {
-            Some(Op::IfThenElse) => {
-                args.len() == 3
-                    && by_vars(prog, ops, args[0], reads)
-                    && work_by_vars(prog, ops, args[1], reads)
-                    && work_by_vars(prog, ops, args[2], reads)
-            }
             Some(
                 Op::Filtered
                 | Op::Mapped
@@ -642,13 +634,13 @@ mod tests {
 
     #[test]
     fn only_what_a_choice_reads_keys_a_reused_count() {
-        // The branch taken reads `a`; the text in it reads `b`, written
-        // every tick: the count does not follow `b`, so its writes do not
-        // end the reuse (debug builds check every reuse).
+        // The length of the list mapped is `a`; the text reads `b` too,
+        // written every tick: the count does not follow `b`, so its writes
+        // do not end the reuse (debug builds check every reuse).
         let src = r#"variables { global: 0: a 1: b }
 rule("make") { event { Ongoing - Global; } actions {
     Global.a = 20;
-    Create HUD Text(All Players(All Teams), If-Then-Else(Global.a > 10, Custom String("{0}", Global.b), 0), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+    Create HUD Text(All Players(All Teams), Custom String("{0} {1}", Global.b, Mapped Array(Array Slice(Array(1, 2), 0, Global.a), 5)), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
 } }
 rule("other") { event { Ongoing - Global; } actions { Wait(0.016, Ignore Condition); Global.b += 1; Loop; } }
 "#;

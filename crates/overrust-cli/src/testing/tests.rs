@@ -1,5 +1,6 @@
 use super::*;
 use overrust_compiler::compile_str;
+use overrust_compiler::goal::Goal;
 
 const RUN: RunOptions = RunOptions {
     filter: None,
@@ -17,7 +18,7 @@ fn results(src: &str, o: RunOptions) -> (String, String, bool) {
         Ok(compile_str("t.ovr", src, opts))
     });
     (
-        human(&ran, c.tests.len()),
+        human(&ran, c.tests.len(), o.strict),
         json_lines(&ran, c.tests.len()),
         all_passed(&ran),
     )
@@ -465,11 +466,11 @@ fn the_streaks_example_passes_its_tests() {
 #[test]
 fn several_events_of_one_kind_each_run_the_rule() {
     // One kill action, three final blows for the same killer: a rule
-    // that does not wait runs for each, one tick apart.
+    // that does not wait runs for each, all in the next tick.
     passes(
-        "global blows: Number = 0;\n\
-         rule \"blow\" on final_blow { blows += 1; }\n\
-         #[test]\nfn three() {\n    let a = players_in_slot(0, Team::Team1);\n    kill(remove_from_array(all_players(), a), a);\n    wait(0.2);\n    assert_eq(blows, 3);\n}\n",
+        "global blows: Number = 0;\nglobal first_at: Number = 0;\nglobal last_at: Number = 0;\n\
+         rule \"blow\" on final_blow { blows += 1; last_at = total_time_elapsed(); if blows == 1 { first_at = last_at; } }\n\
+         #[test]\nfn three() {\n    let a = players_in_slot(0, Team::Team1);\n    kill(remove_from_array(all_players(), a), a);\n    wait(0.2);\n    assert_eq(blows, 3);\n    assert_eq(first_at, last_at);\n}\n",
     );
 }
 
@@ -588,6 +589,21 @@ fn tests_read_what_texts_and_effects_show() {
     passes(SHOWN);
 }
 
+/// The branch not taken asks for the text it is in: evaluated for its work,
+/// it would ask again without end.
+#[test]
+fn a_text_may_ask_for_itself_in_a_branch_not_taken() {
+    passes(
+        "global own: Any;\nglobal go: Bool;\n\
+         #[test(players: 1)]\nfn asks() {\n\
+             create_hud_text(all_players(), if go { shown_string(own, host_player()) } else { \"off\" }, null, null, HudLocation::Left, 0, Color::White, Color::White, Color::White, HudReevaluation::VisibleToAndString);\n\
+             own = last_text_id();\n\
+             wait(0.1);\n\
+             assert_eq(shown_string(own, host_player()), \"off\");\n\
+         }\n",
+    );
+}
+
 #[test]
 fn a_shown_value_is_for_tests_only() {
     let src =
@@ -664,24 +680,36 @@ fn strict(src: &str) -> (String, bool) {
 }
 
 #[test]
-fn strict_fails_a_test_whose_verdict_changes_with_the_rule_order() {
-    let src = format!(
-        "{ORDER}#[test]\nfn listed() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert_eq(b, 0);\n}}\n"
-    );
-    passes(&src);
-    let (r, ok) = strict(&src);
-    assert!(!ok, "{r}");
+fn a_plain_run_says_that_strict_may_fail_only_what_it_can_settle() {
+    // When the game sees the time pass is doubtful, and changes no verdict.
+    let time = "global a: Number = 0;\nrule \"late\" when total_time_elapsed() > 2 { a = 5; }\n\
+        #[test]\nfn either() { wait(3); assert_eq(a, 5); }\n";
+    let (r, ok) = report(time, None);
+    assert!(ok && r.contains("cond.volatile"), "{r}");
     assert!(
-        r.contains("fails when player rules run before global rules"),
+        r.contains("`overrust test --fidelity strict` may fail it"),
+        "{r}"
+    );
+    // Strict passes it, and does not say that it fails.
+    let (r, ok) = strict(time);
+    assert!(ok, "{r}");
+    assert!(!r.contains("--fidelity strict"), "{r}");
+    // No alternative schedule settles this one.
+    let (r, _) = report(NEAR, None);
+    assert!(
+        r.contains("`overrust test --fidelity strict` fails it"),
         "{r}"
     );
 }
 
+/// The order of player and global rules was read in game: the player rule
+/// runs first, and strict has no other order to try.
 #[test]
-fn strict_passes_a_test_that_holds_in_either_rule_order() {
+fn a_player_rule_runs_before_a_global_rule_started_with_it() {
     let src = format!(
-        "{ORDER}#[test]\nfn either() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert(b == 0 || b == 5);\n}}\n"
+        "{ORDER}#[test]\nfn order() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert_eq(b, 5);\n}}\n"
     );
+    passes(&src);
     let (r, ok) = strict(&src);
     assert!(ok, "{r}");
     // It still says what it relied on.
@@ -749,14 +777,17 @@ fn a_test_shares_nothing_with_the_mode() {
 
 /// Round 5: a function declared `-> [Bool]` over an `[Any]` made the
 /// test's build fold `!slots[2]` in the mode, and the test passed against
-/// a mode that is not the one shipped (there `runs` stays 0).
+/// a mode that is not the one shipped. A list counts as true by its first
+/// element (e25.ow T4), so `runs` stays 0; a folded `!!slots[1]` would be 5,
+/// where the mode that ships has True, 1 as a number.
 #[test]
 fn a_test_sees_the_mode_that_ships() {
     let src = "global slots: [Any];\nglobal shown: Any;\nglobal runs: Number;\n\
         fn flags() -> [Bool] { return slots; }\n\
-        rule \"fill\" { slots = [0, 5, [0]]; wait(1); shown = !!slots[1]; }\n\
+        rule \"fill\" { slots = [0, 5, [5]]; wait(1); shown = !!slots[1]; }\n\
         rule \"when empty\" when !slots[2] { runs += 1; }\n\
-        #[test(seconds: 5)] fn t() { let _q = !flags()[2]; wait(3); assert_eq(runs, 0); }\n";
+        #[test(seconds: 5)] fn t() { let _q = !flags()[2]; let _p = !!flags()[1]; wait(3); assert_eq(runs, 0); \
+        assert_eq((shown as Number) + 0, 1); }\n";
     passes(src);
 }
 
@@ -771,7 +802,7 @@ fn a_build_that_changes_the_mode_is_not_run() {
         b.output = Some(out.replace("Global.score = 6;", "Global.score = 7;"));
         Ok((b, sm))
     });
-    let h = human(&ran, c.tests.len());
+    let h = human(&ran, c.tests.len(), false);
     assert!(!all_passed(&ran), "{h}");
     assert!(
         h.contains("not run: in this test's build, rule 1 of the mode"),
@@ -784,7 +815,7 @@ fn passes_with(src: &str, opts: Options) {
     let (c, _) = compile_str("t.ovr", src, opts);
     assert!(c.output.is_some(), "{:?}", c.diags.list);
     let ran = run_all(&c, &RUN, opts, &|o| Ok(compile_str("t.ovr", src, o)));
-    assert!(all_passed(&ran), "{}", human(&ran, c.tests.len()));
+    assert!(all_passed(&ran), "{}", human(&ran, c.tests.len(), false));
 }
 
 /// Round 6 (R6-1): a test's build keeps the Inspector on, so with
@@ -982,4 +1013,152 @@ fn strict_fails_a_test_that_moves_a_player_to_another_team() {
     let (r, ok) = strict(src);
     assert!(!ok, "{r}");
     assert!(r.contains("(world.move-to-team)"), "{r}");
+}
+
+/// Statements the size goal shares between places are told of the place
+/// that ran, not of the first.
+#[test]
+fn a_failure_names_the_place_that_ran_shared_statements() {
+    let body = "    hits += 1;
+    hits = hits * 3 + b;
+    b = hits + a * 7;
+    big_message(all_players(), format!(\"hits {} and {}\", hits, b));
+    a = 0;
+}
+";
+    let src = format!(
+        "global hits: Number = 0;
+global b: Number = 0;
+global a: Number = 0;
+rule \"First\" when (a == 1) {{
+{body}rule \"Second\" when (b == 1) {{
+    wait(0.1);
+{body}#[test]
+fn second() {{
+    b = 1;
+    wait(1);
+    assert(hits == 0);
+}}
+#[test]
+fn first() {{
+    a = 1;
+    wait(1);
+    assert(hits == 0);
+}}
+"
+    );
+    let line = |nth: usize| {
+        let at = src.match_indices("big_message").nth(nth).unwrap().0;
+        src[..at].matches('\n').count() + 1
+    };
+    for goal in [Goal::Balanced, Goal::Size] {
+        let opts = Options {
+            goal,
+            ..Options::default()
+        };
+        let (c, _) = compile_str("t.ovr", &src, opts);
+        let text = c.output.as_deref().unwrap();
+        assert_eq!(text.contains("rule(\"_outline"), goal == Goal::Size);
+        let ran = run_all(&c, &RUN, opts, &|o| Ok(compile_str("t.ovr", &src, o)));
+        for (t, nth) in [("second", 1), ("first", 0)] {
+            let r = ran.iter().find(|r| r.test.name == t).unwrap();
+            let Verdict::Failed { trace, .. } = &r.verdict else {
+                panic!("{t} passed");
+            };
+            let want = format!("[t.ovr:{}]", line(nth));
+            assert!(
+                trace.last().unwrap().ends_with(&want),
+                "{t}: {trace:?}, {want}"
+            );
+        }
+    }
+}
+
+/// So is the place where the run stops.
+#[test]
+fn a_stop_in_shared_statements_names_the_place_that_ran() {
+    let body = "    hits += 1;
+    n = hits * 3 + b;
+    while n < 1000000000 {
+        n += hits * 0;
+        hits = hits + n * 0;
+        b = b + n * 0 + hits * 0;
+    }
+    a = 0;
+}
+";
+    let src = format!(
+        "global hits: Number = 0;
+global b: Number = 0;
+global a: Number = 0;
+global n: Number = 0;
+rule \"First\" when (a == 1) {{
+{body}rule \"Second\" when (b == 1) {{
+    wait(0.1);
+{body}#[test]
+fn second() {{
+    b = 1;
+    wait(1);
+}}
+#[test]
+fn first() {{
+    a = 1;
+    wait(1);
+}}
+"
+    );
+    let second = src[..src.find("rule \"Second\"").unwrap()].lines().count() as u32;
+    let opts = Options {
+        goal: Goal::Size,
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", &src, opts);
+    assert!(c.output.as_deref().unwrap().contains("rule(\"_outline"));
+    let ran = run_all(&c, &RUN, opts, &|o| Ok(compile_str("t.ovr", &src, o)));
+    for r in &ran {
+        let Verdict::Failed { at: Some(at), .. } = &r.verdict else {
+            panic!("{:?}", r.verdict);
+        };
+        assert_eq!(at.line > second, r.test.name == "second", "{at:?}");
+    }
+}
+
+/// So where the size goal makes a function a subroutine, whose body is
+/// then a place of its own: a build with debug information does not.
+#[test]
+fn a_failure_in_a_function_made_a_subroutine_names_the_place_that_ran() {
+    let show = "    big_message(all_players(), format!(\"b1 {}\", h));\n";
+    let src = format!(
+        "global g: Number = 0;
+global h: Number = 0;
+global go: Number = 0;
+fn help() {{
+{show}}}
+rule \"r1\" when go == 1 {{
+    if g > 3 {{
+    }}
+    help();
+{show}}}
+rule \"r5\" when go == 5 {{
+    help();
+}}
+#[test]
+fn five() {{
+    go = 5;
+    wait(0.2);
+    assert(g < -5);
+}}
+"
+    );
+    let opts = Options {
+        goal: Goal::Size,
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", &src, opts);
+    let ran = run_all(&c, &RUN, opts, &|o| Ok(compile_str("t.ovr", &src, o)));
+    let Verdict::Failed { trace, .. } = &ran[0].verdict else {
+        panic!("passed");
+    };
+    let last = trace.last().unwrap();
+    assert!(last.contains("[t.ovr:5"), "{last}");
 }

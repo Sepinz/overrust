@@ -66,9 +66,8 @@ banner = Hud::create(|| create_hud_text(visible_to: all_players(), header: "Hill
 There is no `adopt()` for texts. At the text cap the game creates nothing
 and **keeps the previous Last Text ID** (measured, L1), which names another
 feature's live text: a handle that adopted it would destroy that text
-later, or a pool would keep it. `create` runs the action only while the
-text pool has room (`Text Count` below `TEXT_CAP`), and names the new text
-only if `Text Count` rose by exactly one; otherwise the handle is none. It
+later, or a pool would keep it. `create` runs the action and names the new
+text only if `Text Count` rose by exactly one; otherwise the handle is none. It
 compares counts, never ids, so it does not depend on whether the game
 reuses ids (not measured). The closure must be one action that creates
 one text and nothing else: no wait, and no action that can run another
@@ -88,8 +87,10 @@ simulator, which never interleaves rules there, "rose by exactly one" and
 library keeps the exact check; whether the game ever interleaves there is
 in-game row P7 (e) (verify/lib), which settles it.
 `checked_text(make)` is the same check returning the bare id, for code
-outside the handle types. It costs 23 elements and two shared temporaries
-more than a create followed by a bare `Last Text ID`.
+outside the handle types. It costs 11 elements, one action and a shared
+temporary more than a create followed by a bare `Last Text ID`. Until
+2026-12-26 it also asked first whether the pool had room, which the count's
+rise already answers.
 
 `destroy()` destroys and sets the handle to none, and issues no destroy
 for a handle that is already none (the game ignores a destroy of a Null
@@ -120,6 +121,9 @@ one call, so no wrong kind and no wait can come between:
 | `Fx::at(kind, position, radius, color)` | an effect for everyone that stays where it is made (nothing re-read) |
 | `Fx::beam(kind, start, end, color)` | a beam for everyone; both ends re-read |
 | `Marker::over(icon, target, color)` | an icon for everyone, shown off screen; position re-read |
+| `Fx::follow_live(kind, target, radius, color)` | `follow` with `radius` and `color` as closures, re-read too |
+| `Fx::beam_live(kind, start, end, color)` | `beam` with `color` as a closure, re-read too |
+| `Marker::over_live(icon, target, color)` | `over` with `color` as a closure, re-read too |
 
 The shortcuts take `kind` first and `color` last; `Fx::effect` keeps the
 catalog's order, so it reads like the `create_effect` it replaces.
@@ -151,6 +155,21 @@ A closure that returns a player held in a local from `players_in_slot`
 is refused where the catalog wants a position (its type is "Player or
 [Player]"); `|| event_player()` and `|| host_player()` are accepted.
 
+**A colour that changes** needs a `_live` helper: `Fx::follow(..,
+owner_color(owner))` keeps the colour of the moment it was made, in a
+variable of its own.
+
+```rust
+ring = Fx::follow_live(Effect::Ring, || hill_pos, || 5, || owner_color(owner));
+```
+
+It compiles to the creating action a mode would write by hand, with the
+reevaluation that includes the colour. In the simulator's model that costs
+server work each time what the closures read changes, so use the plain
+helper where the colour is fixed. That the shown colour follows is the
+option's name (`Visible To Position Radius and Color`), not one of our
+in-game readings.
+
 At the entity cap the helpers give none, as `adopt()` does.
 
 **`exists()` is not "alive".** `Marker::exists()` is the game's `Entity
@@ -180,8 +199,15 @@ site of one pool should pass the same `max`.
 | `pool.holds(owner)` | whether it keeps a handle for `owner` |
 | `pool.raw_at(i)`, `pool.raw_of(owner)` | the bare id of the `i`th handle kept, or of `owner`'s first; null if there is none. For tests, which read what it shows (`shown_string` and its kin, docs/testing.md); stale after any destroy, like `raw()` |
 
-One pool holds one kind. An owner of `null` is the supported form for an
-entity that belongs to no player: appending Null to an array adds an
+One pool holds one kind. For entities that belong to no player, such as the
+rings and labels of a map, use a `Group<H>`: `add(h)`, `clear()`, `len()`
+and `raw_at(i)`, in one variable. It has no limit of its own, so ask
+`entities_fit` or `texts_fit` before making a set. Five groups in place of
+five pools took 66 elements, 5 global variables and 31 actions less in a
+copy of `examples/flagship`.
+
+A pool takes an owner of `null` as well, for a few such entities among
+owned ones: appending Null to an array adds an
 element (measured, v09 A27, 2026-12-12), so the ids and the owners stay in
 line, and `release_gone()` never sweeps a Null owner; `release(null)`,
 `recycle_oldest()` and `clear()` do destroy it. Do not pass

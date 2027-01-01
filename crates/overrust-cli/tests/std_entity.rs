@@ -252,6 +252,18 @@ fn a_wrong_option_type_in_a_shape_helper_is_refused() {
             "found `IconReevaluation`",
         ),
         (
+            "f = Fx::follow_live(BeamEffect::GoodBeam, || host_player(), || 1, || Color::Red);",
+            "found `BeamEffect`",
+        ),
+        (
+            "f = Fx::beam_live(Effect::Ring, || vector(0, 0, 0), || vector(0, 1, 0), || Color::Red);",
+            "found `Effect`",
+        ),
+        (
+            "m = Marker::over_live(Effect::Ring, || vector(0, 0, 0), || Color::Red);",
+            "found `Effect`",
+        ),
+        (
             "f = Fx::follow(Effect::GoodAura, || host_player(), 1, Color::Red);",
             "",
         ),
@@ -268,6 +280,44 @@ fn a_wrong_option_type_in_a_shape_helper_is_refused() {
             );
         }
     }
+}
+
+/// The `_live` helpers read the colour (and the radius) again: the closure's
+/// text stands in the action, no variable holds it, and the reevaluation
+/// includes the colour.
+#[test]
+fn a_live_shape_helper_keeps_its_colour_expression_in_the_action() {
+    let src = "use std::entity::{Fx, Marker};\n\
+               global owner: Number;\nglobal size: Number = 4;\nglobal spot: Vector;\n\
+               global r: Fx;\nglobal b: Fx;\nglobal m: Marker;\n\
+               fn tint() -> Color {\n    if owner == 1 { Color::Red } else { Color::Blue }\n}\n\
+               rule \"x\" {\n    \
+               r = Fx::follow_live(Effect::Ring, || spot, || size, || tint());\n    \
+               b = Fx::beam_live(BeamEffect::GoodBeam, || spot, || vector(0, 5, 0), || tint());\n    \
+               m = Marker::over_live(Icon::Flag, || spot, || tint());\n}\n";
+    let p = std::env::temp_dir().join(format!(
+        "overrust-std-entity-live-{}.ovr",
+        std::process::id()
+    ));
+    std::fs::write(&p, src).unwrap();
+    let o = Command::new(EXE).arg("compile").arg(&p).output().unwrap();
+    let _ = std::fs::remove_file(&p);
+    let out = String::from_utf8_lossy(&o.stdout);
+    let tint = "(Global.owner == 1) ? Color(Red) : Color(Blue)";
+    for want in [
+        format!(
+            "Create Effect(All Players(All Teams), Ring, {tint}, Global.spot, Global.size, Visible To Position Radius and Color);"
+        ),
+        format!(
+            "Create Beam Effect(All Players(All Teams), Good Beam, Global.spot, Vector(0, 5, 0), {tint}, Visible To Position Radius and Color);"
+        ),
+        format!(
+            "Create Icon(All Players(All Teams), Global.spot, Flag, Visible To Position and Color, {tint}, True);"
+        ),
+    ] {
+        assert!(out.contains(&want), "no `{want}` in:\n{out}");
+    }
+    assert!(!out.contains("_tmp"), "{out}");
 }
 
 #[test]

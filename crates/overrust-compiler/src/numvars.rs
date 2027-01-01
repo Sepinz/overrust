@@ -25,6 +25,7 @@
 
 use overrust_catalog::{BaseTy, catalog};
 use overrust_workshop::Special;
+use overrust_workshop::graph::Memo;
 use overrust_workshop::ir::{Expr, ExprId, Program, Stmt, VarScope};
 use std::sync::OnceLock;
 
@@ -147,19 +148,34 @@ impl NumVars {
 
 /// Whether `e` is a number, if the global variables `var` accepts are.
 fn number(p: &Program, e: ExprId, var: &mut dyn FnMut(u16) -> bool) -> bool {
+    number_in(p, e, var, &mut Memo::default())
+}
+
+fn number_in(
+    p: &Program,
+    e: ExprId,
+    var: &mut dyn FnMut(u16) -> bool,
+    been: &mut Memo<ExprId>,
+) -> bool {
+    // One that is not ended the walk.
+    if !been.enter(e) {
+        return true;
+    }
     match p.expr(e) {
         Expr::Num(_) => true,
         Expr::Global(v) => var(v.0),
         Expr::Value(v, args) => match kinds()[usize::from(v.0)] {
             Kind::Other => false,
             Kind::Count => true,
-            Kind::Arithmetic => args.iter().all(|&x| number(p, x, var)),
-            Kind::Choice => args.len() == 3 && args[1..].iter().all(|&x| number(p, x, var)),
+            Kind::Arithmetic => args.iter().all(|&x| number_in(p, x, var, been)),
+            Kind::Choice => {
+                args.len() == 3 && args[1..].iter().all(|&x| number_in(p, x, var, been))
+            }
             Kind::Computed => {
                 let params = &catalog().value(*v).params;
                 args.iter().zip(params).all(|(&x, param)| {
                     let literal_01 = matches!(p.expr(x), Expr::Num(n) if *n == 0.0 || *n == 1.0);
-                    param.ty.base != BaseTy::Number || (!literal_01 && number(p, x, var))
+                    param.ty.base != BaseTy::Number || (!literal_01 && number_in(p, x, var, been))
                 })
             }
         },

@@ -143,7 +143,9 @@ pub struct Report {
 impl Report {
     /// What the rows' own elements add up to.
     pub fn attributed(&self) -> u32 {
-        self.rows.iter().map(|r| r.own).sum()
+        self.rows
+            .iter()
+            .fold(0, |n, r| u32::saturating_add(n, r.own))
     }
 }
 
@@ -272,7 +274,7 @@ pub fn by_function(c: &Compilation, sm: &SourceMap) -> Option<Report> {
     let index = LineIndex::new(text);
     let counter = Counter::new(&p);
     let mut glue = Glue::default();
-    let mut counted = 0;
+    let mut counted = 0u32;
     // The row of the first frame of a statement's origin chain, and the
     // rows of the whole chain.
     let chain_rows = |src| -> Vec<Option<usize>> {
@@ -297,34 +299,34 @@ pub fn by_function(c: &Compilation, sm: &SourceMap) -> Option<Report> {
             .conditions
             .iter()
             .map(|&cond| counter.condition(cond))
-            .sum::<u32>();
-        counted += head;
+            .fold(0, u32::saturating_add);
+        counted = counted.saturating_add(head);
         let home = home_of(k);
         match home {
             Some(row) => {
-                rows[row].own += head;
-                rows[row].total += head;
+                rows[row].own = rows[row].own.saturating_add(head);
+                rows[row].total = rows[row].total.saturating_add(head);
             }
-            None => glue.generated += head,
+            None => glue.generated = glue.generated.saturating_add(head),
         }
         let whole = outlined.get(&k).copied();
         counter.by_statement(r, &mut |src, n| {
-            counted += n;
+            counted = counted.saturating_add(n);
             if let Some(row) = whole {
-                rows[row].own += n;
-                rows[row].total += n;
+                rows[row].own = rows[row].own.saturating_add(n);
+                rows[row].total = rows[row].total.saturating_add(n);
                 return;
             }
             let chain = chain_rows(src);
             let Some(&first) = chain.first() else {
-                glue.generated += n;
+                glue.generated = glue.generated.saturating_add(n);
                 return;
             };
             let Some(own) = first else {
-                glue.other_items += n;
+                glue.other_items = glue.other_items.saturating_add(n);
                 return;
             };
-            rows[own].own += n;
+            rows[own].own = rows[own].own.saturating_add(n);
             let mut seen = vec![own];
             for row in chain.iter().skip(1).flatten() {
                 if !seen.contains(row) {
@@ -332,7 +334,7 @@ pub fn by_function(c: &Compilation, sm: &SourceMap) -> Option<Report> {
                 }
             }
             for row in seen {
-                rows[row].total += n;
+                rows[row].total = rows[row].total.saturating_add(n);
             }
         });
     }

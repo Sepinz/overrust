@@ -1,0 +1,84 @@
+//! std::modifiers: several effects on one setting.
+use std::modifiers::Stack;
+use std::timer::Countdown;
+
+const BOOST: Number = 0;
+const SLOW: Number = 1;
+const ROOT: Number = 3;
+
+global all: Stack;
+player speed: Stack;
+player slowed: Countdown;
+player set_to: Number = 100;
+
+rule "Slow ends" on each_player when speed.of(SLOW) < 100 && slowed.is_done() {
+    speed.clear(SLOW);
+    set_to = speed.percent();
+}
+
+#[test]
+fn effects_multiply_and_end_apart() {
+    assert_eq(all.percent(), 100, "nothing in effect");
+    assert_eq(all.of(SLOW), 100);
+    all.set(BOOST, 150);
+    all.set(SLOW, 50);
+    assert_eq(all.percent(), 75);
+    all.clear(SLOW);
+    assert_eq(all.percent(), 150, "the boost stays");
+    all.clear_all();
+    assert_eq(all.percent(), 100);
+}
+
+#[test]
+fn the_same_effect_again_replaces_it() {
+    all.set(BOOST, 150);
+    all.set(BOOST, 150);
+    assert_eq(all.percent(), 150, "not twice");
+    all.set(BOOST, 120);
+    assert_eq(all.percent(), 120);
+}
+
+#[test]
+fn a_gap_in_the_numbers_changes_nothing() {
+    all.set(ROOT, 50);
+    assert_eq(all.of(2), 100);
+    assert_eq(all.percent(), 50);
+}
+
+#[test]
+fn zero_comes_back() {
+    all.set(BOOST, 150);
+    all.set(ROOT, 0);
+    assert_eq(all.percent(), 0);
+    all.clear(ROOT);
+    assert_eq(all.percent(), 150, "a product alone would have lost it");
+    all.set(ROOT, -20);
+    assert_eq(all.of(ROOT), 0, "never below 0");
+    assert_eq(all.percent(), 0);
+}
+
+#[test(players: 2)]
+fn each_player_has_their_own() {
+    let one = players_in_slot(0, Team::Team1) as Player;
+    let two = players_in_slot(0, Team::Team2) as Player;
+    one.speed.set(SLOW, 50);
+    assert_eq(one.speed.percent(), 50);
+    assert_eq(two.speed.percent(), 100);
+}
+
+#[test]
+fn a_renewed_slow_lasts_longer_and_ends_once() {
+    let one = players_in_slot(0, Team::Team1) as Player;
+    one.speed.set(BOOST, 150);
+    one.slowed.start(2);
+    one.speed.set(SLOW, 50);
+    one.set_to = one.speed.percent();
+    wait(1.5);
+    one.slowed.start(2);
+    one.speed.set(SLOW, 50);
+    one.set_to = one.speed.percent();
+    wait(1.5);
+    assert_eq(one.set_to, 75, "renewed, not doubled");
+    wait(1);
+    assert_eq(one.set_to, 150, "the slow ended, the boost stayed");
+}

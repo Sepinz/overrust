@@ -34,6 +34,7 @@
 //! 2026-12-12). This third model has a cost for each kind.
 
 use crate::count::Counter;
+use crate::graph::Memo;
 use crate::ir::{Expr, ExprId, Program, Rule, Stmt};
 
 /// The game refuses a rule of this size (in the game's KB) or more. Read
@@ -122,25 +123,50 @@ impl Shape {
     }
 
     fn expr(&mut self, p: &Program, id: ExprId) {
+        *self = self.plus(&Shape::within(p, id, &mut Memo::default()));
+    }
+
+    /// The shape of one expression; no count goes past `u32::MAX`.
+    fn within(p: &Program, id: ExprId, known: &mut Memo<ExprId, Shape>) -> Shape {
+        if let Some(s) = known.get(id) {
+            return s;
+        }
+        let mut s = Shape::default();
         match p.expr(id) {
-            Expr::Num(_) => self.numbers += 1,
+            Expr::Num(_) => s.numbers = 1,
             Expr::Text(t) => {
-                self.texts += 1;
-                self.text_bytes += u32::try_from(t.len()).unwrap_or(u32::MAX);
+                s.texts = 1;
+                s.text_bytes = u32::try_from(t.len()).unwrap_or(u32::MAX);
             }
             Expr::Value(_, args) => {
-                self.values += 1;
+                s.values = 1;
                 for &a in args.iter() {
-                    self.expr(p, a);
+                    s = s.plus(&Shape::within(p, a, known));
                 }
             }
-            Expr::Literal(..) => self.literals += 1,
-            Expr::VarRef(..) | Expr::SubRef(_) => self.references += 1,
-            Expr::Global(_) => self.globals += 1,
+            Expr::Literal(..) => s.literals = 1,
+            Expr::VarRef(..) | Expr::SubRef(_) => s.references = 1,
+            Expr::Global(_) => s.globals = 1,
             Expr::Player(pl, _) => {
-                self.players += 1;
-                self.expr(p, *pl);
+                s.players = 1;
+                s = s.plus(&Shape::within(p, *pl, known));
             }
+        }
+        known.keep(id, s)
+    }
+
+    fn plus(&self, o: &Shape) -> Shape {
+        Shape {
+            numbers: self.numbers.saturating_add(o.numbers),
+            values: self.values.saturating_add(o.values),
+            literals: self.literals.saturating_add(o.literals),
+            globals: self.globals.saturating_add(o.globals),
+            players: self.players.saturating_add(o.players),
+            references: self.references.saturating_add(o.references),
+            texts: self.texts.saturating_add(o.texts),
+            text_bytes: self.text_bytes.saturating_add(o.text_bytes),
+            comment_bytes: self.comment_bytes.saturating_add(o.comment_bytes),
+            steps: self.steps.saturating_add(o.steps),
         }
     }
 

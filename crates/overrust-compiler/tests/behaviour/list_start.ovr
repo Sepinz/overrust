@@ -1,0 +1,90 @@
+//! A list declared without a value starts empty: as a global, a player
+//! variable, a struct's field, an array of structs and a list of lists, run in
+//! the simulator in every optimisation mode and with every struct packed
+//! (tests/simulate.rs). In game a variable never set is 0, and 5 appended to
+//! it makes [0, 5] (E34, 2026-12-31).
+
+global checks: Number = 0;
+global failures: Number = 0;
+global ran: Number = 0;
+global bad: Number = 0;
+
+const EXPECTED: Number = 12;
+
+struct Bag {
+    items: [Number],
+    last: Number,
+}
+
+global xs: [Number];
+global copied: [Number];
+global whole: [Number];
+global gone: [Number];
+global given: [Number];
+global never: [Number];
+global rows: [[Number]];
+global bag: Bag;
+global bags: [Bag];
+global first_len: Number = whole.len();
+player ys: [Number];
+player own: Bag;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+rule "Global lists" {
+    wait(0.032);
+    xs.push(5);
+    check(xs.len() == 1 && xs[0] == 5, "a global");
+    copied = copied.with(3);
+    check(copied.len() == 1 && copied[0] == 3, "a value made from it");
+    let c = given;
+    given = c.with(4);
+    check(given.len() == 1, "through a copy");
+    check(!whole.contains(0), "it holds no 0");
+    check(first_len == 0, "read by an initial value");
+    gone.remove(0);
+    gone.push(1);
+    check(gone.len() == 1, "after a removal");
+    rows.push([1, 2]);
+    check(!rows.contains(0), "a list of lists");
+    bag.items.push(8);
+    check(bag.items.len() == 1 && bag.items[0] == 8, "a struct's field");
+    check(bag.last == 0, "the other field");
+    bags.push(Bag { items: [1], last: 2 });
+    check(bags.len() == 1 && bags[0].last == 2, "an array of structs");
+    let mut seen = 0;
+    for x in never {
+        seen += 1 + x;
+    }
+    check(seen == 0, "a loop over it");
+}
+
+rule "Players" on each_player(team: All, player: All) {
+    wait(0.032);
+    ys.push(6);
+    own.items.push(7);
+    ran += 1;
+    if ys.len() != 1 || ys[0] != 6 || own.items.len() != 1 || own.items[0] != 7 {
+        bad += 1;
+    }
+}
+
+rule "Players checked" {
+    wait(0.3);
+    check(ran > 0 && bad == 0, "a player's lists");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

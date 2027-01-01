@@ -75,6 +75,10 @@ pub(crate) struct Script {
     pub queue: Vec<Fired>,
     /// Events being delivered this tick.
     pub delivering: Vec<Fired>,
+    /// Whether a player has several events of one kind among them.
+    pub several: bool,
+    /// The rules offered such events this tick, by event and player.
+    pub offered: Vec<(EventId, u8, usize)>,
     /// Players added this tick, whose rule instances are still to be made.
     pub joined: Vec<u8>,
     /// The bot the last `Create Dummy Bot` made, with the count of
@@ -94,27 +98,28 @@ pub(crate) struct Script {
 }
 
 impl Script {
-    /// Moves the queued events to this tick's delivery: one of each
-    /// event per player, since a rule instance starts once per tick. The
-    /// others wait for the next tick, in order, so a rule that does not
-    /// wait runs once for each (a rule still running drops them, check
-    /// T13 of `verify/events.ovr`).
+    /// Moves the queued events to this tick's delivery, in order. A rule
+    /// that does not wait runs once for each of its own (e22.ow E1); one
+    /// still running drops them (check T13 of `verify/events.ovr`). Gives
+    /// whether a player has several of one kind.
     pub(crate) fn next_delivery(&mut self) -> bool {
-        let mut now: Vec<Fired> = Vec::new();
-        let mut later = Vec::new();
-        for f in std::mem::take(&mut self.queue) {
-            if now
+        self.delivering = std::mem::take(&mut self.queue);
+        self.offered.clear();
+        let d = &self.delivering;
+        self.several = d.iter().enumerate().any(|(i, f)| {
+            d[..i]
                 .iter()
-                .any(|d| d.event == f.event && d.player == f.player)
-            {
-                later.push(f);
-            } else {
-                now.push(f);
-            }
-        }
-        self.delivering = now;
-        self.queue = later;
-        !self.queue.is_empty()
+                .any(|e| e.event == f.event && e.player == f.player)
+        });
+        self.several
+    }
+
+    /// Notes that `rule` takes the several events `event` of player `k`;
+    /// gives whether another rule took them before it this tick.
+    pub(crate) fn offer(&mut self, event: EventId, k: u8, rule: usize) -> bool {
+        let shared = (self.offered.iter()).any(|&(e, p, r)| e == event && p == k && r != rule);
+        self.offered.push((event, k, rule));
+        shared
     }
 }
 
@@ -399,21 +404,23 @@ where
         });
     }
 
-    /// The event `event` of player `k` delivered this tick to rule `rule`,
-    /// if any. A leave that only unfiltered rules see is not delivered to
+    /// The `nth` event `event` of player `k` delivered this tick to rule
+    /// `rule`, from 0, if there is one. A leave that only unfiltered rules see is not delivered to
     /// a rule with a team, slot or hero filter.
     pub(crate) fn delivered(
         &self,
         event: EventId,
         k: Option<u8>,
         rule: usize,
+        nth: usize,
     ) -> Option<EventData> {
         let k = k?;
         let f = self
             .script
             .delivering
             .iter()
-            .find(|f| f.event == event && f.player == k)?;
+            .filter(|f| f.event == event && f.player == k)
+            .nth(nth)?;
         if f.unfiltered_only
             && let crate::ir::EventHeader::Player { team, player, .. } =
                 &self.prog.rules[rule].event
@@ -658,8 +665,10 @@ where
         }
         self.world.push(SimPlayer::new(slot, team, hero, pos));
         self.respawn_at.push(None);
-        self.respawning.push(super::world::Respawning::default());
+        self.respawning
+            .push(super::world::Respawning::after(self.respawn_ticks));
         self.modifiers.push(super::world::Modifiers::default());
+        self.hurt_by_enemy.push(None);
         self.died_now.push(false);
         self.killed.push(false);
         self.killed_now.push(false);
@@ -791,8 +800,10 @@ where
                 Value::num(self.script.team_score.get(t).copied().unwrap_or(0.0))
             }
             Query::IsBot => Value::Bool(who(0).is_some_and(|k| self.script.bot[k])),
+            // The first player of the world who is no bot: no world of
+            // players without a script has any (`bot` is empty there).
             Query::Host => (0..self.world.len())
-                .find(|&k| !self.script.bot[k] && !self.is_gone(k))
+                .find(|&k| !self.script.bot.get(k).copied().unwrap_or(false) && !self.is_gone(k))
                 .map_or(Value::Null, |k| Value::Player(k as u8)),
             // Players of the test world are out in the map.
             Query::InSpawn => Value::Bool(false),

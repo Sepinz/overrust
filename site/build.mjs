@@ -58,6 +58,7 @@ const DOCS = [
     group: 'Start',
     pages: [
       ['docs/getting-started/', 'docs/getting-started.md', 'Getting started'],
+      ['docs/tutorial/', 'docs/tutorial.md', 'Tutorial'],
       ['docs/language/', 'docs/language.md', 'Language guide'],
       ['docs/std/', 'docs/std.md', 'Standard library'],
       ['docs/packages/', 'docs/packages.md', 'Packages'],

@@ -6,6 +6,7 @@ use super::*;
 use crate::defaults::lower_default;
 use overrust_catalog::{BaseTy, Func, Tags, ValueId};
 use overrust_syntax::ast::{Arg, ExprId as AstExpr, ExprKind};
+use overrust_workshop::graph::{Look, any};
 
 /// Method names that map to differently named catalog elements.
 const METHOD_ALIASES: &[(&str, &str)] = &[
@@ -46,7 +47,7 @@ const METHOD_ALIASES: &[(&str, &str)] = &[
 const MAX_ASSERT_MESSAGE: usize = 80;
 
 /// Values whose second argument is evaluated per array element.
-fn is_lambda_value(sp: &Special, v: ValueId) -> bool {
+pub(super) fn is_lambda_value(sp: &Special, v: ValueId) -> bool {
     v == sp.filtered_array
         || v == sp.mapped_array
         || v == sp.sorted_array
@@ -967,26 +968,16 @@ impl<'a> Lowerer<'a> {
     /// a `Current Array Element` or `Current Array Index` that is not inside
     /// a closure of `e`'s own (those read their own element).
     fn reads_enclosing_element(&self, e: ExprId) -> bool {
-        use overrust_workshop::Expr;
-        match self.b.get(e) {
-            Expr::Value(v, args) => {
-                if *v == self.sp.current_array_element || *v == self.sp.current_array_index {
-                    return true;
-                }
-                // The array of a closure value is read here, its closure
-                // (the second argument) in its own element.
-                let own = if is_lambda_value(self.sp, *v) {
-                    1
-                } else {
-                    args.len()
-                };
-                args.iter()
-                    .take(own)
-                    .any(|&a| self.reads_enclosing_element(a))
+        let sp = self.sp;
+        any(&self.b.prog, e, |_, node| match node {
+            Expr::Value(v, _) if [sp.current_array_element, sp.current_array_index].contains(v) => {
+                Look::Found
             }
-            Expr::Player(p, _) => self.reads_enclosing_element(*p),
-            _ => false,
-        }
+            // The array of a closure value is read here, its closure (the
+            // second argument) in its own element.
+            Expr::Value(v, _) if is_lambda_value(sp, *v) => Look::First,
+            _ => Look::Inside,
+        })
     }
 
     /// `Index Of Array Value(rows, row)` on an array of arrays: the position
@@ -2045,7 +2036,7 @@ impl<'a> Lowerer<'a> {
     /// may write, or a computed one, is copied to a local (a call takes
     /// its arguments by value); a constant, or a caller's local the body
     /// cannot write, is used where it is. `&self` reads the receiver in
-    /// place.
+    /// place, but for the computed fields of one made at the call.
     ///
     /// `in_place` reads every leaf where it is (an expression function
     /// whose body runs nothing first). Otherwise, when `pin` is set, a
@@ -2071,7 +2062,20 @@ impl<'a> Lowerer<'a> {
                 .into_iter()
                 .map(|l| match l {
                     Leaf::P(p) => Leaf::P(self.pin_place(name, p)),
-                    v => v,
+                    // A receiver made at the call (`Num { v: n * 2 }.f()`)
+                    // has the value of the call, whatever the body does
+                    // to `n` before it reads the field. A caller's local is
+                    // not the body's to change, nor a closure's (E0533).
+                    Leaf::V(e, _) if self.keeps_value(e) => l,
+                    Leaf::V(e, t) => {
+                        let id = self.new_local(name, t);
+                        self.write_local(id, e);
+                        Leaf::P(super::stmt::Place {
+                            base: super::stmt::PlaceBase::Local(id),
+                            index: None,
+                            ty: t,
+                        })
+                    }
                 })
                 .collect();
         }
@@ -2368,6 +2372,7 @@ impl<'a> Lowerer<'a> {
                 return;
             }
             self.check_element(op, target_ty, vt, self.span_of(args[0].value));
+            self.check_group_row(&n, recv, span);
             let (place, rows) = self.nested_open(&n);
             let lit = self.b.literal(opid, vi);
             let v = self.one_element(op, target_ty, v);

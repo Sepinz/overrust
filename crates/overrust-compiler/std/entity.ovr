@@ -40,11 +40,11 @@ pub trait Handle {
     /// It assumes no live id equals Null, which is not measured (RFC 0001
     /// question 3).
     fn is_none(&self) -> Bool;
-    /// The bare id. For `Pool` and `discard` only: a copy of it is stale
+    /// The bare id. For `Pool`, `Group` and `discard` only: a copy of it is stale
     /// after any destroy, and whether the game can give a destroyed id to
     /// a new entity is not measured (RFC 0001 question 3).
     fn raw(&self) -> Any;
-    /// Destroys a bare id of this kind. For `Pool` and `discard` only.
+    /// Destroys a bare id of this kind. For `Pool`, `Group` and `discard` only.
     fn destroy_id(id: Any);
 }
 
@@ -153,6 +153,42 @@ impl Fx {
         );
         Fx { id: last_created_entity() }
     }
+    /// `follow` with a radius and a colour that are read again too: a ring
+    /// that takes its owner's colour (`|| owner_color(owner)`). Each costs
+    /// server work when what it reads changes; a constant costs none.
+    pub fn follow_live(
+        kind: Any,
+        target: fn() -> Any,
+        radius: fn() -> Number,
+        color: fn() -> Color,
+    ) -> Self {
+        create_effect(
+            visible_to: all_players(),
+            type: kind,
+            color: color(),
+            position: target(),
+            radius: radius(),
+            reevaluation: EffectReevaluation::VisibleToPositionRadiusAndColor,
+        );
+        Fx { id: last_created_entity() }
+    }
+    /// `beam` with a colour that is read again too.
+    pub fn beam_live(
+        kind: Any,
+        start: fn() -> Any,
+        end: fn() -> Any,
+        color: fn() -> Color,
+    ) -> Self {
+        create_beam_effect(
+            visible_to: all_players(),
+            type: kind,
+            start_position: start(),
+            end_position: end(),
+            color: color(),
+            reevaluation: EffectReevaluation::VisibleToPositionRadiusAndColor,
+        );
+        Fx { id: last_created_entity() }
+    }
 }
 
 impl Handle for Fx {
@@ -203,6 +239,19 @@ impl Marker {
         );
         Marker { id: last_created_entity() }
     }
+    /// `over` with a colour that is read again too: an icon that takes its
+    /// owner's colour.
+    pub fn over_live(icon: Any, target: fn() -> Any, color: fn() -> Color) -> Self {
+        create_icon(
+            visible_to: all_players(),
+            position: target(),
+            icon: icon,
+            reevaluation: IconReevaluation::VisibleToPositionAndColor,
+            icon_color: color(),
+            show_when_offscreen: true,
+        );
+        Marker { id: last_created_entity() }
+    }
 }
 
 impl Handle for Marker {
@@ -227,8 +276,8 @@ impl Handle for Marker {
 }
 
 impl Hud {
-    /// Runs `make`, one action that creates a HUD text, if the text pool
-    /// has room, and names the text it made; none when it made none. See
+    /// Runs `make`, one action that creates a HUD text, and
+    /// names the text it made; none when the game refused it. See
     /// `checked_text`, which does the work: there is no `adopt()` for texts,
     /// because at the text cap the game keeps the previous Last Text ID
     /// (L1), which names another, live text.
@@ -259,8 +308,8 @@ impl Handle for Hud {
 }
 
 impl WorldText {
-    /// Runs `make`, one action that creates an in-world text, if the text pool
-    /// has room, and names the text it made; none when it made none (see
+    /// Runs `make`, one action that creates an in-world text, and
+    /// names the text it made; none when the game refused it (see
     /// `checked_text`).
     pub fn create(make: fn()) -> Self {
         WorldText { id: checked_text(make) }
@@ -289,8 +338,8 @@ impl Handle for WorldText {
 }
 
 impl HudBar {
-    /// Runs `make`, one action that creates a progress bar HUD text, if the text pool
-    /// has room, and names the text it made; none when it made none (see
+    /// Runs `make`, one action that creates a progress bar HUD text, and
+    /// names the text it made; none when the game refused it (see
     /// `checked_text`).
     pub fn create(make: fn()) -> Self {
         HudBar { id: checked_text(make) }
@@ -319,8 +368,8 @@ impl Handle for HudBar {
 }
 
 impl WorldBar {
-    /// Runs `make`, one action that creates a progress bar in-world text, if the text pool
-    /// has room, and names the text it made; none when it made none (see
+    /// Runs `make`, one action that creates a progress bar in-world text, and
+    /// names the text it made; none when the game refused it (see
     /// `checked_text`).
     pub fn create(make: fn()) -> Self {
         WorldBar { id: checked_text(make) }
@@ -444,6 +493,57 @@ impl<H: Handle> Pool<H> {
     }
 }
 
+/// Handles of one kind that belong to no player: the rings, icons and
+/// labels of a map, made together and cleared together. One variable where
+/// the mode declares it. For handles a player's death or leaving should
+/// destroy, use a `Pool`.
+///
+/// ```
+/// use std::entity::{Fx, Group};
+/// global rings: Group<Fx> = Group::empty();
+/// global spots: Array<Vector> = [vector(0, 0, 0), vector(9, 0, 0)];
+/// rule "Rings" when is_game_in_progress() {
+///     rings.clear();
+///     for spot in spots {
+///         create_effect(all_players(), Effect::Ring, Color::White, evaluate_once(spot), 5, EffectReevaluation::VisibleTo);
+///         rings.add(Fx::adopt());
+///     }
+/// }
+/// ```
+pub struct Group<H> {
+    ids: Array<Any>,
+}
+
+impl<H: Handle> Group<H> {
+    /// A group with nothing in it.
+    pub fn empty() -> Self {
+        Group { ids: [] }
+    }
+    /// How many handles it keeps.
+    pub fn len(&self) -> Number {
+        self.ids.len()
+    }
+    /// The bare id of the `i`th handle kept (0 first), null past the end.
+    /// For tests, as `Pool`'s.
+    pub fn raw_at(&self, i: Number) -> Any {
+        self.ids[i]
+    }
+    /// Keeps `h` if it names something. There is no limit of its own: ask
+    /// `entities_fit` or `texts_fit` before making a set.
+    pub fn add(&mut self, h: H) {
+        if !h.is_none() {
+            self.ids.push(h.raw());
+        }
+    }
+    /// Destroys and forgets them all, in one tick.
+    pub fn clear(&mut self) {
+        for id in self.ids {
+            H::destroy_id(id);
+        }
+        self.ids = [];
+    }
+}
+
 /// Destroys what `h` names and returns a none handle, for a handle that
 /// is not a variable of this rule (another player's, which cannot take a
 /// `&mut` method): `p.aura = discard(p.aura);`. A none `h` issues no
@@ -479,10 +579,11 @@ pub fn texts_fit(n: Number, reserve: Number) -> Bool {
     text_count() + n <= TEXT_CAP - reserve
 }
 
-/// Runs `make`, which must be one action that creates one text, only when
-/// the text pool has room, and returns the id of the text it made, or
-/// null when it made none. The text handles' `create` calls it; it is
-/// public so that other code that adopts texts can use it too.
+/// Runs `make`, which must be one action that creates one text, and returns
+/// the id of the text it made, or null when it made none. The text handles'
+/// `create` calls it; it is public so that other code that adopts texts can
+/// use it too. At the text cap `make` runs and the game refuses the text
+/// (L1); a mode that would try again and again asks `texts_fit` first.
 ///
 /// It reads `Text Count` before, and calls the creation a success only if
 /// the count is one higher after: the count is measured (pools.ow E1, L1,
@@ -503,14 +604,12 @@ pub fn texts_fit(n: Number, reserve: Number) -> Bool {
 /// and variable assignments, and nothing else.
 pub fn checked_text(make: fn()) -> TextId {
     let before = text_count();
-    let id: TextId = null;
-    if before < TEXT_CAP {
-        make();
-        if text_count() == before + 1 {
-            id = last_text_id();
-        }
+    make();
+    if text_count() == before + 1 {
+        last_text_id()
+    } else {
+        null
     }
-    id
 }
 
 /// A throttle level: calm.

@@ -138,7 +138,7 @@ fn each_player_rules_and_player_variables() {
             Modify Global Variable(a, Append To Array, Event Player);
         } }"#,
     ));
-    assert_eq!(global(&o, "a"), "{Player 2, Player 3}");
+    assert_eq!(global(&o, "a"), "{0, Player 2, Player 3}");
     let p: Vec<String> = o.players.iter().map(|vars| vars[0].1.to_string()).collect();
     assert_eq!(p, ["0", "0", "10", "11"]);
 }
@@ -154,7 +154,12 @@ fn subroutines_share_the_event_player() {
             Modify Global Variable(a, Append To Array, Event Player);
         } }"#,
     ));
-    assert_eq!(global(&o, "a"), "{Player 1, Player 3, Player 1, Player 3}");
+    // Each player's called run, then the started ones at their rule's place
+    // (`sched.start-rule`; not read for player rules).
+    assert_eq!(
+        global(&o, "a"),
+        "{0, Player 1, Player 3, Player 1, Player 3}"
+    );
 }
 
 #[test]
@@ -171,8 +176,7 @@ fn a_loop_without_a_wait_stops_the_run() {
 
 #[test]
 fn a_stop_in_a_resumed_wait_counts_the_tick() {
-    // The loop runs after a wait, so it starts in the resume phase
-    // (`Order::ResumedFirst`): the stopping tick's actions are its peak.
+    // The stopping tick's actions are its peak.
     let o = run(&prog(
         r#"rule("spin") { event { Ongoing - Global; } actions {
             Wait(0.1, Ignore Condition);
@@ -591,8 +595,7 @@ fn unmeasured_arithmetic_is_reported() {
             Global.b = Array(Add(Array(5), 1));
         } }"#,
     ));
-    // The simulator's choices: truncated modulo, an array is its first
-    // element. The game's arcsine of 2 is 89.99982, shown 90.00 (n-ledger.ow
+    // Truncated modulo; an array is its first element (e26.ow N1). The game's arcsine of 2 is 89.99982, shown 90.00 (n-ledger.ow
     // N3, 2026-12-12) and a result beyond the ceiling is M, shown
     // 100000000 (N4); what M is, is not measured (`num.ceiling-value`).
     assert_eq!(global(&o, "a"), "{1, 90.00, 100000000}");
@@ -603,7 +606,7 @@ fn unmeasured_arithmetic_is_reported() {
         ids,
         [
             "num.ceiling-value",
-            "num.coercion",
+            "num.coercion-read",
             "num.modulo-negative-divisor",
             "num.overflow",
             "num.trig-domain"
@@ -820,9 +823,17 @@ fn a_kill_relies_on_player_died_only_when_a_rule_listens() {
             Modify Global Variable(a, Append To Array, Event Player);
         }} }}"#
     )));
-    assert_eq!(global(&o, "a"), "{Player 1}");
+    // The 0 of a variable never set stays in front (E34).
+    assert_eq!(global(&o, "a"), "{0, Player 1}");
     assert!(relies_on(&o, "event.kill-death"), "{:?}", relied(&o));
-    // The dead player came back after the assumed respawn time.
+    // The dead player comes back after the assumed respawn time.
+    let o = run_cfg(
+        &prog(kill),
+        &Config {
+            ticks: 700,
+            ..Config::from_start()
+        },
+    );
     assert!(relies_on(&o, "world.respawn-time"), "{:?}", relied(&o));
 }
 
@@ -857,7 +868,7 @@ fn the_join_tick_and_synthetic_events_are_reported() {
 fn restart_when_true_does_not_restart_a_waiting_event_rule() {
     // Player 1 dies at 0.1 s while `a` is 1; the death rule waits 1 s. Its
     // condition goes false at 0.3 s and true again at 0.5 s: an event rule
-    // is not restarted (schedule.ow Q3, 2026-12-09), so `b` counts one
+    // is taken not to be restarted (never read in game), so `b` counts one
     // start and `c` one finish.
     let o = run(&prog(
         r#"rule("k") { event { Ongoing - Global; } actions {
@@ -1099,63 +1110,14 @@ fn a_distance_the_on_change_count_keeps_is_found() {
 }
 
 #[test]
-fn the_alternative_rule_order_runs_player_rules_first() {
-    // A later tick: in the first, the global rules' first pass comes before
-    // any player rule in either schedule (measured, `s1-init-order`).
+fn player_rules_run_before_global_rules() {
+    // e35.ow (2027-01-01), a later tick: in the first, the global rules'
+    // first pass comes before any player rule (`s1-init-order`).
     let src = prog(
         r#"rule("g") { event { Ongoing - Global; } actions { Wait(0.5, Ignore Condition); Global.b = Global.a; } }
         rule("p") { event { Ongoing - Each Player; All; All; } actions { Wait(0.5, Ignore Condition); Global.a = 5; } }"#,
     );
-    let o = run(&src);
-    assert_eq!(global(&o, "b"), "0");
-    let o = run_cfg(
-        &src,
-        &Config {
-            ticks: 200,
-            schedule: Schedule {
-                order: Order::PlayersFirst,
-                ..Schedule::from_start()
-            },
-            ..Config::from_start()
-        },
-    );
-    assert_eq!(global(&o, "b"), "5");
-}
-
-#[test]
-fn a_write_after_a_wait_starts_global_rules_before_player_rules() {
-    // schedule.ow Q2 (2026-12-09, 2026-12-10): the main rule, listed last,
-    // writes after a wait; the rules it starts, listed global, player,
-    // global, ran global, global, player. Listed order runs them as listed,
-    // the tick after the write.
-    let src = prog(
-        r#"rule("g1") { event { Ongoing - Global; } conditions { Global.a == 1; } actions {
-            Modify Global Variable(c, Append To Array, 1);
-        } }
-        rule("p") { event { Ongoing - Each Player; All; All; } conditions { Global.a == 1; } actions {
-            Modify Global Variable(c, Append To Array, 100);
-        } }
-        rule("g2") { event { Ongoing - Global; } conditions { Global.a == 1; } actions {
-            Modify Global Variable(c, Append To Array, 2);
-        } }
-        rule("main") { event { Ongoing - Global; } actions {
-            Wait(0.5, Ignore Condition);
-            Global.a = 1;
-        } }"#,
-    );
-    assert_eq!(global(&run(&src), "c"), "{1, 2, 100, 100, 100, 100}");
-    let listed = Config {
-        ticks: 200,
-        schedule: Schedule {
-            order: Order::Listed,
-            ..Schedule::from_start()
-        },
-        ..Config::from_start()
-    };
-    assert_eq!(
-        global(&run_cfg(&src, &listed), "c"),
-        "{1, 100, 100, 100, 100, 2}"
-    );
+    assert_eq!(global(&run(&src), "b"), "5");
 }
 
 #[test]
@@ -1406,11 +1368,13 @@ fn a_tick_stops_on_work_before_the_action_cap_and_the_cap_stays_behind_it() {
 
 #[test]
 fn resurrecting_clears_the_pending_respawn() {
-    // Killed at 0.16 s, resurrected at 0.32 s, killed again at 0.96 s: the
-    // respawn the first death scheduled (about 2.2 s) must not bring the
-    // player back; the second death's comes at about 3 s.
+    // Respawns take 2 s here. Killed at 0.16 s, resurrected at 0.32 s,
+    // killed again at 0.96 s: the respawn the first death scheduled (about
+    // 2.2 s) must not bring the player back; the second death's comes at
+    // about 3 s.
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
+            Set Respawn Max Time(Value In Array(All Players(All Teams), 1), 1);
             Wait(0.16, Ignore Condition);
             Kill(Value In Array(All Players(All Teams), 1), Null);
             Wait(0.16, Ignore Condition);
@@ -1463,18 +1427,28 @@ fn set_player_health_sets_health_within_the_pool() {
 
 #[test]
 fn a_respawn_max_time_shortens_the_respawn() {
-    // Killed at 0.16 s with a 0.5 s maximum: alive again by 0.8 s, where
-    // the assumed 2 s would leave the player dead.
-    let o = run(&prog(
-        r#"rule("r") { event { Ongoing - Global; } actions {
+    // Killed at 0.16 s with a 0.5 s maximum: alive again 2 s later, where
+    // the 10 s of the test world would leave the player dead.
+    let o = run_cfg(
+        &prog(
+            r#"rule("r") { event { Ongoing - Global; } actions {
             Wait(0.016, Ignore Condition);
             Set Respawn Max Time(Value In Array(All Players(All Teams), 1), 0.5);
             Wait(0.16, Ignore Condition);
             Kill(Value In Array(All Players(All Teams), 1), Null);
-            Wait(0.64, Ignore Condition);
+            Wait(1.9, Ignore Condition);
+            Global.b = Is Alive(Value In Array(All Players(All Teams), 1));
+            Wait(0.2, Ignore Condition);
             Global.a = Is Alive(Value In Array(All Players(All Teams), 1));
         } }"#,
-    ));
+        ),
+        &Config {
+            ticks: 200,
+            scripted: true,
+            ..Config::from_start()
+        },
+    );
+    assert_eq!(global(&o, "b"), "False");
     assert_eq!(global(&o, "a"), "True");
     let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
     assert!(ids.iter().any(|i| i == "world.respawn-settings"), "{ids:?}");
@@ -1486,6 +1460,7 @@ fn disabled_respawning_keeps_a_player_dead_until_enabled() {
         &prog(
             r#"rule("r") { event { Ongoing - Global; } actions {
             Wait(0.016, Ignore Condition);
+            Set Respawn Max Time(Value In Array(All Players(All Teams), 1), 1);
             Disable Built-In Game Mode Respawning(Value In Array(All Players(All Teams), 1));
             Kill(Value In Array(All Players(All Teams), 1), Null);
             Wait(3, Ignore Condition);
@@ -1507,7 +1482,8 @@ fn disabled_respawning_keeps_a_player_dead_until_enabled() {
 #[test]
 fn damage_and_healing_follow_the_modifiers() {
     // Player 2 deals 50% damage, player 1 receives 200%: 30 damage from
-    // player 2 takes 30 health. Healing received at 50% halves a heal.
+    // player 2 takes 30 health. Healing received at 50% halves a heal, and
+    // player 2, of the other team, has just hurt player 1: 0.7 of that.
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
             Wait(0.016, Ignore Condition);
@@ -1524,10 +1500,14 @@ fn damage_and_healing_follow_the_modifiers() {
     ));
     // Every default player's hero has 250 (heroes.ow).
     assert_eq!(global(&o, "a"), "220");
-    assert_eq!(global(&o, "b"), "240");
+    assert_eq!(global(&o, "b"), "234");
     assert_eq!(global(&o, "c"), "220");
     let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
     assert!(ids.iter().any(|i| i == "world.damage-modifiers"), "{ids:?}");
+    assert!(
+        ids.iter().any(|i| i == "world.healing-modifiers"),
+        "{ids:?}"
+    );
 }
 
 #[test]
@@ -1596,7 +1576,7 @@ const BOT_DEATHS: &str = r#"variables { global: 0: bot player: 0: d 1: e }
         Wait(10, Ignore Condition);
         Global.bot = Players In Slot(4, Team 2);
         Kill(Global.bot, Null);
-        Wait(10, Ignore Condition);
+        Wait(12, Ignore Condition);
         Kill(Global.bot, Null);
     } }
     rule("died") { event { Player Died; All; All; } actions {
@@ -1912,7 +1892,7 @@ fn players_join_a_second_after_the_first_global_pass_one_tick_apart() {
 }
 
 #[test]
-fn players_join_after_the_first_global_pass_in_that_tick_or_the_next() {
+fn players_join_after_the_first_global_pass_in_that_tick_or_later() {
     // The join rule records when it ran; the global rule's second pass
     // (tick 1) reads what the join rule wrote.
     let src = prog(
@@ -1942,11 +1922,14 @@ fn players_join_after_the_first_global_pass_in_that_tick_or_the_next() {
         assert_eq!(host_p(&o), "1", "scripted {scripted}");
         assert_eq!(global(&o, "b"), "1", "scripted {scripted}");
         assert!(relies_on(&o, "sched.join-tick"), "{:?}", relied(&o));
-        // Next tick (the other option): they join in tick 1, after the
-        // global rules' second pass.
+        // Next tick (the other option): they join in tick 1, whose player
+        // rules run before the global rules' second pass.
         let o = run_cfg(&src, &cfg(Join::NextTick));
         assert_eq!(global(&o, "a"), "4", "scripted {scripted}");
         assert_eq!(host_p(&o), "1.02", "scripted {scripted}");
+        assert_eq!(global(&o, "b"), "1.02", "scripted {scripted}");
+        // A tick later still, they come after it.
+        let o = run_cfg(&src, &cfg(Join::After(2)));
         assert_eq!(global(&o, "b"), "0", "scripted {scripted}");
     }
 }
@@ -2000,19 +1983,7 @@ fn a_bot_in_a_players_slot_gives_way_when_they_join() {
             .iter()
             .map(|v| global(&o, v))
             .collect();
-            // The bot world draws Host Player from the oracle: only the
-            // bots are checked there.
-            let want = if scripted {
-                &["1", "0", "True", "False", "True", "2"][..]
-            } else {
-                &["1", "False", "True", "2"][..]
-            };
-            let got: Vec<&String> = got
-                .iter()
-                .enumerate()
-                .filter(|&(i, _)| scripted || ![1, 2].contains(&i))
-                .map(|(_, g)| g)
-                .collect();
+            let want = ["1", "0", "True", "False", "True", "2"];
             assert_eq!(got, want, "scripted {scripted}, {join:?}");
             assert!(
                 relied(&o).iter().any(|r| r == "sched.join-slot"),
@@ -2366,9 +2337,9 @@ fn a_rule_started_by_drawing_a_random_value_again_is_reported_as_contradicted() 
 }
 
 #[test]
-fn appending_to_an_element_read_past_the_end_is_reported() {
-    // e14-modify-at-index.ow Q2: by a Set and by a Modify the game gave
-    // [0, 7] for the element, the simulator [7].
+fn appending_to_what_is_no_array_keeps_it_as_the_first_element() {
+    // E34, J2 and e14-modify-at-index.ow Q2, read in game: a variable never
+    // set, one set to 0, and an element past the end, by a Set and a Modify.
     let o = |body: &str| {
         run(&prog(&format!(
             r#"rule("r") {{ event {{ Ongoing - Global; }} actions {{
@@ -2377,33 +2348,38 @@ fn appending_to_an_element_read_past_the_end_is_reported() {
             }} }}"#
         )))
     };
-    let id = "array.append-past-end";
-    for body in [
-        "Global.a[3] = Append To Array(Global.a[3], 7);",
-        "Global.b = Append To Array(Value In Array(Global.a, 5), 7);",
-        "Modify Global Variable At Index(a, 3, Append To Array, 7);",
+    for (body, var, want) in [
+        (
+            "Modify Global Variable(c, Append To Array, 5);",
+            "c",
+            "{0, 5}",
+        ),
+        (
+            "Global.c = 0; Modify Global Variable(c, Append To Array, 5);",
+            "c",
+            "{0, 5}",
+        ),
+        (
+            "Global.c = 7; Modify Global Variable(c, Append To Array, 5);",
+            "c",
+            "{7, 5}",
+        ),
+        (
+            "Global.c = Empty Array; Modify Global Variable(c, Append To Array, 5);",
+            "c",
+            "{5}",
+        ),
+        ("Global.b = Append To Array(Global.a[3], 7);", "b", "{0, 7}"),
+        (
+            "Modify Global Variable At Index(a, 3, Append To Array, 7);",
+            "a",
+            "{10, 20, 30, {0, 7}}",
+        ),
     ] {
         let o = o(body);
-        assert!(relies_on(&o, id), "{body}: {:?}", relied(&o));
+        assert_eq!(global(&o, var), want, "{body}");
+        assert!(!relies_on(&o, "array.append-non-array"), "{body}");
     }
-    for body in [
-        // Inside the array, also where the element is 0.
-        "Global.b = Append To Array(Global.a[2], 7);",
-        "Global.a[0] = 0; Global.b = Append To Array(Global.a[0], 7);",
-        "Modify Global Variable At Index(a, 2, Append To Array, 7);",
-        // Not read in game: a 0 in a variable or as written, Null, and an
-        // element of a value that is no array.
-        "Global.b = Append To Array(Global.c, 7);",
-        "Global.b = Append To Array(0, 7);",
-        "Global.b = Append To Array(Null, 7);",
-        "Global.b = Append To Array(Value In Array(5, 3), 7);",
-        // Read past the end, but not what is appended to.
-        "Global.b = Append To Array(Global.a, Global.a[3]);",
-        "Global.b = Append To Array(Array(Global.a[3]), 7);",
-        "Global.b = Global.a[3];",
-        "Modify Global Variable At Index(a, 3, Add, 7);",
-    ] {
-        let o = o(body);
-        assert!(!relies_on(&o, id), "{body}: {:?}", relied(&o));
-    }
+    let o = o("Global.c = Up; Modify Global Variable(c, Append To Array, 5);");
+    assert!(relies_on(&o, "array.append-non-array"), "{:?}", relied(&o));
 }

@@ -59,6 +59,46 @@ fn codes(c: &Compilation) -> Vec<&str> {
         .collect()
 }
 
+/// An enum enters the item table after the variables are sorted into plain
+/// ones and structs, so an imported struct of its name answered for it.
+#[test]
+fn an_enum_hides_an_imported_struct_of_its_name() {
+    let src = |imports: &str, name: &str| {
+        format!(
+            "{imports}\nenum {name} {{ A, B }}\nstruct Held {{ it: {name} }}\n\
+             global s: {name};\nglobal all: Array<{name}>;\nglobal held: Held;\nplayer mine: {name};\n\
+             fn next(x: {name}) -> {name} {{ if x == {name}::A {{ {name}::B }} else {{ {name}::A }} }}\n\
+             rule \"r\" {{ s = next(s); all.push(s); held.it = {name}::B; host_player().mine = {name}::B; }}\n"
+        )
+    };
+    for (imports, name) in [
+        ("use std::timer::*;", "Cooldown"),
+        ("use std::round::*;", "Stage"),
+    ] {
+        let (with, without) = (src(imports, name), src("", name));
+        let of = |x: &str| ok(&compile_str("main.ovr", x, Options::default()).0).to_string();
+        assert_eq!(of(&with), of(&without), "{name}");
+    }
+
+    // Of two imports the first is meant, whichever kind it is.
+    let dep = |name: &'static str, item: &'static str| (name, item);
+    let (a, b) = (
+        dep("a", "pub enum Mode { Idle, Run }"),
+        dep("b", "pub struct Mode { n: Number }"),
+    );
+    let main = "use a::*;\nuse b::*;\nglobal m: Mode;\nrule \"r\" { m = Mode::Run; }\n";
+    let deps = [a, b].map(|(name, item)| (name, [("lib.ovr", item)]));
+    let deps: Vec<Dep> = deps
+        .iter()
+        .map(|(name, files)| Dep {
+            name,
+            deps: &[],
+            files,
+        })
+        .collect();
+    ok(&build(main, &["a", "b"], &deps));
+}
+
 const KIT: &str = r#"
 pub global state: Number = 0;
 global hidden: Number = 0;
@@ -558,4 +598,123 @@ rule "Left" on left(team: All, player: All) { total = z(2); }
     let of = |n: &str| (o.globals.iter().find(|g| g.0.ends_with(n))).map(|g| g.1.to_string());
     assert_eq!(of("a").as_deref(), Some("2115"), "{}", ok(&c));
     assert_eq!(of("b").as_deref(), Some("6"));
+}
+
+/// `use a::*` brought in what `a` keeps to itself as well.
+#[test]
+fn a_glob_brings_in_only_what_is_pub() {
+    let a = || Dep {
+        name: "a",
+        deps: &[],
+        files: &[(
+            "lib.ovr",
+            "enum Mark { X, Y }\nstruct Inner { v: Number }\ntrait Sized2 { fn size(self) -> Number; }\n\
+             global secret: Number = 4;\nplayer kept: Number;\nfn hidden(x: Number) -> Number { x + secret }\n\
+             pub fn open(p: Player) -> Number { if Mark::X == Mark::Y { p.kept } else { hidden(2) } }\n",
+        )],
+    };
+    for (code, item, body) in [
+        ("E0443", "", "o = hidden(1);"),
+        ("E0410", "", "o = secret;"),
+        ("E0410", "", "secret = 1;"),
+        ("E0413", "", "o = if Mark::X == Mark::X { 1 } else { 2 };"),
+        ("E0330", "", "let i = Inner { v: 1 };"),
+        ("E0301", "global m: Mark;\n", "o = 1;"),
+        (
+            "E0542",
+            "fn f<T: Sized2>(x: T) -> Number { 1 }\n",
+            "o = f(1);",
+        ),
+        ("E0420", "", "o = host_player().kept;"),
+        ("E0477", "", "host_player().kept = 1;"),
+        ("E0484", "", "for global secret in 0..3 { }"),
+        ("E0440", "", "o = Inner::make(1);"),
+    ] {
+        let main = format!("use a::*;\nglobal o: Number;\n{item}rule \"r\" {{ {body} }}\n");
+        let c = build(&main, &["a"], &[a()]);
+        let first = (c.diags.list.first()).unwrap_or_else(|| panic!("accepted: {item}{body}"));
+        assert_eq!(first.code, code, "{body}: {}", first.message);
+        assert!(
+            first.notes.iter().any(|n| n.contains("private to `a`")),
+            "{body}: {} {:?}",
+            first.message,
+            first.notes
+        );
+    }
+    // Nor is one suggested for a misspelt name.
+    let main = "use a::*;\nglobal o: Number;\nrule \"r\" { o = hiden(1); }\n";
+    let c = build(main, &["a"], &[a()]);
+    assert_eq!(codes(&c), ["E0443"]);
+    assert!(
+        c.diags.list[0].help.is_empty(),
+        "{:?}",
+        c.diags.list[0].help
+    );
+    ok(&build(
+        "use a::*;\nglobal o: Number;\nrule \"r\" { o = open(host_player()); }\n",
+        &["a"],
+        &[a()],
+    ));
+}
+
+/// A name the first package keeps to itself hid the second's public one.
+#[test]
+fn a_private_item_of_one_glob_does_not_hide_a_pub_one_of_another() {
+    let private = "enum Mark { X, Y }\nfn two() -> Number { 1 }\npub fn from_a() -> Number { if Mark::X == Mark::Y { 1 } else { two() } }\n";
+    let public = "pub struct Mark { v: Number }\nimpl Mark {\n pub fn of(v: Number) -> Self { Mark { v } }\n pub fn get(&self) -> Number { self.v }\n}\npub fn two() -> Number { 2 }\n";
+    let of = |first: &str, second: &str| {
+        let main = format!(
+            "use {first}::*;\nuse {second}::*;\nglobal m: Mark;\nglobal o: Number;\n\
+             rule \"r\" {{ m = Mark::of(3); o = m.get() * 100 + two() * 10 + from_a(); }}\n"
+        );
+        let deps = [("a", [("lib.ovr", private)]), ("b", [("lib.ovr", public)])];
+        let deps = deps.each_ref().map(|(name, files)| Dep {
+            name,
+            deps: &[],
+            files,
+        });
+        let c = build(&main, &["a", "b"], &deps);
+        ok(&c).to_string()
+    };
+    let (ab, ba) = (of("a", "b"), of("b", "a"));
+    assert_eq!(ab, ba);
+    let o = run(&ab);
+    assert_eq!(
+        o.globals
+            .iter()
+            .find(|(n, _)| n == "o")
+            .map(|(_, v)| v.to_string()),
+        Some("321".into())
+    );
+}
+
+/// `use` was read only when the program had a package or named `std`.
+#[test]
+fn a_use_of_no_package_is_an_error_with_and_without_std() {
+    for std in ["", "use std::math::clamp;\n"] {
+        for (path, help) in [
+            ("zone::two", "remove this `use`"),
+            ("zone::nothing", "remove this `use`"),
+            ("zone::*", "remove this `use`"),
+            ("nowhere::two", "overrust.toml"),
+        ] {
+            let mut loader = MemLoader::default();
+            let two = "pub fn two() -> Number { 2 }\n".to_string();
+            loader.files.push((PathBuf::from("zone.ovr"), two));
+            let mut sm = SourceMap::new();
+            let main = format!(
+                "mod zone;\n{std}use {path};\nglobal o: Number;\nrule \"r\" {{ o = two(); }}\n\
+                 #[test]\nfn t() {{ assert_eq(two(), 2); }}\n"
+            );
+            let root = sm.add("main.ovr", main);
+            let c = compile(&mut sm, root, &loader, Options::default());
+            assert_eq!(codes(&c), ["E0510"], "{std}{path}");
+            let d = (c.diags.list.iter().find(|d| d.code == "E0510")).expect("E0510");
+            assert!(
+                d.help.iter().any(|h| h.contains(help)),
+                "{path}: {:?}",
+                d.help
+            );
+        }
+    }
 }

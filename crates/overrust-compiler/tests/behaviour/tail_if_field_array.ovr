@@ -1,8 +1,7 @@
 //! A tail `if` whose branch assigns an element of a struct's array field
 //! of the caller's (`self.items[0] = 9`), run in the simulator in every
-//! optimisation mode (tests/simulate.rs). Kept apart from tail_if.ovr: a
-//! `#[packed]` struct cannot assign an element of its array field (E0478),
-//! so the packed run skips this file.
+//! optimisation mode (tests/simulate.rs). The packed run writes the element
+//! through a copy of the field.
 
 global checks: Number = 0;
 global failures: Number = 0;

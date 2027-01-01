@@ -105,7 +105,13 @@ fn every_goal_runs(src: &str, pass: &str, gone: &str) {
     }
 }
 
-const TEXTS: &str = "use std::entity::Hud;\nuse std::ui::top;\n";
+/// A text maker that holds the id in a local it sets twice: what these
+/// passes are for. `std::entity::checked_text` was written so until
+/// 2026-12-26.
+const TEXTS: &str = "use std::entity::Hud;\n\
+     fn top(line: fn() -> Any) -> Hud { let before = text_count(); let mut id: Any = null; \
+     if before < 128 { create_hud_text(visible_to: all_players(), header: line()); \
+     if text_count() == before + 1 { id = last_text_id(); } } Hud { id: id } }\n";
 
 #[test]
 fn dead_temp_drops_the_id_nobody_keeps() {

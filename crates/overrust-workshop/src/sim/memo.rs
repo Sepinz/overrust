@@ -870,6 +870,8 @@ rule("own") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ {condi
     fn a_respawn_left_unbumped_is_caught() {
         let cfg = Config {
             death_period: 40,
+            // Longer than a respawn takes.
+            ticks: 900,
             ..busy_cfg()
         };
         let src = own("Is Dead(Event Player) == True", "");
@@ -1104,7 +1106,7 @@ rule("watch") {{ event {{ Ongoing - {ev}; }} conditions {{ {cond}; }} actions {{
             Path {
                 name: "respawn no action caused",
                 cfg: deaths.clone(),
-                drive: "Wait(0.2, Ignore Condition); Global.k = 1;",
+                drive: "Set Respawn Max Time(All Players(All Teams), 1); Wait(0.2, Ignore Condition); Global.k = 1;",
                 base: "Wait(0.2, Ignore Condition); Global.k = 1; Disable Built-In Game Mode Respawning(All Players(All Teams));",
                 cond: "Global.k == 1 && Is Alive(Event Player) == True && Event Player.q > 0",
                 each: true,

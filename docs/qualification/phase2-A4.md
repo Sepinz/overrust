@@ -23,6 +23,11 @@ Closures take the element and, optionally, its index: `zones.filter(|z, i| i >= 
   `Mapped Array(column 0, Current Array Index)`. In the closure, each
   field reads `Value In Array(column, Current Array Element)`, so every
   field comes from the same element.
+* Since 2026-12-26, `any`, `all` and `map` whose closure reads the first field
+  only run over that field's column: `Is True For Any(column 0, .. Current
+  Array Element ..)`. Not for another field (a write past the end can leave
+  the columns of different lengths, and the first one's length is the
+  array's), a random column, or a field that may hold arrays.
 * A selection (the result of `filter`, `sort_by`, `shuffled` or
   `slice`) is an array of indices into the original columns. Each of its
   columns is `Mapped Array(selection, Value In Array(column, Current Array Element))`.

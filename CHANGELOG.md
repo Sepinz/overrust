@@ -5,6 +5,301 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
+**Simulated work in the entries up to 1.0.0-rc.9** was counted with a rule
+order the game does not use. Those figures are kept as written and are to be
+measured again; elements, compile times and memory stand
+([erratum](docs/qualification/errata-rule-order-work.md)).
+
+## [1.0.0-rc.10] - 2027-01-01
+
+Programs that were wrong in the game, most of them without a warning, or that
+it refused to import, are fixed or refused; the simulator runs rules, heals and compares as
+the game was read to do; packages keep the versions they are locked to; and the
+library has more parts for a mode's clock, stages, scoreboard and effects. It
+has everything of 1.0.0-rc.9. How it was checked:
+[docs/qualification/v1.0.0-rc.10.md](docs/qualification/v1.0.0-rc.10.md).
+
+**Compile and paste a mode again** if it does one of these:
+
+* adds to a list that was declared without a value (`global xs: [Number];`):
+  the list begins with an extra 0;
+* uses `std::ui::score_row` with a key that reads the player more than once:
+  the number can be another player's (rc.9 warned: W0114);
+* calls a `&self` method on a struct made in the same expression, and the
+  method changes what the struct was made from.
+
+Two more need a change in the source: an element of a row written on several
+players at once gave all of them the first one's row, and is refused now
+(E0550); and a constant typed `Any` could make a mode the game refuses to
+import, which compiles to a form it takes or is refused (E0536).
+
+**What can stop working:**
+
+* **Private items of a package are private.** `use kit::*` brought them in too.
+  Most programs that used one stop compiling, with a message. **Where the name
+  also means something else, it now means that, without a message.**
+* `use zone::two;` for a file loaded by `mod zone;` is an error (E0510) also in
+  a program without packages. Remove the line.
+* E0550 and E0536, as above. W0116 warns where the target may be several
+  players, so `analyze --deny` and a CI check that allows no warnings can fail.
+* **A test can fail** that relied on the old simulator: a result of another
+  rule may come one tick later; a dead player respawns after 10.1 seconds and
+  not 2; an array is not equal to a number; a heal gives less just after
+  damage. So can `overrust test --fidelity strict`.
+* **`overrust.lock` gets version 2 where a package is pinned to a tag that is
+  no version** (`--tag beta`). OverRust up to 1.0.0-rc.9 refuses that file.
+  Other lockfiles stay as they are. A lockfile that cannot be read is an error
+  and is no longer written anew.
+* **Work figures of `overrust cost` cannot be compared with those of an older
+  version.** The simulator runs rules in another order and counts
+  `If-Then-Else` in full. Measure both outputs with one version.
+
+Of the 48 OverPy programs measured, in all:
+
+| Elements | rc.9 | rc.10 | |
+|---|---|---|---|
+| default goal | 576,804 | 576,493 | -0.05% |
+| `--goal speed` | 577,534 | 577,259 | -0.05% |
+| `--goal size` | 553,752 | 553,276 | -0.09% |
+
+**What it costs:** compile time is level in all over those programs. At
+`--goal size`, generated programs of thousands of statements of a few kinds take
+up to 1.7 times rc.9's time (2,000 statements 372 to 620 ms, 8,000 statements
+2.7 to 3.8 s).
+
+The libraries marked unstable can change before 1.0. The figures in an entry
+compare with the build before that change, not with rc.9.
+
+### Added
+
+* **`std::timer::Clock`** (unstable): a countdown that can pause and go on, in
+  one variable, for a hill or a round clock that stands still in overtime.
+* **`std::round::Stage`** (unstable): setup, regulation, overtime, over and
+  finished, in one variable. `is_playing()` is one comparison for regulation
+  and overtime together. `examples/koth-std` uses both and needs 4 global
+  variables and 6 conditions fewer, for 13 elements more.
+* **`std::ui::board_row`** and **`ranked`** (unstable): scoreboard rows over
+  one array that the mode sorts, where each `score_row` sorts the lobby for
+  itself. Three rows in a copy of `examples/flagship` took 34 elements less
+  and 18% fewer reevaluations a second.
+* **A tutorial**, [docs/tutorial.md](docs/tutorial.md): a small team mode built
+  in five steps, each a program in `examples/tutorial` with its tests.
+* **`Fx::follow_live`, `Fx::beam_live`, `Marker::over_live`** in `std::entity`
+  (unstable): effects, beams and icons whose colour is a closure the game reads
+  again, such as a ring in its owner's colour.
+* **`std::zone::Spot`** (unstable): a circle that stores its centre only and
+  takes the radius, best a `const`, at each question; it can move.
+* **`std::entity::Group`** (unstable): handles that belong to no player, added
+  one by one and cleared together, in one variable where a `Pool` takes two.
+  Five groups in place of pools took 66 elements and 5 global variables less
+  in a copy of `examples/flagship`.
+* **`std::stats::Streak`** (unstable): how often in a row something happened, and
+  the best so far. It costs what the same two variables cost written by hand.
+* **`std::modifiers::Stack`** (unstable): several effects on one setting of a
+  player, such as a boost and a slow on the move speed. Each ends without ending
+  the others, and one renewed does not count twice. One variable for each
+  setting; the mode sets the number it gives.
+* **One element of an array field can be assigned in an array of structs**
+  (`bags[i].items[j] = v`) and in a packed struct (`#[packed]`,
+  `--experimental packed-structs`): both were refused (E0478). It is written
+  through a copy of the field.
+
+### Changed
+
+* **Every text made through `std::ui` or a text handle's `create` is smaller**:
+  `std::entity::checked_text` no longer asks for room before it creates; that
+  `Text Count` rose by one already tells whether the text was made.
+  `examples/flagship` goes from 3,013 to 2,930 elements and 526 to 468
+  actions. W0605 now calls a library text made forever in a loop proven.
+* **`any`, `all` and `map` on an array of structs run over the first field's
+  array where the closure reads that field only**, not over a list of indices
+  made first. With `Spot` in place of `Circle`, a copy of `examples/flagship` takes
+  32 elements and 1 global variable less and 29% less condition work a second
+  (26,395 to 18,702, 12 players, simulator).
+
+* **An expression that repeats in a larger one is computed once more often.** A
+  move out of one expression made copies of it, and the next move did not see
+  that they were equal. 16 of the 238 programs in this repository are 1 to 36
+  elements smaller at the default goal, none is larger; a few use one more
+  global variable slot or more.
+  In deep nests the text is a fraction of what it was, but it still grows: from
+  about 25 levels it doubles every four, because at most eight temporary
+  variables are used, and a program over the game's limit is refused (E0501)
+  even where a smaller form exists.
+
+### Fixed
+
+* **The simulator treats values of unlike kinds as the game does.** Read in
+  the game (2026-12-31): an array is not equal to a number (`[5, 6] == 5` was
+  true here) and counts as true only if its first element does; `true` equals
+  a player, hero, team, text or vector that counts as true; and a player, team or
+  vector used as a number is 0. Read on 2027-01-01: beside a number, a position
+  or player counts as 0 in `distance_between` and `vector_towards`, so
+  `vector_towards` from 5 to a position is the number -5; and `teleport` to a
+  number goes to (0, 0, 0). Tests, `simulate` and the
+  debugger could differ from the game before. What a mode does is unchanged;
+  default and speed output can differ slightly, because those choices use a
+  simulated run.
+* **The simulator runs the rules of a tick in the game's order.** Read in the
+  game (2027-01-01): in each tick the player rules run first and then the
+  global rules, each in list order, and a wait that ends, a condition that
+  became true and a subroutine begun by `start_rule` all take their turn at
+  their rule's place. So a player rule sees what a global rule wrote one tick
+  later, and so does a global rule listed before the one that wrote. The
+  simulator resumed waits first, then ran global rules, then player rules, and
+  ran a started subroutine too early. A test that reads a result in the same tick
+  may need one more tick. `--fidelity strict` no longer tries other orders. Not
+  read in the game, and marked so in `docs/fidelity.md`: the order of players
+  among themselves, a subroutine begun by a player's rule, and whether
+  `RestartWhenTrue` restarts a waiting rule of a player event. The check of
+  2026-12-09 that seemed to answer the last one, and the order of rules, had
+  run before any player was there; the simulator still does not restart such a
+  rule, and strict now fails a test that relies on it.
+* **The simulator heals as the game does.** Read in the game (2026-12-31):
+  `set_healing_dealt` does not change what the `heal` action gives, only
+  `set_healing_received` does; for a while after damage from the other team
+  a `heal` gives 70% of its amount (85% to Reinhardt); and
+  `set_player_health(p, 0)` leaves the player alive at 1. When the reduction
+  ends (2 to 3 seconds after the damage; the simulator takes 2.5) and what it
+  is for other heroes was not read, and a run that rests on it says so. What
+  a mode does is unchanged; default and speed output can differ slightly.
+* **In a test, a dead player respawns when the game's does.** After 10.1
+  seconds, read in Skirmish (2026-12-31; other modes were not read), where
+  tests and the debugger took 2. `set_respawn_max_time` makes it 2 seconds
+  less than the maximum, and at least 2, a rule that fits the maximums read
+  (1, 3 and 6). A test that waits for a respawn may need more than the
+  default 10 seconds, `#[test(seconds: 15)]`, or it can call `respawn(p)`.
+  `simulate`, `cost` and `compare` keep 2 seconds in their made-up lobbies.
+* **`overrust test --goal size` names the place that ran.** Where the
+  compiler shares statements between places, a failed test's line and last
+  actions were told of the first place, even in a rule that never ran.
+* **An `overrust.lock` that cannot be read is an error.** It counted as
+  missing, so it was written anew and versions could move without a word.
+* **Adding a package no longer moves another one whose tag moved.** With a
+  good `overrust.lock`, `overrust add` took the new commit of every version
+  tag that had moved upstream. Each package now keeps its locked commit while
+  its version stays, or a note names the old and the new one; delete
+  `overrust.lock` to follow the tags.
+* **A package at a tag that is no version stays where it is.** With `--tag
+  beta` or `--tag v1.0.0-rc.1` every build asked upstream, so a moved tag
+  changed the code without a word and the project never built offline.
+  `overrust.lock` now records the tag, in a file of version 2; older OverRust
+  versions refuse that file (``unknown key `tags` ``). Every other lockfile stays the
+  same. With a lockfile from before, the first build asks upstream once more
+  and says so if the tag had moved. `overrust update` follows such a tag. A good lockfile also answers where a tag
+  is gone upstream.
+* **`overrust remove` says when it cannot remove `overrust.lock`,** and
+  changes nothing then; it said "removed" before.
+* **A failed `overrust add`, `remove` or `update` leaves both files as they
+  were.** `overrust.lock` could keep the change, and if `overrust.toml` could
+  not be put back, the message still said that it was. The manifest is now
+  replaced whole where the system allows it, so another program does not read
+  half of it.
+* **`--locked` accepts an `overrust.lock` with CRLF line endings.** Git for
+  Windows checks files out so by default, and a fresh clone was refused; the
+  editor said that the project's packages were not ready.
+* **A build that runs during `overrust add` or `remove` no longer writes an
+  old `overrust.lock` over the new one.**
+* **Two `overrust` runs can fetch the same new package at once.** One of them
+  could fail with a Git error about a file in the cache.
+* **`overrust test` no longer says that `--fidelity strict` fails a test it
+  may pass.** Where strict can settle the doubt by running the test in another
+  order, the note says "may fail"; a strict run prints no such note.
+* **In a simulated run, several events of one kind reach a rule in one tick.**
+  In tests, the debugger, `simulate`, `cost` and `compare`, two `damage`
+  actions in one tick run a `took_damage` rule twice in the next tick, in
+  order, as read in the game (2026-12-31); the second run came a tick later
+  before. A rule that waits still drops the second. The work figures of some
+  modes move slightly. What a mode does is unchanged; default and speed output
+  use a simulated run for some choices, and changed in no program compared.
+* **A generic struct literal takes its type from more values.** A list
+  (`Bx { v: [1, 2], w: 3 }`), another generic literal and a function's result
+  in a field say what the type parameter is; before, E0540 or E0313. And
+  after such an error its fields are not reported as missing (E0420) as well.
+* **An array literal of a generic struct needs no type written.**
+  `let ls = [Pair { a: 1, b: 2 }];` was refused with "expected `Pair`, found
+  `Pair<Number>`" (E0313), also with elements from a function and in a `for`.
+* **Writing one field of an element of a local array of structs compiles.**
+  `let mut ls = [Bag { .. }]; ls[0].last = 3;` was refused as "cannot assign to
+  `ls`" (E0475) when another field was a constant that nothing writes.
+* **A list declared without a value no longer starts with an extra 0.** With
+  `global xs: [Number];`, `xs.push(5)` gave `[0, 5]` in the game, and nothing
+  said so: a variable starts at 0, and the game keeps that 0 as the first
+  element. Such a list, also a player's or a struct's field, is set to
+  `Empty Array` at the start now where it could show. `= []` did that already.
+  Variables declared `Any` and OverPy input are as before (docs/overpy.md).
+  The simulator gave `[5]` and hid it; it does as the game does now.
+* **A constant typed `Any` no longer ends up where the game refuses it.** With
+  `fn f(x: Any) -> Number { distance_between(x, p) }`, `f(0)` compiled to
+  `Distance Between(0, ..)`, which the game does not import, and nothing said
+  so. The same for `true`, `false` or a text as a position, for a vector used
+  as a condition (`!x`) and for `null` as a number (`vector(x, 5, 6)`), and
+  with `let x: Any`, `const x: Any` and `as Any`. The constant now goes through
+  a variable. Where none can be set first, as in a rule condition or a HUD
+  text, it is E0536. `null` as a position stays: the game takes it.
+* **An element of a row written on several players at once is refused** (E0550).
+  `all_players().rows[0][0] = 50` gave every player the first player's row,
+  without a word. Where the target only may be several players, typed `Any`, it
+  is a warning (W0116). A `for` loop over the players does what was meant.
+* **A random value of the wrong type is drawn at each use.** In `a + a`, where
+  `a` is `abs(vector(random_real(0, 1), 0, 0) as Any as Number)`, both read
+  one draw.
+* **Calls nested in calls no longer take gigabytes to compile.** With a function
+  that uses its argument twice, `f(f(...))` 24 deep took 1.6 to 3.2 GB; it takes
+  no more than any small program now. With a subroutine in the program,
+  `--goal size` did not end from about 30 levels on.
+* **Array functions nested in the closures of others ran out of variables**
+  (E0500) after some ten levels when a function reads its argument twice: each
+  use took a variable of its own. They share one now.
+* **The editor kept a program's old errors after an edit in a package it
+  uses**, until the next key press in the program itself. Every open program
+  that reads the file is checked again now, also when the file or
+  `overrust.lock` changes on disk. A program no longer replaces the errors of
+  a package's file that is open too.
+* **The editor told you to add a package that `overrust.toml` already lists**
+  (E0510) while `overrust.lock` was missing. Only E0519, which says what to
+  do, is shown.
+* **`use kit::*` brought in a package's private items too.** They could be
+  used from outside, and a private name of the first package hid a public one
+  of the second. Only `pub` items come in now. A program that used a private
+  item this way usually no longer compiles: the message names the package, and
+  the item needs `pub` there. **Where the name also means something else, it
+  now means that, without a message**: a game function of the same name
+  (`count_of`), or a `pub` item of another package read by `use p::*`.
+* **A `use` that names no package was accepted in a program without packages**,
+  as in `use zone::two;` for a file loaded by `mod zone;`. It is an error
+  (E0510), as it was beside any `use std::...`. Remove the line: the items of
+  a `mod` file are used by their names alone.
+* `overrust test`, `simulate` and `cost` no longer print "rests on" with nothing
+  after it, for a run that relies on derived behaviour only.
+* **A `&self` method called on a struct made at the call reads the values the
+  struct was made with.** In `Num { v: n * 2 }.bump()`, where `bump` changes
+  `n` before it reads `self.v`, the field was computed again from the new `n`.
+  The same went for a payload (`P::Some(n * 5).f()`), and a random field was
+  drawn again at each read. The compiled text was wrong in every release from
+  rc.1 to rc.9. A struct first kept in a variable was right.
+* **`std::ui::score_row` shows the right number for a key that reads the player
+  more than once**, such as `|p| p.points * 2 + p.extra`. The name followed the
+  order, but the number stayed that of the player who held the row when it was
+  made; the compiler warned (W0114). A row takes 5 elements more.
+* **A program's own `enum` hides an imported struct of its name**, as its own
+  struct already did: with `use std::timer::*;`, a variable of its own
+  `enum Cooldown` was taken for `std::timer::Cooldown` and refused (E0333).
+* **`Host Player` is one player in `simulate`, `cost`, `compare` and the
+  profile the compiler optimises with**: the first of the world who is not a
+  bot, and nobody before the players join. It was another player each tick, so
+  a rule for the host started again and again, and work figures of programs
+  that read it were wrong. `overrust test` had it right. What a program does in
+  the game was never affected; at the default goal a few programs come out a
+  few elements different, because a move is judged by the right figures.
+* **`Chase ... Over Time` takes its first step at the pace of the others** in
+  the simulator. It was one tick ahead and arrived a tick early.
+* **`If-Then-Else` counts the work of both branches** in the simulator, as the
+  game evaluates both (read in game with one kind of probe). It counted only
+  the branch taken, so work figures of programs that use it were too low.
+  Results of a run do not change. Guarding costly work with `If-Then-Else`
+  does not save it; `If` does.
+
 ## [1.0.0-rc.9] - 2026-12-25
 
 The second Phase III release: smaller compiled output at every goal, a

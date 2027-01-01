@@ -21,6 +21,7 @@ rule("OverRust: initialize globals")
 
 	actions
 	{
+		Global.pp_items = Empty Array;
 		Global.flag = False;
 		Global.ps_items = Empty Array;
 		Global.ps_cap = 2;

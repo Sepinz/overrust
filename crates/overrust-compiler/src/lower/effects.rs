@@ -12,6 +12,7 @@ use overrust_syntax::Sym;
 use overrust_syntax::ast::{
     Block, Else, ExprId as AstExpr, ExprKind, FnDecl, ForBind, ItemKind, Stmt, StmtKind,
 };
+use overrust_workshop::graph::{Look, any};
 
 impl Lowerer<'_> {
     /// The declaration of user function `fi` (a method's too).
@@ -116,16 +117,10 @@ impl Lowerer<'_> {
     /// Whether the lowered value `e` reads the element or index of the
     /// closure being lowered.
     pub(crate) fn reads_closure_element(&self, e: overrust_workshop::ExprId) -> bool {
-        use overrust_workshop::Expr;
-        match self.b.get(e) {
-            Expr::Value(v, args) => {
-                *v == self.sp.current_array_element
-                    || *v == self.sp.current_array_index
-                    || args.iter().any(|&a| self.reads_closure_element(a))
-            }
-            Expr::Player(p, _) => self.reads_closure_element(*p),
-            _ => false,
-        }
+        let element = [self.sp.current_array_element, self.sp.current_array_index];
+        any(&self.b.prog, e, |_, node| {
+            Look::found(matches!(node, overrust_workshop::Expr::Value(v, _) if element.contains(v)))
+        })
     }
 
     /// Whether evaluating the expression may run actions first: it calls a

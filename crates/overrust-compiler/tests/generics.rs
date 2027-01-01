@@ -386,3 +386,133 @@ fn a_default_that_calls_its_function_is_a_recursive_call() {
     let src = "fn a(x = b()) -> Number { x }\nfn b<T>(y: T = a()) -> Number { y }\nglobal o: Number = 0;\nrule \"R\" { o = a(); }";
     assert!(codes(src).contains(&"E0459"), "{:?}", codes(src));
 }
+
+/// The first element says which instance the array is of; one of another is
+/// refused, as an array of a type written out does. Values: tests/behaviour.
+#[test]
+fn an_array_literal_takes_its_instance_from_its_first_element() {
+    let of = |ty: &str, second: &str| {
+        format!(
+            "struct Pair<T> {{ a: T, b: Number }}\nglobal o: Number = 0;\n\
+             rule \"R\" {{ wait(1); let ls{ty} = [Pair {{ a: 1, b: 2 }}, {second}]; o = ls[0].a + ls[1].b; }}"
+        )
+    };
+    let same = "Pair { a: 3, b: 4 }";
+    assert_eq!(output(&of("", same)), output(&of(": [Pair<Number>]", same)));
+    assert_eq!(codes(&of("", "Pair { a: \"x\", b: 4 }")), ["E0313"]);
+    assert!(codes(&of("", "5")).contains(&"E0313"));
+}
+
+/// A field's value tells the type parameter also as a list literal, as a
+/// generic literal of its own and as what a function returns: the same
+/// program as with the type written.
+#[test]
+fn a_literals_type_comes_from_lists_and_literals_in_its_fields() {
+    let of = |ty: &str, value: &str| {
+        format!(
+            "struct Bx<T> {{ v: T, w: Number }}\nstruct Wrap<T> {{ inner: Bx<T>, list: Array<T> }}\n\
+             fn mk(n: Number) -> Bx<Number> {{ Bx {{ v: n, w: 2 }} }}\n\
+             global o: Any = 0;\nrule \"R\" {{ wait(1); let x{ty} = {value}; o = x.{}; }}",
+            if value.starts_with("Wrap") {
+                "list"
+            } else {
+                "v == x.v"
+            }
+        )
+    };
+    for (ty, value) in [
+        ("Bx<[Number]>", "Bx { v: [1, 2], w: 3 }"),
+        ("Bx<[Number]>", "Bx { v: ([abs(o), 2]), w: 3 }"),
+        ("Bx<Bx<Number>>", "Bx { v: Bx { v: 1, w: 2 }, w: 3 }"),
+        (
+            "Bx<Bx<Bx<String>>>",
+            "Bx { v: Bx { v: Bx { v: \"s\", w: 1 }, w: 2 }, w: 3 }",
+        ),
+        ("Bx<Bx<Number>>", "Bx { v: mk(3), w: 5 }"),
+        (
+            "Wrap<Number>",
+            "Wrap { inner: Bx { v: 1, w: 2 }, list: [8, 9] }",
+        ),
+    ] {
+        assert_eq!(
+            output(&of("", value)),
+            output(&of(&format!(": {ty}"), value)),
+            "{value}"
+        );
+    }
+}
+
+/// One message where the source leaves it open, none for the fields after.
+#[test]
+fn what_a_literal_leaves_open_is_said_once() {
+    let of = |value: &str| {
+        format!(
+            "struct Bx<T> {{ v: T, w: Number }}\nstruct Wrap<T> {{ inner: Bx<T>, list: Array<T> }}\n\
+             global o: Any = 0;\nrule \"R\" {{ let x = {value}; o = x.w; o = x.v; let ls = [{value}]; o = ls[0].w; }}"
+        )
+    };
+    for value in ["[]", "[1, \"a\"]", "abs(1)", "Bx { v: [], w: 1 }"] {
+        let got = codes(&of(&format!("Bx {{ v: {value}, w: 3 }}")));
+        assert!(
+            got.len() >= 2 && got.iter().all(|c| *c == "E0540"),
+            "{value} {got:?}"
+        );
+    }
+    let mixed = "struct Bx<T> { v: T, w: Number }\nstruct Wrap<T> { inner: Bx<T>, list: Array<T> }\n\
+        global o: Any = 0;\nrule \"R\" { let x = Wrap { inner: Bx { v: \"z\", w: 2 }, list: [8, 9] }; o = x.list; }";
+    assert_eq!(codes(mixed), ["E0313"]);
+}
+
+/// A list whose elements are of several types takes that of the first local,
+/// parameter or function result, as in 1.0.0-rc.9.
+#[test]
+fn a_mixed_list_in_a_field_still_says_its_type() {
+    let of = |ty: &str, list: &str| {
+        format!(
+            "struct Bx<T> {{ v: T, w: Number }}\nglobal a: Any = 3;\nglobal o: Any;\n\
+             fn anyf() -> Any {{ a }}\nfn one() -> Number {{ 1 }}\n\
+             fn go(p: Any) -> Number {{ let ln = 4; let lt = \"t\"; let la: Any = 5; \
+             let q{ty} = Bx {{ v: {list}, w: 1 }}; o = q.v; q.w }}\n\
+             rule \"R\" {{ wait(1); o = go(a); }}"
+        )
+    };
+    for (list, ty) in [
+        ("[ln, a]", "[Number]"),
+        ("[a, ln]", "[Number]"),
+        ("[ln, \"a\"]", "[Number]"),
+        ("[\"a\", ln]", "[Number]"),
+        ("[lt, 1]", "[String]"),
+        ("[one(), a, \"a\"]", "[Number]"),
+        ("[anyf(), 1]", "[Any]"),
+        ("[1, p]", "[Any]"),
+        ("[la, ln]", "[Any]"),
+    ] {
+        assert_eq!(
+            output(&of("", list)),
+            output(&of(&format!(": Bx<{ty}>"), list)),
+            "{list}"
+        );
+    }
+    assert_eq!(codes(&of("", "[1, \"a\"]")), ["E0540"]);
+}
+
+/// A list of literals or a generic literal in a field says the type only
+/// where nothing else does: not over the `impl`'s instance, nor over another
+/// field. As in 1.0.0-rc.9.
+#[test]
+fn a_list_of_literals_is_asked_last() {
+    let in_impl = "struct Ls<T> { l: [T], w: Number }\n\
+        impl<T> Ls<T> { fn two(&self) -> Ls<T> { let q = Ls { l: [2], w: 3 }; q } }\n\
+        global a: Any = 3;\nglobal o: Any;\n\
+        rule \"R\" { wait(1); let x: Ls<Any> = Ls { l: [a], w: 1 }; let y = x.two(); o = y.l; }";
+    assert_eq!(codes(in_impl), [""; 0]);
+    assert!(output(in_impl).contains("Array(2)"));
+    let two = |ty: &str| {
+        format!(
+            "struct Vl<T> {{ v: T, l: [T], w: Number }}\nplayer pn: Number;\nglobal o: Any;\n\
+             rule \"R\" {{ wait(1); let ln = 4; \
+             let q{ty} = Vl {{ l: [host_player().pn, \"a\"], v: ln, w: 3 }}; o = q.l; o = q.v; }}"
+        )
+    };
+    assert_eq!(output(&two("")), output(&two(": Vl<Number>")));
+}

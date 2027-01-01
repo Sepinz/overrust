@@ -1,0 +1,52 @@
+//! std::entity's Group: handles that belong to no player.
+use std::entity::{Fx, Hud, Group};
+
+global rings: Group<Fx> = Group::empty();
+global notes: Group<Hud> = Group::empty();
+
+fn ring(at: Vector) {
+    create_effect(all_players(), Effect::Ring, Color::White, at, 5, EffectReevaluation::None);
+}
+
+#[test]
+fn a_group_keeps_what_it_is_given_and_clears_it_all() {
+    ring(vector(1, 0, 0));
+    rings.add(Fx::adopt());
+    ring(vector(2, 0, 0));
+    rings.add(Fx::adopt());
+    // Not the group's: it must outlive the clear.
+    ring(vector(3, 0, 0));
+    assert_eq(rings.len(), 2);
+    assert_eq(shown_position(rings.raw_at(0)), vector(1, 0, 0));
+    assert_eq(shown_position(rings.raw_at(1)), vector(2, 0, 0));
+    assert_eq(entity_count(), 3);
+    rings.clear();
+    assert_eq(rings.len(), 0);
+    assert_eq(entity_count(), 1);
+    // Cleared twice, it destroys nothing more, and it can be filled again.
+    rings.clear();
+    assert_eq(entity_count(), 1);
+    ring(vector(4, 0, 0));
+    rings.add(Fx::adopt());
+    assert_eq(rings.len(), 1);
+    assert_eq(entity_count(), 2);
+}
+
+#[test]
+fn a_group_keeps_no_handle_that_names_nothing() {
+    rings.add(Fx::none());
+    assert_eq(rings.len(), 0);
+}
+
+#[test]
+fn a_group_of_texts_destroys_texts() {
+    let before = text_count();
+    for i in 0..3 {
+        notes.add(Hud::create(|| create_hud_text(visible_to: all_players(), header: "Hi")));
+    }
+    assert_eq(notes.len(), 3);
+    assert_eq(text_count(), before + 3);
+    notes.clear();
+    assert_eq(notes.len(), 0);
+    assert_eq(text_count(), before);
+}

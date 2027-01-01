@@ -329,6 +329,288 @@ fn path_dependencies_and_errors_name_the_manifest() {
     );
 }
 
+#[test]
+fn adding_a_package_keeps_the_commit_of_one_whose_tag_moved() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("moved");
+    kit(&s);
+    s.ok("", &["new", "two", "--lib"]);
+    let two = s.path("two");
+    git(&two, &["init", "-q"]);
+    git(&two, &["add", "-A"]);
+    git(&two, &["commit", "-qm", "1"]);
+    git(&two, &["tag", "v1.0.0"]);
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", &s.url("kit"), "--version", "1.0"]);
+    let commit = |lock: &str| {
+        let kit = lock.split("[[package]]").find(|p| p.contains("\"kit\""));
+        kit.and_then(|p| p.lines().find(|l| l.starts_with("commit")))
+            .map(str::to_string)
+            .expect("kit has a commit")
+    };
+    let before = commit(&s.read("koth/overrust.lock"));
+    git(&s.path("kit"), &["tag", "-f", "v1.0.0", "v1.1.0"]);
+    s.ok("koth", &["add", &s.url("two")]);
+    let lock = s.read("koth/overrust.lock");
+    assert!(lock.contains("\"two\""), "{lock}");
+    assert_eq!(commit(&lock), before);
+    let main = s.read("koth/main.ovr") + "rule \"Use\" { kit::bump(); }\n";
+    s.write("koth/main.ovr", &main);
+    let out = s.ok("koth", &["compile", "--locked"]);
+    assert!(out.contains("Global.kit_state += 1;"), "{out}");
+}
+
+/// `--tag beta`: the lockfile records the tag, so a build neither asks
+/// upstream nor follows the tag when it moves. One from before tags were
+/// recorded still does for `--locked`, and says once if the tag had moved.
+#[test]
+fn a_tag_that_is_no_version_is_pinned_too() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("beta");
+    kit(&s);
+    let dir = s.path("kit");
+    git(&dir, &["tag", "beta", "v1.0.0"]);
+    s.ok("", &["new", "koth"]);
+    let main = s.read("koth/main.ovr") + "rule \"Use\" { kit::bump(); }\n";
+    s.write("koth/main.ovr", &main);
+    let url = s.url("kit");
+    s.ok("koth", &["add", &url, "--tag", "beta"]);
+    let lock = s.read("koth/overrust.lock");
+    assert!(
+        lock.contains("version = 2\n") && lock.contains("tags = [\"beta\"]"),
+        "{lock}"
+    );
+    let old = lock
+        .replace("version = 2\n", "version = 1\n")
+        .replace("tags = [\"beta\"]\n", "");
+    s.ok("koth", &["check", "--offline", "--locked"]);
+    // The old form, with nothing moved: good for `--locked`, which leaves it.
+    s.write("koth/overrust.lock", &old);
+    s.ok("koth", &["check", "--locked"]);
+    assert_eq!(s.read("koth/overrust.lock"), old);
+    let o = s.run("koth", &["check"]);
+    assert!(
+        !String::from_utf8_lossy(&o.stderr).contains("is now at"),
+        "{o:?}"
+    );
+    assert_eq!(s.read("koth/overrust.lock"), lock);
+
+    git(&dir, &["tag", "-f", "beta", "v1.1.0"]);
+    let out = s.ok("koth", &["compile"]);
+    assert!(out.contains("Global.kit_state += 1;"), "{out}");
+    s.ok("koth", &["check", "--offline"]);
+    assert_eq!(s.read("koth/overrust.lock"), lock);
+    // The old form, with the tag moved: `--locked` refuses, a build says so.
+    s.write("koth/overrust.lock", &old);
+    assert!(s.fails("koth", &["check", "--locked"]).contains("--locked"));
+    let o = s.run("koth", &["compile"]);
+    let (out, err) = (
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr),
+    );
+    assert!(out.contains("Global.kit_state += 2;"), "{out}{err}");
+    assert!(err.contains("note: `kit` is now at commit"), "{err}");
+    let o = s.run("koth", &["check"]);
+    assert!(!String::from_utf8_lossy(&o.stderr).contains("is now at"));
+
+    // `update` follows the tag, and only when it moved.
+    let up = s.ok("koth", &["update"]);
+    assert!(up.contains("newest"), "{up}");
+    git(&dir, &["tag", "-f", "beta", "v1.0.0"]);
+    let before = s.read("koth/overrust.lock");
+    assert!(
+        s.fails("koth", &["update", "--locked"])
+            .contains("--locked")
+    );
+    assert_eq!(s.read("koth/overrust.lock"), before);
+    let up = s.ok("koth", &["update", "kit"]);
+    assert!(up.contains("updated kit (tag beta) "), "{up}");
+    assert_eq!(s.read("koth/overrust.lock"), lock);
+}
+
+/// One package that cannot move holds up the others only when all are asked for.
+#[test]
+fn a_failed_update_of_several_says_how_to_update_one() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("several");
+    kit(&s);
+    let dir = s.path("kit");
+    git(&dir, &["tag", "beta", "v1.0.0"]);
+    git(&dir, &["tag", "rc", "v1.0.0"]);
+    s.ok("", &["new", "two", "--lib"]);
+    let two = s.path("two");
+    git(&two, &["init", "-q"]);
+    git(&two, &["add", "-A"]);
+    git(&two, &["commit", "-qm", "1"]);
+    git(&two, &["tag", "v1.0.0"]);
+    git(&two, &["tag", "v1.1.0"]);
+    s.ok("", &["new", "fx", "--lib"]);
+    s.ok("fx", &["add", &s.url("kit"), "--tag", "rc"]);
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", &s.url("kit"), "--tag", "beta"]);
+    s.ok("koth", &["add", "../fx"]);
+    s.ok("koth", &["add", &s.url("two"), "--version", "1.0"]);
+    git(&dir, &["tag", "-f", "beta", "v1.1.0"]);
+    let before = s.read("koth/overrust.lock");
+    let e = s.fails("koth", &["update"]);
+    assert!(e.contains("two different commits"), "{e}");
+    assert!(e.contains("`overrust update NAME`"), "{e}");
+    assert_eq!(s.read("koth/overrust.lock"), before);
+    assert!(!s.fails("koth", &["update", "kit"]).contains("NAME"));
+    assert!(s.ok("koth", &["update", "two"]).contains("1.0.0 -> 1.1.0"));
+}
+
+/// A new package may ask for a commit that another one has to move to.
+#[test]
+fn a_package_that_has_to_move_is_named() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("named");
+    kit(&s);
+    let dir = s.path("kit");
+    git(&dir, &["tag", "beta", "v1.0.0"]);
+    let url = s.url("kit");
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", &url, "--tag", "beta"]);
+    git(&dir, &["tag", "-f", "beta", "v1.1.0"]);
+    git(&dir, &["tag", "rc", "v1.1.0"]);
+    s.ok("", &["new", "fx", "--lib"]);
+    s.ok("fx", &["add", &url, "--tag", "rc"]);
+    let o = s.run("koth", &["add", "../fx"]);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(o.status.success(), "{err}");
+    assert!(err.contains("note: `kit` is now at commit"), "{err}");
+}
+
+/// Git for Windows checks files out with CRLF by default.
+#[test]
+fn a_lockfile_with_crlf_is_the_same_lockfile() {
+    let s = Sandbox::new("crlf");
+    s.ok("", &["new", "zones", "--lib"]);
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", "../zones"]);
+    let crlf = s.read("koth/overrust.lock").replace('\n', "\r\n");
+    s.write("koth/overrust.lock", &crlf);
+    s.ok("koth", &["check", "--locked"]);
+    s.ok("koth", &["check"]);
+    assert_eq!(s.read("koth/overrust.lock"), crlf, "nothing to rewrite");
+    // Another difference still counts.
+    s.write("koth/overrust.lock", &crlf.replace("zones", "zonez"));
+    assert!(s.fails("koth", &["check", "--locked"]).contains("--locked"));
+}
+
+/// An editor and a terminal may both be first to need a package. And a
+/// repository that a stopped run left unfinished is finished.
+#[test]
+fn several_runs_fetch_one_new_package_at_once() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("atonce");
+    kit(&s);
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", &s.url("kit"), "--version", "1.0"]);
+    let home = s.path("home2");
+    let check = || {
+        let mut c = Command::new(EXE);
+        c.args(["check", "--locked"])
+            .current_dir(s.path("koth"))
+            .env("OVERRUST_HOME", &home)
+            .env("OVERRUST_TEST_FILE_URLS", "1")
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        c.spawn().unwrap()
+    };
+    let runs: Vec<_> = (0..8).map(|_| check()).collect();
+    for run in runs {
+        let o = run.wait_with_output().unwrap();
+        assert!(o.status.success(), "{o:?}");
+    }
+    let repos = || -> Vec<PathBuf> {
+        std::fs::read_dir(home.join("cache/git"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect()
+    };
+    let made = repos();
+    assert_eq!(made.len(), 1, "{made:?}");
+    std::fs::remove_file(made[0].join("HEAD")).unwrap();
+    std::fs::rename(home.join("cache/src"), home.join("moved")).unwrap();
+    let o = check().wait_with_output().unwrap();
+    assert!(o.status.success(), "{o:?}");
+    assert_eq!(repos(), made);
+}
+
+/// A lockfile that is there and cannot be read is not a missing one: it
+/// would be written anew, and the versions it holds could move.
+#[test]
+fn an_unreadable_lockfile_is_an_error_and_stays() {
+    let s = Sandbox::new("badlock");
+    s.ok("", &["new", "zones", "--lib"]);
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", "../zones"]);
+    let manifest = s.read("koth/overrust.toml");
+    let bad = b"version = 1\n\xff\xfe\n";
+    std::fs::write(s.path("koth/overrust.lock"), bad).unwrap();
+    for args in [
+        &["check"][..],
+        &["check", "--locked"],
+        &["remove", "zones"],
+        &["fetch"],
+    ] {
+        let e = s.fails("koth", args);
+        assert!(
+            e.contains("cannot read") && e.contains("overrust.lock"),
+            "{e}"
+        );
+        assert_eq!(std::fs::read(s.path("koth/overrust.lock")).unwrap(), bad);
+        assert_eq!(s.read("koth/overrust.toml"), manifest);
+    }
+    // Deleted, as the message says, it is written again.
+    std::fs::remove_file(s.path("koth/overrust.lock")).unwrap();
+    s.ok("koth", &["check"]);
+    assert!(s.read("koth/overrust.lock").contains("zones"));
+}
+
+#[test]
+fn a_failed_add_leaves_the_manifest_and_the_lockfile() {
+    let s = Sandbox::new("failedadd");
+    s.ok("", &["new", "zones", "--lib"]);
+    s.ok("", &["new", "broken", "--lib"]);
+    s.write(
+        "broken/overrust.toml",
+        "[package]\nname = \"broken\"\n\n[dependencies]\ngone = { path = \"../gone\" }\n",
+    );
+    s.ok("", &["new", "koth"]);
+    // With no lockfile yet, none is left behind.
+    let before = s.read("koth/overrust.toml");
+    let e = s.fails("koth", &["add", "../broken"]);
+    assert!(e.contains("overrust.toml was left as it was"), "{e}");
+    assert_eq!(s.read("koth/overrust.toml"), before);
+    assert!(!s.path("koth/overrust.lock").exists());
+    s.ok("koth", &["add", "../zones"]);
+    let (manifest, lock) = (s.read("koth/overrust.toml"), s.read("koth/overrust.lock"));
+    s.fails("koth", &["add", "../broken"]);
+    assert_eq!(s.read("koth/overrust.toml"), manifest);
+    assert_eq!(s.read("koth/overrust.lock"), lock);
+    // No temporary file is left.
+    let names: Vec<String> = std::fs::read_dir(s.path("koth"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        !names.iter().any(|n| n.contains("overrust-new")),
+        "{names:?}"
+    );
+}
+
 /// A package only tests use (helpers): its globals' and player variables'
 /// initial values, its subroutine and its rule are in the test's build,
 /// on the mode as `compile` gives it (rc.5 review, round 8). A mode that

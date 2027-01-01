@@ -147,6 +147,8 @@ Cost per element is 3–7.6 µs on the three slowest corpus programs against
 profiler, black-box: the tool reads the program, we read the profile),
 list the super-linear work, fix it. Target: within 2× of rules1000.
 Check against the baseline method (release build, two passes).
+**The owner retired this target on 2026-12-26**: the performance regression
+tests stay, and the memory case below is followed up on its own.
 
 **Profile done (M1)**, in
 [scaling-profile.md](../research/phase3/scaling-profile.md):
@@ -169,6 +171,60 @@ to 2.24 us per element on programs of 1,000+ elements (target 1.5, not
 reached: 18 of 24 corpus programs still profile); 69 of 71 programs
 unchanged. Option e in the note reaches 1.36 and changes 20 programs.
 
+**Fixed: nested calls that repeat their argument** (accepted for rc.9 on
+2026-12-25; the owner approved the fix on 2026-12-31). `fn dbl(x: Number) ->
+Number { x + x }` nested 24 deep took 3.2 GB in rc.9. An earlier note here
+said that inlining doubles the program at every level. It does not: equal
+expressions are one node, so 20 levels are 26 nodes. Three things followed the
+written-out size, which does double, and not the nodes:
+
+* the hoister listed every occurrence of every expression, 56 bytes each: this
+  was the memory. It counts them over the nodes now;
+* `hoist::replace` made a new copy of a shared expression at each use, so later
+  moves no longer saw one expression. It keeps shared what was shared;
+* `unnest` rebuilt an array function in another's closure at each use, and gave
+  each copy a global variable. One is one now;
+* some thirty other walks (counting, pricing, the lints, value ranges)
+  entered a shared node once per use: this was the time. `graph::Memo` and
+  `graph::any` enter it once.
+
+A program more than 32 times over the element limit is refused (E0501)
+without being profiled or written out.
+
+**Nesting is not unlimited.** The hoister has at most 8 temporaries
+(`MAX_TEMPS`), so from about 25 levels the output doubles every four:
+
+| Depth of `o = f(f(..))` | 24 | 30 | 36 | 42 | 43 | 60 |
+|---|---|---|---|---|---|---|
+| Text, bytes | 3,293 | 8,499 | 21,067 | 60,435 | 79,891 | refused (E0501) |
+
+A valid program can so be refused though a smaller form of it exists. The limit
+stays (owner, 2026-12-31) until there is a reason beyond such nests.
+
+One `ci` build, `o = f(f(..))`, default goal, one run each:
+
+| Depth | Before: memory, text | After: memory, text |
+|---|---|---|
+| 10 | 15 MiB, 1,095 bytes | 15 MiB, 719 bytes |
+| 24 | 1,614 MiB, 79,579 bytes | 15 to 18 MiB, 3,293 bytes |
+| 60 | not run | 15 to 18 MiB |
+
+The first and last change nothing in the output of the 238 programs of this
+repository, at any goal. The second and third change 16 at the default goal, 6 at
+`--goal speed` and 9 at `--goal size`; each has fewer elements, and their work
+together is 0.05%, 0.14% and 0.01% less (simulator, 12 players; single programs
+go up by 0.8% at most). Compile time of the 238 is the same.
+`tests/nested_calls.rs` compiles 60 levels in 13 kinds of place.
+
+**Still slow:** at `--goal speed`, some array functions nested in each other's
+closures. It does not follow depth alone: one form took 3 s at 12 levels and
+over 8 s at 14; another 5.9 s at 8 and under 0.1 s from 12. The base took as
+long before it refused them (E0500). Probably the profile, which evaluates a
+closure for each element at each level; the step was not measured.
+
+Not changed: `v = f(f(v))` is not hoisted, because the statement writes `v`, so
+a deep one is refused for its size.
+
 ## P4 `p2/compile-speed` (M1)
 
 `6167e57`: rules1000 19.87 → 18.11 ms, identical output.
@@ -188,6 +244,50 @@ Port `examples/koth` onto `Countdown`, `Circle::holders` and `Round`; log
 every friction point; write the design note on how libraries own state
 and rules (packages, hooks, or relaxing std's rule). Then the `entity` and
 `ui` RFCs for design partners.
+
+## M4 Wave B: work order
+
+Started 2026-12-26 on the owner's word, before the next in-game sitting.
+The ranking follows what our two modes on std had to work around
+([koth](../research/phase3/koth-port-friction.md),
+[Lightline](../research/phase3/flagship-friction.md)) and how many of the 18
+surveyed projects build the thing by hand. No design partner has ranked it
+yet; their word goes before this order.
+
+1. **Match flow** (koth F1 and F2, Lightline L4), on `phase3/lib-flow`:
+   - `std::timer::Clock`, a countdown that can pause, in one variable;
+   - `std::round::Stage`, with overtime and the end of a match, in one
+     variable, "is it being played" being one comparison.
+
+   Added as new types: `Countdown` and `Round` keep their fields and
+   costs. No type for best-of-N: Lightline keeps its round wins with each
+   team's other state, and a type would add variables, not save them.
+2. **A shared scoreboard** in `std::ui` over an array the mode sorts
+   (Lightline L2: three `score_row`s sort the lobby in every row, 19,122
+   reevaluations a second).
+3. **`stats`** (13 projects): counters, streaks, top N. Built on 2.
+4. **`modifiers`** (14 projects), on `phase3/lib-modifiers`: `Stack`, the
+   effects on one setting in one array variable, multiplied when one
+   changes. A running product would take one number, but an effect of 0 %
+   could not be taken out of it again. E21 read that damage dealt and
+   received multiply, so each has its own `Stack` and nothing combines
+   them. Healing Received changes the Heal action, Healing Dealt does not
+   (sitting of 2026-12-31); weapon healing is not read.
+   Time limits stay with `std::timer`. Effects that add up instead of
+   multiplying are left out until a mode needs them.
+5. **The gaps Lightline measured**, put before `spawn` on 2026-12-26: a
+   `Group` for entities without an owner (L5, done), then a
+   zone of constant radius that can move (L3, koth F3, done), cheaper
+   checked text creation (L6, done), then live colours in
+   the shape helpers (L8, L9, koth F4, done).
+6. **`spawn`** (13 projects). The survey counts who has spawn code, not what
+   the code is for, and our own two modes need only `Set Respawn Max Time`.
+   To be designed once a mode or a design partner shows the need.
+
+Each keeps Principle 3's checklist, ships marked unstable, and leaves
+"unstable" only after two outside modes use it. The tutorial is
+written ([tutorial.md](../tutorial.md), a cut-down Lightline in five steps); its timing by three newcomers and the first-hour test need
+people from outside: the owner's to arrange.
 
 ## P7 Variable and element accounting (F measurements, M2)
 
@@ -260,6 +360,18 @@ mutant run again.
 
 Not mutated in that run: `stitch.rs`'s allocation, initial-value moving
 and subroutine renumbering; the workspace tests were not run per mutant.
+
+**Before the next release, in VS Code itself:** the extension watches
+`**/{*.ovr,overrust.toml,overrust.lock}` since `5a01cdaf`. With a program
+open and no lockfile, `overrust fetch` in a terminal must clear E0519 without
+a key press, and an edit in a package's file must reach the open program. The
+server's side is tested and qualified; the watcher was only checked for syntax.
+Done 2027-01-01, in VS Code 1.151 on Windows (`npm run test:vscode:packages` in
+`editors/vscode`): `overrust fetch` in the integrated terminal cleared E0519 in
+0.9 to 1.6 s, and an edit of the package's file, on disk or unsaved in the editor,
+reached the open program in at most 0.5 s, with nothing typed in the program.
+With the old watcher (`**/*.ovr` only) the same run fails: E0519 stays. Not run
+on Linux or macOS.
 
 ## Open correctness work after 1.0.0-rc.7
 

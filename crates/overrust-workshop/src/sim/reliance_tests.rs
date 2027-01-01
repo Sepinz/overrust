@@ -161,7 +161,7 @@ fn wait_until_is_recorded_and_the_length_of_a_wait_is_not() {
     );
     check(
         "sched.wait-until",
-        Evidence::Assumed,
+        Evidence::Derived,
         &["Wait Until(Global.a == 1, 0.1);"],
         &[
             "Wait Until(Global.a == 0, 0.1);",
@@ -224,9 +224,52 @@ fn texts_at_the_edge_of_two_decimals_are_recorded() {
 fn comparing_values_of_different_kinds_is_recorded() {
     check(
         "compare.array-number",
-        Evidence::Unknown,
+        Evidence::Derived,
         &["Global.a = Array(5, 6); Global.b = Global.a == 5;"],
-        &["Global.a = Empty Array; Global.b = Global.a == 5;"],
+        &[
+            "Global.a = Empty Array; Global.b = Global.a == 5;",
+            "Global.a = Array(5, 6); Global.b = Global.a == True;",
+        ],
+    );
+    check(
+        "compare.number-other",
+        Evidence::Derived,
+        &[
+            "Global.a = Vector(3, 4, 5); Global.b = Global.a == 3;",
+            "Global.a = Custom String(\"5\"); Global.b = 5 == Global.a;",
+        ],
+        &["Global.a = 5; Global.b = Global.a == 5;"],
+    );
+    // The forms read in game, and their neighbours.
+    let forms = [
+        ("Vector(1, 0, 0)", "True"),
+        ("Custom String(\"5\")", "True"),
+        ("Hero(Ana)", "True"),
+        ("Team 1", "True"),
+        ("Array(1, 2)", "True"),
+        ("Empty Array", "False"),
+    ]
+    .map(|(v, b)| format!("Global.a = {v}; Global.b = {b} == Global.a;"));
+    let other = [
+        ("Vector(1, 0, 0)", "False"),
+        ("Vector(0, 0, 0)", "True"),
+        ("Array(0, 7)", "True"),
+        ("Empty Array", "True"),
+        ("Button(Jump)", "True"),
+    ]
+    .map(|(v, b)| format!("Global.a = {v}; Global.b = {b} == Global.a;"));
+    let refs = |v: &[String]| {
+        v.iter()
+            .map(|s| s.clone().leak() as &str)
+            .collect::<Vec<_>>()
+    };
+    let (forms, other) = (refs(&forms), refs(&other));
+    check("compare.bool-other", Evidence::Derived, &forms, &other);
+    check(
+        "compare.bool-other-unread",
+        Evidence::Assumed,
+        &other,
+        &forms,
     );
     check(
         "compare.kinds",
@@ -235,30 +278,70 @@ fn comparing_values_of_different_kinds_is_recorded() {
         &[
             "Global.a = Vector(0, 0, 0); Global.b = Global.a == Null;",
             "Global.b = Global.a == True;",
+            "Global.a = Vector(1, 0, 0); Global.b = Global.a == True;",
         ],
     );
 }
 
 #[test]
 fn conditions_on_values_that_are_no_bool_or_number_are_recorded() {
+    let read = [
+        "Global.a = Vector(1, 0, 0); If(Global.a); Global.b = 1; End;",
+        "Global.a = Array(0); Global.b = Not(Global.a);",
+    ];
+    let unread = [
+        "Global.a = Button(Jump); Global.b = Not(Global.a);",
+        "Global.a = Array(Array(1), 2); Global.b = Not(Global.a);",
+    ];
+    let numbers = "If(Global.a); Global.b = 1; End; Global.c = Not(3);";
+    check(
+        "logic.truthiness-read",
+        Evidence::Derived,
+        &read,
+        &[unread[0], unread[1], numbers],
+    );
     check(
         "logic.truthiness",
         Evidence::Assumed,
-        &[
-            "Global.a = Vector(1, 0, 0); If(Global.a); Global.b = 1; End;",
-            "Global.a = Array(0); Global.b = Not(Global.a);",
-        ],
-        &["If(Global.a); Global.b = 1; End; Global.c = Not(3);"],
+        &unread,
+        &[read[0], read[1], numbers],
     );
 }
 
 #[test]
 fn a_number_where_a_vector_is_expected_is_recorded() {
+    let distance = "Global.a = 3; Global.b = Distance Between(Global.a, Vector(0, 0, 0));";
+    let second = "Global.a = 3; Global.b = Distance Between(Vector(1, 0, 0), Global.a);";
+    let towards = "Global.a = 3; Global.b = Vector Towards(Vector(1, 0, 0), Global.a);";
+    let x = "Global.a = 3; Global.b = X Component Of(Global.a);";
+    let vectors = "Global.b = Distance Between(Vector(1, 0, 0), Vector(0, 0, 0)); \
+        Global.b = Vector Towards(Vector(1, 0, 0), Vector(0, 0, 0));";
     check(
         "num.vector-argument",
         Evidence::Unknown,
-        &["Global.a = 3; Global.b = Distance Between(Global.a, Vector(0, 0, 0));"],
-        &["Global.b = Distance Between(Vector(1, 0, 0), Vector(0, 0, 0));"],
+        &[
+            "Global.a = 3; Global.b = Z Component Of(Global.a);",
+            "Global.a = 3; Global.b = Direction Towards(Vector(1, 0, 0), Global.a);",
+        ],
+        &[distance, second, towards, x, vectors],
+    );
+    check(
+        "num.distance-from-number",
+        Evidence::Derived,
+        &[distance, second],
+        &[towards, vectors],
+    );
+    check(
+        "num.towards-number",
+        Evidence::Derived,
+        &[towards],
+        &[second, vectors],
+    );
+    check(
+        "num.component-of-number",
+        Evidence::Derived,
+        &[x],
+        &["Global.b = X Component Of(Vector(3, 4, 5));"],
     );
 }
 
@@ -366,8 +449,36 @@ fn several_events_of_a_kind_in_one_tick_are_recorded() {
         let d = "Damage(Players In Slot(0, Team 1), Players In Slot(0, Team 1), 1); ".repeat(n);
         scripted(&format!("Wait(0.2, Ignore Condition); {d}"))
     };
-    assert!(relies(&hits(2), "event.one-per-tick"));
-    assert!(!relies(&hits(1), "event.one-per-tick"));
+    assert!(relies(&hits(2), "event.several-in-one-tick"));
+    assert!(!relies(&hits(1), "event.several-in-one-tick"));
+    // One rule on the events, or none, rests on no order between rules.
+    assert!(!relies(&hits(2), "event.several-rules-order"));
+}
+
+#[test]
+fn several_rules_on_the_same_several_events_are_recorded() {
+    let took = |name: &str, event: &str| {
+        format!(
+            "rule(\"{name}\") {{ event {{ {event}; All; All; }} actions {{ Global.b += 1; }} }} "
+        )
+    };
+    let run = |n: usize, second: &str| {
+        let d = "Damage(Players In Slot(0, Team 1), Players In Slot(0, Team 2), 1); ".repeat(n);
+        let src = format!(
+            "{VARS}rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.2, Ignore Condition); {d} }} }} {}{}",
+            took("one", "Player Took Damage"),
+            took("two", second),
+        );
+        run_cfg(&src, &world(true))
+    };
+    let order = "event.several-rules-order";
+    let both = run(2, "Player Took Damage");
+    assert_eq!(global(&both, "b"), "4");
+    assert!(relies(&both, order));
+    // One event each, or events of two kinds: no order between the runs of
+    // one rule and another's on the same events.
+    assert!(!relies(&run(1, "Player Took Damage"), order));
+    assert!(!relies(&run(2, "Player Dealt Damage"), order));
 }
 
 #[test]

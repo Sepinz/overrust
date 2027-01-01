@@ -8,6 +8,13 @@ untouched. Figures are from a release build of this branch. Costs of a
 friction point are measured by reverting that one piece in a scratch copy
 of the port (recipe at the end), not estimated._
 
+> **Since then (2026-12-26).** F1 and F2 are answered by `std::round::Stage`
+> and `std::timer::Clock`, and the example now uses them: 21 global
+> variables, 27 conditions and 20 rules, against the 25, 33 and 21 below,
+> for 13 elements more. The hill's clock goes on after overtime from the exact
+> time left, no longer from that time rounded up to a whole second. The
+> figures and text below describe the first port.
+
 ## Summary
 
 - The port uses `std::round::Round`, `std::timer::Countdown` and
@@ -150,6 +157,7 @@ so it needs the entity handle and chooses `VisibleToPositionRadiusAndColor`.
 is reachable only by `last_created_entity()` straight after). Workaround:
 the original's `create_effect`, unchanged. Cost: none against the
 original; std saved nothing here. This is `entity`'s job (D1).
+Since 2026-12-26 `Fx::follow_live` makes that ring and gives its handle.
 
 ### F5. HUD helpers have fixed layouts or show the game's state, not the mode's
 

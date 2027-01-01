@@ -2,7 +2,7 @@
   "name": "overrust",
   "displayName": "OverRust",
   "description": "OverRust for the Overwatch Workshop: diagnostics, navigation, completion, formatting, a source-level debugger and one-command export to the game",
-  "version": "1.0.0-rc.9",
+  "version": "1.0.0-rc.10",
   "publisher": "sepinz",
   "license": "MIT OR Apache-2.0",
   "repository": {
@@ -282,6 +282,7 @@
     "test:report": "node test/report.js",
     "test:explorer": "node test/explorer.js",
     "test": "node --check extension.js && npm run test:grammar && npm run test:server && npm run test:debug && npm run test:launch && npm run test:report && npm run test:explorer",
-    "test:vscode": "node test/vscode.js"
+    "test:vscode": "node test/vscode.js",
+    "test:vscode:packages": "node test/vscode.js --packages"
   }
 }

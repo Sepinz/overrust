@@ -46,6 +46,8 @@ struct Pass<'a> {
     declared: FxHashMap<(u16, Sym), bool>,
     /// What each declared name is (`struct`), for messages.
     kinds: FxHashMap<(u16, Sym), &'static str>,
+    /// The files each package names with `mod`.
+    modules: Vec<(u16, Sym)>,
     pk: Packages,
     /// Which packages each package mentions (by `use` or a path).
     mentions: Vec<Vec<u16>>,
@@ -93,7 +95,7 @@ impl Pass<'_> {
             || self.pk.imports[f].contains_key(&head.sym)
             || self.pk.globs[f]
                 .iter()
-                .any(|g| self.declared.contains_key(&(*g, head.sym)));
+                .any(|g| self.declared.get(&(*g, head.sym)) == Some(&true));
         if seen {
             return false;
         }
@@ -240,9 +242,16 @@ impl Pass<'_> {
                 }
                 let mut d =
                     Diagnostic::error("E0510", format!("no package named `{n}`"), u.path[0].span);
-                d.help.push(format!(
-                    "add it to `overrust.toml` with `overrust add <git url or path> --name {n}`"
-                ));
+                if self.modules.contains(&(from, u.path[0].sym)) {
+                    d.notes.push(format!(
+                        "`{n}` is a file of this package (`mod {n};`), and its items are used by their names alone"
+                    ));
+                    d.help.push("remove this `use`".to_string());
+                } else {
+                    d.help.push(format!(
+                        "add it to `overrust.toml` with `overrust add <git url or path> --name {n}`"
+                    ));
+                }
                 self.diags.push(d);
                 return;
             }
@@ -423,12 +432,23 @@ pub fn isolate(
                 .or_insert(item_kind(it));
         }
     }
+    let modules = (ast.items.iter())
+        .filter_map(|it| match &it.kind {
+            ItemKind::Mod { name } => Some((pk.of(it.span), name.sym)),
+            _ => None,
+        })
+        .collect();
+    let private = (declared.iter())
+        .filter(|(_, public)| !**public)
+        .map(|(k, _)| (*k, ()))
+        .collect();
     let mut pass = Pass {
         int,
         names,
         vis,
         declared,
         kinds,
+        modules,
         pk: Packages {
             names: names.to_vec(),
             deps: vis
@@ -438,6 +458,7 @@ pub fn isolate(
                 .collect(),
             imports: vec![FxHashMap::default(); n],
             globs: vec![Vec::new(); n],
+            private,
             ..pk
         },
         mentions: vec![Vec::new(); n],

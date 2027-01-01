@@ -12,6 +12,7 @@
 
 pub mod cache;
 mod calls;
+mod dependents;
 pub mod features;
 mod hints;
 mod outline;

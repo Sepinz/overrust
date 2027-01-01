@@ -23,6 +23,7 @@ use crate::types::Type;
 use overrust_catalog::{Func, catalog};
 use overrust_syntax::ast::{Block, Else, ExprKind, MatchExprArm, Stmt, StmtKind};
 use overrust_syntax::{DiagExt, Span};
+use overrust_workshop::graph::{Look, any};
 use overrust_workshop::{Expr, ExprId};
 
 /// The warning for an argument that is computed once.
@@ -694,17 +695,12 @@ impl Lowerer<'_> {
         vars: &[(overrust_workshop::VarScope, overrust_workshop::VarIdx)],
     ) -> bool {
         use overrust_workshop::VarScope;
-        match self.b.get(e) {
-            Expr::Global(v) => vars.contains(&(VarScope::Global, *v)),
-            Expr::Player(p, v) => {
-                vars.contains(&(VarScope::Player, *v)) || self.reads_any(*p, vars)
-            }
-            Expr::Value(v, args) => {
-                catalog().value(*v).ident != "evaluate_once"
-                    && args.iter().any(|&a| self.reads_any(a, vars))
-            }
-            _ => false,
-        }
+        any(&self.b.prog, e, |_, node| match node {
+            Expr::Global(v) => Look::found(vars.contains(&(VarScope::Global, *v))),
+            Expr::Player(_, v) => Look::found(vars.contains(&(VarScope::Player, *v))),
+            Expr::Value(v, _) if catalog().value(*v).ident == "evaluate_once" => Look::Past,
+            _ => Look::Inside,
+        })
     }
 
     /// W0114 for the arguments of live action `f` (by parameter, with

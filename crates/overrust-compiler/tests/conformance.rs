@@ -198,8 +198,8 @@ fn simulator_passes_the_call_verification_mode() {
 
 /// The event verification mode (`verify/events.ovr`) states, row by row,
 /// what the test world of `overrust test` predicts: run in that world,
-/// with one player as in a custom game alone, every row must pass. The
-/// game's answers are recorded in `verify/events-observed.txt`.
+/// with one player as in a custom game alone, every row but T3 must pass.
+/// The game's answers are recorded in `verify/events-observed.txt`.
 #[test]
 fn test_world_passes_its_own_event_verification_mode() {
     let cfg = Config {
@@ -214,8 +214,17 @@ fn test_world_passes_its_own_event_verification_mode() {
     let rows = rows_of("events.ovr", &cfg);
     let checks: Vec<_> = rows.iter().filter(|r| r.0 != "INFO").collect();
     assert_eq!(checks.len(), 17, "{rows:#?}");
+    // T3 asks for a heal of 20 and fails in the game and here alike: the
+    // host, an enemy, has just hurt the bot, so it is 14 (e30.ow).
     let wrong: Vec<_> = checks.iter().filter(|r| r.0 != "PASS").collect();
-    assert!(wrong.is_empty(), "{wrong:#?}");
+    let [t3] = wrong[..] else {
+        panic!("{wrong:#?}");
+    };
+    assert!(t3.1.starts_with("T3 "), "{t3:?}");
+    assert_eq!(
+        t3.2,
+        "received 1 (14)   dealt 1 (14)   healer is host True   missing 30"
+    );
     let delay = rows
         .iter()
         .find(|r| r.1.starts_with("T12"))
@@ -228,13 +237,7 @@ fn test_world_passes_its_own_event_verification_mode() {
     observed::check(
         "events-observed.txt",
         &rows,
-        &[
-            (
-                "T3",
-                "received 1 (20)   dealt 1 (20)   healer is host True   missing 30",
-            ),
-            ("T14", "score 7   team score 0 -> 3"),
-        ],
+        &[("T14", "score 7   team score 0 -> 3")],
     );
 }
 
