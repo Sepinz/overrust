@@ -6,7 +6,8 @@ _Draft 3, approved by the owner on 2026-12-12. Starting point: v1.0.0-rc.4
 (`bench/results/2026-12-12-phase3-baseline.md` on `phase3/bench`,
 `2cccb6b`). Draft 1 was reviewed by four independent reviewers
 (adversarial, feasibility, product, scope); draft 3 adds the baseline's
-findings and the owner's decisions. Section 10 lists what changed and why._
+findings and the owner's decisions. Section 10 lists what changed and why.
+What is left after 1.0.0-rc.10: [phase3-after-rc10.md](phase3-after-rc10.md)._
 
 ## 1. Thesis
 
