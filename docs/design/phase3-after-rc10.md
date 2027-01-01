@@ -30,6 +30,52 @@ was found.
 | R10-3 | Where do the 13 to 26 more global variables over 48 programs come from? | rc.9 2,277 / 2,262 / 2,266, rc.10 2,290 / 2,288 / 2,287 (default, speed, size) | the cause is named, and whether any program comes nearer to 128 |
 | R10-4 | Which work figures still rest on the old order of rules? | listed in the [erratum](../qualification/errata-rule-order-work.md) | measured again, or marked as history |
 
+### What was found (2027-01-01)
+
+**R10-1, the size goal on repetitive programs: cause found, a fix is being
+checked.** The time is not in the search for shared values (0.6 ms of a
+1,600-statement program) but in finding repeated sequences for subroutines in
+the version with shared values: 182 ms, against 68 ms without them. Since
+`aea1a70b` equal statements stay equal after values are shared, so far more
+sequences look like candidates, and each was tried up to 48 statements long.
+The fix gives a sequence up as soon as a shorter run inside it occurs only once.
+Cycles on the worst shape (`few_kinds`), in millions:
+
+| Statements | rc.9 | rc.10 | fixed |
+|---|---|---|---|
+| 1,600 | 539 | 779 to 967 | 415 to 471 |
+| 8,000 | 2,931 | 4,294 | 2,046 |
+
+Another shape (`period`) stays 25% slower than in rc.9 at 8,000 statements: the
+fix does not help it. The fix has a price: over the 48 protected programs that
+compile, `--goal size` takes 1.2 to 1.7% more cycles than rc.10; the other goals
+are unchanged. The output is the same on the eleven shapes, on the 238 programs
+of this repository and on all 65 protected ones. The memory fix is untouched.
+
+**R10-2, the one program 18% slower: cause found, nothing to fix.** Bisecting
+leads to `ba980a61`, which made `Host Player` one player instead of a new one at
+every read. While compiling, OverRust simulates the program for 313 ticks in
+three scenarios. In rc.9's simulator two of them went over the tick budget and
+stopped, at ticks 86 and 30. In rc.10 all three run to the end. rc.9 was quicker
+because it left that part out. (Read with `cost --seconds 5` on each version's
+own output. A smaller later rise, 448 to 482 million cycles at most, was not
+traced and may be noise.) A guess that both branches of a choice being evaluated
+was the cause was tested and is wrong.
+
+**R10-3, more global variables: cause found, no headroom lost.** They are the
+compiler's own temporaries, which only take slots the program leaves free. Of
+238 programs in this repository 179 compile alone; each was given more and more
+variables until it failed. Every one takes exactly as many with rc.10 as with
+rc.9, at each of the three goals. Not tested on the licensed programs, because
+it needs changed copies of them.
+
+**Headroom that is tight: subroutines at the size goal.** On the 42 development
+programs of Session 2's rehearsal, `--goal size` declares 2,483 subroutines
+against OverPy's 1,373, and 18 programs use 96 or more of the 128 (OverPy: 7).
+They only fill slots the program leaves free (`outline/mod.rs`), so they take
+none from the author, who still sees a nearly full table. Elements are 1.7% fewer there. Whether the last subroutines are worth
+their slots is not measured.
+
 No hunt for small percentages of compile time, and no new dependencies, as the
 owner decided before.
 
@@ -62,7 +108,7 @@ A proposal for the owner. 1.0 is ready when:
 
 | Condition | State |
 |---|---|
-| No known fault that compiles to a wrong program without a message | one left: a group of players that the source calls `Player` is taken for one player |
+| No known fault that compiles to a wrong program without a message | one left: a group of players that the source calls `Player` is taken for one player. A warning where the program itself shows it is being checked (branch `phase3/group-claims`); where nothing shows it, the author's word is taken, and language.md says so |
 | A whole mode compiled by the release candidate is played in the game | open for every release so far |
 | The cases of the rule order that programs rest on are read | open: a subroutine a player rule starts (13 of 48 programs) |
 | A new audit of malformed input, resource use and packages | the last is from 2026-11-30, before Phase III |
