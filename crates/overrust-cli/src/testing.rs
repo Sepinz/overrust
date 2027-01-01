@@ -16,6 +16,7 @@
 use overrust_compiler::lower::{TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo};
 use overrust_compiler::srcmap::{LineIndex, SourceLines};
 use overrust_compiler::{Compilation, Options};
+use overrust_debug::map::DebugMap;
 use overrust_syntax::diag::Severity;
 use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::ir::Src;
@@ -26,8 +27,14 @@ use overrust_workshop::sim::{
 };
 use std::fmt::Write;
 
+mod calls;
+use calls::Calls;
+
 /// Actions on the game shown before a failure.
 const TRACE: usize = 8;
+
+/// How a rule of statements shared between places starts in the output.
+const SHARED_RULE: &str = "rule(\"_outline";
 
 /// Where something happened in the source.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,6 +45,10 @@ pub struct Place {
     pub file: String,
     pub line: u32,
 }
+
+/// The place of an action, given its origin and the frames that ran it
+/// (none: not known).
+type PlaceOf<'a> = dyn Fn(Src, &[(usize, usize)]) -> Option<Place> + 'a;
 
 /// The result of one test.
 #[derive(Debug, PartialEq)]
@@ -81,7 +92,9 @@ pub fn world(t: &TestInfo, o: &RunOptions) -> Config {
 }
 
 /// Runs one compiled test (`c`, compiled with `Options::test`): its
-/// verdict, and what the simulator relied on to reach it.
+/// verdict, and what the simulator relied on to reach it. With
+/// `Options::places`, what statements shared between places did is told of
+/// the place they ran for; where that is not known, of none.
 pub fn run_one(
     c: &Compilation,
     sm: &SourceMap,
@@ -111,11 +124,27 @@ pub fn run_one(
         return fail("the test's rule is missing from the output".into());
     };
     let cfg = world(t, o);
-    let (out, ended) = simulate_until(&p, &cfg, rule);
     let lines = SourceLines::new(c, sm);
     let index = LineIndex::new(text);
-    let at = |src: Src| -> Option<Place> {
+    let shared = shared_lines(text);
+    let map = c.debug.is_some().then(|| DebugMap::new(c, sm, &p));
+    let run = |cfg: &Config| match map {
+        Some(_) => calls::simulate(&p, cfg, rule),
+        None => {
+            let (out, ended) = simulate_until(&p, cfg, rule);
+            (out, ended, Calls::default())
+        }
+    };
+    let (out, ended, calls) = run(&cfg);
+    let at = |src: Src, frames: &[(usize, usize)]| -> Option<Place> {
+        let ran = map.as_ref().zip(frames.last());
+        if let Some((map, _)) = ran.filter(|(map, last)| map.is_shared(last.0)) {
+            return shared_place(map, &lines, frames);
+        }
         let line = index.line(p.origin_of(src)?.span.lo);
+        if ran.is_none() && shared.iter().any(|r| r.contains(&line)) {
+            return None;
+        }
         let chain = lines.chain(line);
         let inner = chain.first()?;
         Some(Place {
@@ -125,7 +154,7 @@ pub fn run_one(
         })
     };
     let secs = f64::from(cfg.ticks) * TICK;
-    let v = verdict(&out, ended, secs, &at);
+    let v = verdict(&out, ended, secs, &calls, &at);
     let v = match v {
         // The join delay varies in game (49 to 84 ticks measured), and its
         // detector (`sched.join-tick`) sees only one way a run can depend on
@@ -142,8 +171,8 @@ pub fn run_one(
                     schedule: alt,
                     ..cfg.clone()
                 };
-                let (alt_out, alt_ended) = simulate_until(&p, &cfg, rule);
-                match verdict(&alt_out, alt_ended, secs, &at) {
+                let (alt_out, alt_ended, calls) = run(&cfg);
+                match verdict(&alt_out, alt_ended, secs, &calls, &at) {
                     // A run is never ignored: that is the test's own mark.
                     Verdict::Passed(_) | Verdict::Ignored => settled.extend_from_slice(ids),
                     Verdict::Failed { why, at, trace } => {
@@ -170,7 +199,7 @@ pub fn run_one(
                     first.id(),
                     first.summary()
                 ),
-                at: at(first.first_at),
+                at: at(first.first_at, &[]),
                 trace: Vec::new(),
             }
         }
@@ -256,12 +285,9 @@ fn is_marker(e: &overrust_workshop::sim::Effect, log: Option<overrust_catalog::A
 }
 
 /// The verdict on a run: its first failed assert, or how it ended.
-fn verdict(
-    o: &Outcome,
-    ended: Option<u32>,
-    seconds: f64,
-    at: &dyn Fn(Src) -> Option<Place>,
-) -> Verdict {
+fn verdict(o: &Outcome, ended: Option<u32>, seconds: f64, calls: &Calls, at: &PlaceOf) -> Verdict {
+    // Of the effect at index `i`.
+    let place = |i: usize| at(o.effects[i].at, calls.effects.get(i).map_or(&[], |f| f));
     let log = overrust_catalog::catalog().action_by_ident("log_to_inspector");
     let marker = |prefix: &str| {
         o.effects
@@ -272,12 +298,13 @@ fn verdict(
     let trace = |end: usize| -> Vec<String> {
         let shown: Vec<_> = o.effects[..end]
             .iter()
-            .filter(|e| !is_marker(e, log))
+            .enumerate()
+            .filter(|(_, e)| !is_marker(e, log))
             .collect();
         shown[shown.len().saturating_sub(TRACE)..]
             .iter()
-            .map(|e| {
-                let place = at(e.at)
+            .map(|&(i, e)| {
+                let place = place(i)
                     .map(|p| format!("  [{}]", p.describe))
                     .unwrap_or_default();
                 format!(
@@ -292,7 +319,7 @@ fn verdict(
         let e = &o.effects[i];
         return Verdict::Failed {
             why: e.args[0].to_string()[TEST_FAILED.len()..].to_string(),
-            at: at(e.at),
+            at: place(i),
             trace: trace(i),
         };
     }
@@ -310,7 +337,7 @@ fn verdict(
         };
         return Verdict::Failed {
             why: why.into(),
-            at: at(o.stopped_at),
+            at: at(o.stopped_at, &calls.last),
             trace: trace(o.effects.len()),
         };
     }
@@ -433,6 +460,51 @@ fn not_the_mode(mode: &Compilation, c: &Compilation) -> Option<String> {
     })
 }
 
+/// The place of a shared statement these frames run it for.
+fn shared_place(map: &DebugMap, lines: &SourceLines, frames: &[(usize, usize)]) -> Option<Place> {
+    let chain = map.chain_of(map.chain_in(frames, frames.len() - 1));
+    let inner = chain.first()?;
+    let names: Vec<String> = chain
+        .iter()
+        .filter_map(|l| Some(lines.origin_chain(l.origin).first()?.0.short()))
+        .collect();
+    Some(Place {
+        describe: names.join(" via "),
+        file: map.files.get(inner.file as usize)?.clone(),
+        line: inner.line,
+    })
+}
+
+/// The lines of the output with statements shared between places.
+fn shared_lines(text: &str) -> Vec<std::ops::Range<u32>> {
+    let mut out: Vec<std::ops::Range<u32>> = Vec::new();
+    for (l, line) in (0..).zip(text.lines()) {
+        if line.starts_with(SHARED_RULE) {
+            out.push(l..u32::MAX);
+        } else if line.starts_with("rule(")
+            && let Some(r) = out.last_mut().filter(|r| r.end == u32::MAX)
+        {
+            r.end = l;
+        }
+    }
+    out
+}
+
+/// The build of a failed test again, with what tells the places of its
+/// shared statements apart. `None`: it shares none.
+fn placed(
+    c: &Compilation,
+    opts: Options,
+    compile: &dyn Fn(Options) -> Result<(Compilation, SourceMap), String>,
+) -> Option<(Compilation, SourceMap)> {
+    c.output.as_ref().filter(|t| !shared_lines(t).is_empty())?;
+    let again = compile(Options {
+        places: true,
+        ..opts
+    });
+    again.ok().filter(|(d, _)| d.output == c.output)
+}
+
 /// Runs the chosen tests of `mode`, each compiled with `opts` and `compile`.
 pub fn run_all<'t>(
     mode: &'t Compilation,
@@ -491,8 +563,11 @@ pub fn run_all<'t>(
                         let ran = run_one(&c, &sm, t, o);
                         if matches!(ran.0, Verdict::Failed { .. }) {
                             shared = newly_shared(&c, mode);
+                            placed(&c, opts, compile)
+                                .map_or(ran, |(c, sm)| run_one(&c, &sm, t, o))
+                        } else {
+                            ran
                         }
-                        ran
                     }
                     Err(e) => (
                         Verdict::Failed {
