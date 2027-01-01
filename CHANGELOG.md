@@ -114,9 +114,8 @@ measured again; elements, compile times and memory stand
   `simulate`, `cost` and `compare` keep 2 seconds in their made-up lobbies.
 * **In a simulated run, a rule started by `start_rule` runs right after the
   rule that started it.** It ran at the end of the tick before, after rules
-  the game runs later (read 2026-12-31). The order of global and player rules
-  is kept, but the game contradicted it in one reading, and a test that
-  depends on it now says so.
+  the game runs later (read 2026-12-31). The order of all rules in a tick is
+  the entry above.
 * **`overrust test --goal size` names the place that ran.** Where the
   compiler shares statements between places, a failed test's line and last
   actions were told of the first place, even in a rule that never ran.
