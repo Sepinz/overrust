@@ -422,7 +422,7 @@ fn update(dir: &Path, only: Option<&str>, flags: Flags) -> Result<String, String
     }
     change_manifest(dir, &text, &edited, &forget, flags).map_err(|e| {
         if moved.len() > 1 {
-            format!("{e}\n(nothing was updated; `overrust update NAME` updates one package)")
+            format!("{e}\n(`overrust update NAME` updates one package)")
         } else {
             e
         }

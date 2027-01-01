@@ -1,5 +1,6 @@
 use super::*;
 use overrust_compiler::compile_str;
+use overrust_compiler::goal::Goal;
 
 const RUN: RunOptions = RunOptions {
     filter: None,
@@ -1024,4 +1025,112 @@ fn strict_fails_a_test_that_moves_a_player_to_another_team() {
     let (r, ok) = strict(src);
     assert!(!ok, "{r}");
     assert!(r.contains("(world.move-to-team)"), "{r}");
+}
+
+/// Statements the size goal shares between places are told of the place
+/// that ran, not of the first.
+#[test]
+fn a_failure_names_the_place_that_ran_shared_statements() {
+    let body = "    hits += 1;
+    hits = hits * 3 + b;
+    b = hits + a * 7;
+    big_message(all_players(), format!(\"hits {} and {}\", hits, b));
+    a = 0;
+}
+";
+    let src = format!(
+        "global hits: Number = 0;
+global b: Number = 0;
+global a: Number = 0;
+rule \"First\" when (a == 1) {{
+{body}rule \"Second\" when (b == 1) {{
+    wait(0.1);
+{body}#[test]
+fn second() {{
+    b = 1;
+    wait(1);
+    assert(hits == 0);
+}}
+#[test]
+fn first() {{
+    a = 1;
+    wait(1);
+    assert(hits == 0);
+}}
+"
+    );
+    let line = |nth: usize| {
+        let at = src.match_indices("big_message").nth(nth).unwrap().0;
+        src[..at].matches('\n').count() + 1
+    };
+    for goal in [Goal::Balanced, Goal::Size] {
+        let opts = Options {
+            goal,
+            ..Options::default()
+        };
+        let (c, _) = compile_str("t.ovr", &src, opts);
+        let text = c.output.as_deref().unwrap();
+        assert_eq!(text.contains("rule(\"_outline"), goal == Goal::Size);
+        let ran = run_all(&c, &RUN, opts, &|o| Ok(compile_str("t.ovr", &src, o)));
+        for (t, nth) in [("second", 1), ("first", 0)] {
+            let r = ran.iter().find(|r| r.test.name == t).unwrap();
+            let Verdict::Failed { trace, .. } = &r.verdict else {
+                panic!("{t} passed");
+            };
+            let want = format!("[t.ovr:{}]", line(nth));
+            assert!(
+                trace.last().unwrap().ends_with(&want),
+                "{t}: {trace:?}, {want}"
+            );
+        }
+    }
+}
+
+/// So is the place where the run stops.
+#[test]
+fn a_stop_in_shared_statements_names_the_place_that_ran() {
+    let body = "    hits += 1;
+    n = hits * 3 + b;
+    while n < 1000000000 {
+        n += hits * 0;
+        hits = hits + n * 0;
+        b = b + n * 0 + hits * 0;
+    }
+    a = 0;
+}
+";
+    let src = format!(
+        "global hits: Number = 0;
+global b: Number = 0;
+global a: Number = 0;
+global n: Number = 0;
+rule \"First\" when (a == 1) {{
+{body}rule \"Second\" when (b == 1) {{
+    wait(0.1);
+{body}#[test]
+fn second() {{
+    b = 1;
+    wait(1);
+}}
+#[test]
+fn first() {{
+    a = 1;
+    wait(1);
+}}
+"
+    );
+    let second = src[..src.find("rule \"Second\"").unwrap()].lines().count() as u32;
+    let opts = Options {
+        goal: Goal::Size,
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", &src, opts);
+    assert!(c.output.as_deref().unwrap().contains("rule(\"_outline"));
+    let ran = run_all(&c, &RUN, opts, &|o| Ok(compile_str("t.ovr", &src, o)));
+    for r in &ran {
+        let Verdict::Failed { at: Some(at), .. } = &r.verdict else {
+            panic!("{:?}", r.verdict);
+        };
+        assert_eq!(at.line > second, r.test.name == "second", "{at:?}");
+    }
 }

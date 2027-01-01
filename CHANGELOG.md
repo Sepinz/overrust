@@ -95,6 +95,9 @@ version may change the language.
   the game runs later (read 2026-12-31). The order of global and player rules
   is kept, but the game contradicted it in one reading, and a test that
   depends on it now says so.
+* **`overrust test --goal size` names the place that ran.** Where the
+  compiler shares statements between places, a failed test's line and last
+  actions were told of the first place, even in a rule that never ran.
 * **An `overrust.lock` that cannot be read is an error.** It counted as
   missing, so it was written anew and versions could move without a word.
 * **Adding a package no longer moves another one whose tag moved.** With a
