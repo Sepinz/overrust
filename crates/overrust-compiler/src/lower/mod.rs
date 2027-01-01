@@ -24,7 +24,7 @@ mod live;
 mod option;
 mod order;
 mod payload;
-mod results;
+pub(crate) mod results;
 mod scan;
 mod shared;
 mod sign;
@@ -441,6 +441,10 @@ pub struct Lowerer<'a> {
     /// The player variables the assignment being lowered writes on what may
     /// be several players ([`Self::for_target`]); empty for any other.
     group_target: Vec<VarIdx>,
+    /// The same of an assignment to what the source declares one player.
+    claimed: results::Claimed,
+    /// Assignments lowered for one player ([`crate::groups::claims`]).
+    pub(crate) claims: Vec<crate::groups::claims::Claim>,
     /// Calls of subroutines that never wait ([`Lowered::calls`]).
     pub(crate) nonwaiting_calls: Vec<(u32, u32, u32, u32)>,
     /// The positions each entry of `sub_calls` spans in its caller, from
@@ -644,6 +648,8 @@ pub struct Visibility {
 
 pub struct Lowered {
     pub rules: Vec<Rule>,
+    /// Assignments that are right if their target is one player.
+    pub claims: Vec<crate::groups::claims::Claim>,
     pub b: Builder,
     pub globals: Vec<VarInfo>,
     pub players: Vec<VarInfo>,
@@ -929,6 +935,8 @@ fn lower_by(
         counter_waited: false,
         maybe_groups: Default::default(),
         group_target: Vec::new(),
+        claimed: Default::default(),
+        claims: Vec::new(),
         nonwaiting_calls: Vec::new(),
         call_span: Vec::new(),
         sub_checks: Vec::new(),
@@ -1117,6 +1125,7 @@ fn lower_by(
     Ok((
         Lowered {
             rules: l.rules,
+            claims: l.claims,
             b: l.b,
             globals: l.globals,
             players: l.players,
@@ -2320,6 +2329,7 @@ impl<'a> Lowerer<'a> {
                             shared::STACK_CODE,
                             live::FROZEN,
                             crate::leftcheck::EVENT_READS,
+                            results::SEVERAL,
                             overrust_workshop::check::NAME_CLASH,
                             overrust_workshop::check::DISABLED_REPEAT,
                         ])
@@ -2332,19 +2342,20 @@ impl<'a> Lowerer<'a> {
                 Some(c) => self.allows.push((span, c)),
                 None => {
                     let list = format!(
-                        "{}, {}, {}, {}, {}, {}, {}, {}",
+                        "{}, {}, {}, {}, {}, {}, {}, {}, {}",
                         overrust_workshop::analysis::CODES.join(", "),
                         overrust_workshop::rule_size::WARNING_CODE,
                         shared::CODE,
                         shared::STACK_CODE,
                         live::FROZEN,
                         crate::leftcheck::EVENT_READS,
+                        results::SEVERAL,
                         overrust_workshop::check::NAME_CLASH,
                         overrust_workshop::check::DISABLED_REPEAT
                     );
                     self.err(
                         "E0117",
-                        "`#[allow]` takes the codes of the static analysis, W0503, W0109, W0110, W0114, W0115, W0512 or W0513",
+                        "`#[allow]` takes the codes of the static analysis, W0503, W0109, W0110, W0114, W0115, W0116, W0512 or W0513",
                         self.ast.expr(arg.value).span,
                     )
                     .with_help(format!("one of {list}"));

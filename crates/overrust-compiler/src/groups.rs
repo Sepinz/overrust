@@ -20,6 +20,8 @@
 //! its variables, not taken from the source's types: `gs as Any` may be
 //! passed where a `Player` is declared.
 
+pub(crate) mod claims;
+
 use overrust_catalog::{ActionId, BaseTy, Ty, ValueId, catalog};
 use overrust_syntax::FxHashMap;
 use overrust_workshop::ir::{Expr, ExprId, Program, Rule, Stmt, VarScope};

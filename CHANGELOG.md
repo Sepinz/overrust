@@ -10,6 +10,24 @@ order the game does not use. Those figures are kept as written and are to be
 measured again; elements, compile times and memory stand
 ([erratum](docs/qualification/errata-rule-order-work.md)).
 
+## [Unreleased]
+
+### Added
+
+* W0116 also warns where the source says `Player` and the program puts several
+  players there, through an `Any` or a cast (`all_players() as Player`), and an
+  assignment to it is right for one player only. `p.x = p.x + 1` then added to
+  each player's own number, and a row written at an index was the first
+  player's for all, without a word. What is compiled does not change.
+* `#[allow(W0116)]`.
+
+### Changed
+
+* `--goal size` compiles programs of much repeated code faster again: the worst
+  shape measured takes 30 to 47% fewer cycles than in rc.10, and fewer than in
+  rc.9. Ordinary programs take 1 to 2% more at that goal. The output is the
+  same.
+
 ## [1.0.0-rc.10] - 2027-01-01
 
 Programs that were wrong in the game, most of them without a warning, or that

@@ -591,6 +591,7 @@ fn compile_full(
         return (fail(diags, timings), None);
     }
 
+    check_claims(&lowered, &mut diags);
     let t = Instant::now();
     folded(&mut lowered, &opts);
     timings.optimize = t.elapsed();
@@ -838,6 +839,31 @@ fn onto_mode(
         declared,
         helper,
     )
+}
+
+/// W0116 for what the source declares one player and the program gives
+/// several ([`groups::claims`]).
+fn check_claims(l: &lower::Lowered, diags: &mut Diagnostics) {
+    use lower::results::SEVERAL;
+    for span in groups::claims::wrong(&l.b.prog, &l.rules, &l.claims) {
+        let allowed = |&(sp, c): &(Span, &str)| c == SEVERAL && sp.lo <= span.lo && span.lo < sp.hi;
+        if l.allows.iter().any(allowed) {
+            continue;
+        }
+        diags.push(
+            Diagnostic::warning(
+                SEVERAL,
+                "this is declared `Player` and can hold several players: the assignment is right \
+                 for one only",
+                span,
+            )
+            .with_note(
+                "the program gives it an array of players, through an `Any` or a cast; what is \
+                 written may differ from player to player, or be the first one's for all",
+            )
+            .with_help("write it for each player: `for p in players { p.x = ..; }`"),
+        );
+    }
 }
 
 /// E0504: a value of a player event (`Event Player`, `Victim`, ...) in an
