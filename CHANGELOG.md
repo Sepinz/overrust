@@ -10,7 +10,7 @@ order the game does not use. Those figures are kept as written and are to be
 measured again; elements, compile times and memory stand
 ([erratum](docs/qualification/errata-rule-order-work.md)).
 
-## [1.0.0-rc.10] - Unreleased
+## [1.0.0-rc.10] - 2027-01-01
 
 Programs that were wrong in the game, most of them without a warning, or that
 it refused to import, are fixed or refused; the simulator runs rules, heals and compares as

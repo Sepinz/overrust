@@ -71,7 +71,7 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 
 > [!NOTE]
 > **[1.0.0-rc.10](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.10)
-> is a release candidate.** Programs that were wrong in the game, most without
+> is a release candidate (2027-01-01).** Programs that were wrong in the game, most without
 > a warning, are fixed or refused, the simulator follows the game's order of rules,
 > packages keep their locked versions, and the library has clocks, stages and
 > scoreboards. 1.0.0-rc.9 (2026-12-25) brought

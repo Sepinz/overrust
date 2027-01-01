@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2027-01-01, for 1.0.0-rc.10: programs that were wrong in the
+_Last updated: 2027-01-01, for 1.0.0-rc.10 (released 2027-01-01): programs that were wrong in the
 game, the simulator's order of rules, packages and library
 parts ([qualification/v1.0.0-rc.10.md](qualification/v1.0.0-rc.10.md)).
 1.0.0-rc.9 (2026-12-25) was the second Phase III release, with smaller output at every goal, the debugger, the
