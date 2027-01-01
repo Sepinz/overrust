@@ -282,6 +282,7 @@
     "test:report": "node test/report.js",
     "test:explorer": "node test/explorer.js",
     "test": "node --check extension.js && npm run test:grammar && npm run test:server && npm run test:debug && npm run test:launch && npm run test:report && npm run test:explorer",
-    "test:vscode": "node test/vscode.js"
+    "test:vscode": "node test/vscode.js",
+    "test:vscode:packages": "node test/vscode.js --packages"
   }
 }
