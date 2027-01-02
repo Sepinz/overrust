@@ -59,7 +59,12 @@ def default_name(slot: int) -> str:
 
 
 def variables_block(text: str) -> re.Match | None:
-    return re.search(r"^variables\s*\n\{\n(.*?)^\}\n", text, re.MULTILINE | re.DOTALL)
+    """The program's list, however its braces are placed: OverRust and the
+    game write `{` on a line of its own, OverPy writes `variables {`."""
+    m = re.search(r"^[ \t]*variables\s*\{[ \t]*\r?\n([^{}]*?)^[ \t]*\}", text, re.MULTILINE)
+    if m is None and re.search(r"^[ \t]*variables\s*\{", text, re.MULTILINE):
+        raise ValueError("the program's variables list has a form this script does not read")
+    return m
 
 
 def declared_globals(block: str) -> dict[int, str]:
@@ -106,17 +111,18 @@ def with_variables(text: str, slots: list[tuple[int, str]]) -> str:
     m = variables_block(text)
     if m is None:
         block = "variables\n{\n\tglobal:\n" + lines + "}\n\n"
-        at = text.find("subroutines\n")
-        at = at if at >= 0 else text.find("rule(")
-        at = at if at >= 0 else len(text)
+        first = (re.search(r"^[ \t]*subroutines\s*\{", text, re.MULTILINE)
+                 or re.search(r"^[ \t]*(?:disabled\s+)?rule\s*\(", text, re.MULTILINE))
+        at = first.start() if first else len(text)
         return text[:at] + block + text[at:]
     rows = m.group(1).splitlines(keepends=True)
-    if "\tglobal:\n" not in rows:
+    headers = [r.strip() for r in rows]
+    if "global:" not in headers:
         body = "\tglobal:\n" + lines + m.group(1)
     else:
         # After the last declaration of the global section.
-        at = rows.index("\tglobal:\n") + 1
-        while at < len(rows) and rows[at].startswith("\t\t"):
+        at = headers.index("global:") + 1
+        while at < len(rows) and re.match(r"\d+\s*:", headers[at]):
             at += 1
         body = "".join(rows[:at]) + lines + "".join(rows[at:])
     return text[:m.start(1)] + body + text[m.end(1):]
@@ -127,10 +133,12 @@ BOT_TEAMS = ("teams", "ffa")
 
 def bot_actions(bots: int, bot_team: str) -> list[str]:
     """Dummy bots made before the warm-up, the same in A and B: alternately
-    in Team 1 and Team 2, or all in All Teams for a free-for-all mode."""
+    in Team 1 and Team 2, or all in All Teams for a free-for-all mode.
+    Only once the host has spawned, as in the harness: a bot made in the first
+    pass can hold the host's slot, and is gone when the host joins."""
     if bot_team not in BOT_TEAMS:
         raise ValueError(f"bot team is one of {', '.join(BOT_TEAMS)}")
-    out = []
+    out = ["Wait Until(Has Spawned(Host Player), 99999);", "Wait(2, Ignore Condition);"] if bots else []
     for i in range(bots):
         team = "All Teams" if bot_team == "ffa" else f"Team {1 + i % 2}"
         out.append(f"Create Dummy Bot(Hero(Zenyatta), {team}, -1, Nearest Walkable Position(Vector(0, 0, 0)), "
@@ -143,18 +151,18 @@ def at(i: int | str) -> str:
     return f"Global.{PREFIX}s[{i}]"
 
 
-def peak_rule(warmup: int) -> str:
+def peak_rule() -> str:
     """Server Load Peak every quarter second from the start: the highest in
     the warm-up (the start-up, where the game closes servers on single-tick
-    bursts) and the highest after it. The same in A and B."""
+    bursts) and the highest after it. The sampler sets PT when its warm-up
+    ends. The same in A and B."""
     actions = [
         "Wait(0.250, Ignore Condition);",
-        f"If({at(PT)} < {warmup * 4});",
+        f"If({at(PT)} == 0);",
         f"{at(PS)} = Max({at(PS)}, Server Load Peak);",
         "Else;",
         f"{at(PK)} = Max({at(PK)}, Server Load Peak);",
         "End;",
-        f"{at(PT)} += 1;",
         "Loop;",
     ]
     return rule("OverRust load peaks (verify/load/wrap.py)", GLOBAL, [], actions)
@@ -180,6 +188,7 @@ def sampler(label: str, blocks: int, block: int, warmup: int, drop: int = 2, tag
     actions = [
         f"Global.{PREFIX}s = Array(0, 0, 0, 0, -1, 0, 0, 0);", *bot_actions(bots, bot_team),
         f"Wait({warmup}, Ignore Condition);",
+        *([f"{at(PT)} = 1;"] if peaks else []),
         f"While({at(K)} < {blocks});",
         f"{at(SUM)} = 0;", f"{at(CNT)} = 0;", f"{at(J)} = 0;",
         f"While({at(J)} < {block // 2});",
@@ -208,7 +217,7 @@ def wrap(text: str, label: str, blocks: int = 6, block: int = 20, warmup: int = 
     out = with_variables(text, free_slots(text, 1))
     out = out.rstrip("\n") + "\n\n" + sampler(label, blocks, block, warmup, tag=tag, bots=bots, bot_team=bot_team,
                                                 peaks=peaks)
-    return out + ("\n" + peak_rule(warmup) if peaks else "")
+    return out + ("\n" + peak_rule() if peaks else "")
 
 
 def main(argv: list[str]) -> int:
