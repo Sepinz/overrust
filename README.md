@@ -118,8 +118,9 @@ your mode headless, so you get unit tests, a step debugger and a
 profiler for code that otherwise only runs on a server you cannot
 inspect.
 
-**It is fast, and it is one file.** A native binary of about 5 MB, with
-no Node, .NET or Python runtime. On a generated 1,000-rule program,
+**It is fast, and it is one file.** A native binary, a download
+of about 5 MB and 13 MB unpacked on Windows, with no Node, .NET or Python
+runtime. On a generated 1,000-rule program,
 measured on 2026-12-02 with 1.0.0-rc.1:
 
 <picture>
