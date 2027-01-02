@@ -195,10 +195,9 @@ counter live across a recursive call in the loop is now E0464
   change what a name means), completion (variables, locals, functions, catalog actions and
   values, `Enum::` variants, `.` methods, `on` events), signature help,
   formatting, document symbols. Programs spanning `mod` files work from
-  any of their files. No dependencies; 25 to 30 ms per request on the
-  16,500-line stress file. The extension adds *Compile and Copy Workshop
+  any of their files. No dependencies. The extension adds *Compile and Copy Workshop
   Code*, *Simulate* and *Cost Profile* commands, a TextMate grammar
-  (checked on 280,000 tokens of the repository's programs), snippets and
+  (checked on the repository's programs), snippets and
   format on save. Packaged with `vsce`. It was tested by hand in a VS Code
   window for v0.1.0; see the
   [qualification report](qualification/v0.1.0.md#requalification).
@@ -215,7 +214,7 @@ counter live across a recursive call in the loop is now E0464
   anything whose tree or comments differ from the input. Tested on every
   `.ovr` file in the repository (same compiled output, idempotent), on
   generated trees (the printer adds exactly the parentheses a tree needs)
-  and in the fuzzer. 46 ms for the 200 KB, 1,000-rule workload.
+  and in the fuzzer.
 * Workshop text parser (`overrust-workshop/src/parse.rs`): reads pasted
   Workshop text, in infix and function form, into the compiler's IR.
   Names with spaces and punctuation are joined against the catalog,
@@ -225,8 +224,7 @@ counter live across a recursive call in the loop is now E0464
   same element count. Fuzzed programs also round-trip. Mutated Workshop
   text never crashes it. It reads every OverPy, WrightKit and OSTW
   benchmark output, and the element counts it gives them match
-  `bench/wsstats.py` exactly on all 20 files. It parses the 1,000-rule
-  outputs in 5 to 8 ms.
+  `bench/wsstats.py` exactly on all 20 files.
 * Language: globals, player variables, `#[index]`, consts, enums, inlined
   functions, `#[subroutine]` with parameters and return values (0.3),
   structs with methods and arrays of structs (0.3), rules with events,
