@@ -611,6 +611,35 @@ fn a_failed_add_leaves_the_manifest_and_the_lockfile() {
     );
 }
 
+/// A newer OverRust's lockfile stays as it is, also where `remove` takes the
+/// last dependency out and would delete the file (review of the 1.0 plan, M2).
+#[test]
+fn a_lockfile_of_a_newer_version_is_never_changed() {
+    let s = Sandbox::new("newerlock");
+    s.ok("", &["new", "zones", "--lib"]);
+    s.ok("", &["new", "other", "--lib"]);
+    s.ok("", &["new", "koth"]);
+    s.ok("koth", &["add", "../zones"]);
+    let manifest = s.read("koth/overrust.toml");
+    let newer = s
+        .read("koth/overrust.lock")
+        .replace("version = 1\n", "version = 3\n");
+    s.write("koth/overrust.lock", &newer);
+    for args in [
+        &["remove", "zones"][..],
+        &["add", "../other"],
+        &["update"],
+        &["fetch"],
+        &["check"],
+        &["check", "--locked"],
+    ] {
+        let e = s.fails("koth", args);
+        assert!(e.contains("update OverRust"), "{args:?}: {e}");
+        assert_eq!(s.read("koth/overrust.toml"), manifest, "{args:?}");
+        assert_eq!(s.read("koth/overrust.lock"), newer, "{args:?}");
+    }
+}
+
 /// A package only tests use (helpers): its globals' and player variables'
 /// initial values, its subroutine and its rule are in the test's build,
 /// on the mode as `compile` gives it (rc.5 review, round 8). A mode that

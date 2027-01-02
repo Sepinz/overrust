@@ -694,7 +694,7 @@ fn compile_full(
                 ),
                 Span::DUMMY,
             )
-            .with_help("run `overrust stats` to see which rules are heaviest"),
+            .with_help(over_limit_help(opts.goal)),
         );
     }
     if !stitched {
@@ -1272,14 +1272,17 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     overrust_workshop::numbers::split_long_numbers(&mut prog);
     let counts = count(&prog);
     if over_element_limit(counts.elements) {
-        diags.push(Diagnostic::error(
-            "E0501",
-            format!(
-                "the program uses {} elements, over the Workshop limit of {ELEMENT_LIMIT}",
-                counts.elements
-            ),
-            Span::DUMMY,
-        ));
+        diags.push(
+            Diagnostic::error(
+                "E0501",
+                format!(
+                    "the program uses {} elements, over the Workshop limit of {ELEMENT_LIMIT}",
+                    counts.elements
+                ),
+                Span::DUMMY,
+            )
+            .with_help(over_limit_help(opts.goal)),
+        );
     }
     check_rule_sizes(&prog, &[], &mut diags);
     if !refused {
@@ -1334,6 +1337,16 @@ pub fn compile_str(name: &str, src: &str, opts: Options) -> (Compilation, Source
 /// (E0501): the one test of it, wherever a build is judged or weighed.
 pub(crate) fn over_element_limit(elements: u32) -> bool {
     elements > ELEMENT_LIMIT
+}
+
+/// What to do about E0501. The fallback at the other goals leaves out what
+/// only the size goal does (see [`optimize_within_limit`]).
+fn over_limit_help(goal: goal::Goal) -> &'static str {
+    if goal == goal::Goal::Size {
+        "run `overrust stats` to see which rules are heaviest"
+    } else {
+        "try `--goal size`, which can make a program with much repeated code far smaller; `overrust stats` shows which rules are heaviest"
+    }
 }
 
 /// The last nesting pass: [`unnest::unnest`], unless
@@ -1511,7 +1524,7 @@ fn optimize_within_limit(
     diags.push(Diagnostic::warning(
         "W0502",
         format!(
-            "optimising for the chosen goal gave {n} elements, over the Workshop limit of {ELEMENT_LIMIT}: optimised for size (`--goal size`) instead"
+            "optimising for the chosen goal gave {n} elements, over the Workshop limit of {ELEMENT_LIMIT}: optimised for size instead, without sharing repeated code in subroutines, which only `--goal size` does"
         ),
         Span::DUMMY,
     ));

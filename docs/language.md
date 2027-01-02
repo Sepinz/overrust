@@ -1221,6 +1221,7 @@ The compiler checks these limits the game enforces:
 
 * 128 global and 128 player variables, counting the slots locals need
   (E0306, E0500);
+* 128 subroutines (E0309);
 * 32,768 elements (E0501); the count matched the editor's on every
   calibration paste;
 * 1,000 elements in an array literal (E0414).

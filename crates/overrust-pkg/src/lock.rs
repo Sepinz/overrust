@@ -127,13 +127,13 @@ impl Lockfile {
                 _ => {
                     return Err(bad(
                         *pos,
-                        format!("unexpected `{k}`; delete overrust.lock and run `overrust lock`"),
+                        format!("unexpected `{k}`; delete overrust.lock and run `overrust fetch`"),
                     ));
                 }
             }
         }
         let version = version.ok_or(
-            "overrust.lock: missing `version = 1`; delete the file and run `overrust lock`",
+            "overrust.lock: missing `version = 1`; delete the file and run `overrust fetch`",
         )?;
         Ok(Lockfile { version, packages })
     }
@@ -381,6 +381,26 @@ mod tests {
             .len(),
             0
         );
+    }
+
+    /// Files as rc.10 writes them, which every 1.x must read and write again unchanged
+    /// (docs/design/v1-requirements.md): change the code, not these texts.
+    #[test]
+    fn both_versions_are_read_and_written_as_they_were() {
+        let entry = "name = \"kit\"\nversion = \"1.2.0\"\nminimum = \"1.1.0\"\nsource = \"git+https://github.com/x/y\"\ncommit = \"0123456789abcdef0123456789abcdef01234567\"\nhash = \"sha256-aa\"\ndependencies = [\"fx\"]\n";
+        let pinned = "name = \"fx\"\nsource = \"git+https://github.com/x/fx\"\ncommit = \"89abcdef0123456789abcdef0123456789abcdef\"\nhash = \"sha256-bb\"\ntags = [\"beta\", \"v1.0.0-rc.1\"]\ndependencies = []\n";
+        let local = "name = \"zones\"\nsource = \"path+../zones\"\ndependencies = []\n";
+        let one = format!("{HEADER}\nversion = 1\n\n[[package]]\n{entry}\n[[package]]\n{local}");
+        let two = format!(
+            "{HEADER}\nversion = 2\n\n[[package]]\n{pinned}\n[[package]]\n{entry}\n[[package]]\n{local}"
+        );
+        for (version, text) in [(1, one), (2, two)] {
+            let lock = Lockfile::parse(&text).unwrap();
+            assert_eq!(lock.version, version);
+            assert_eq!(lock.to_string(), text);
+            let crlf = Lockfile::parse(&text.replace('\n', "\r\n")).unwrap();
+            assert_eq!(crlf, lock);
+        }
     }
 
     #[test]

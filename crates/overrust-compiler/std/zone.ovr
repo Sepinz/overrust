@@ -54,6 +54,9 @@ impl Circle {
 /// and zones that move. In a struct kept in an array, put it first: `any` and
 /// `all` over the first field alone cost least.
 ///
+/// **Unstable**: its names may change until modes outside this project
+/// have used it.
+///
 /// ```
 /// use std::zone::Spot;
 /// const RADIUS: Number = 5;

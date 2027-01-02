@@ -27,6 +27,19 @@ measured again; elements, compile times and memory stand
   shape measured takes 30 to 47% fewer cycles than in rc.10, and fewer than in
   rc.9. Ordinary programs take 1 to 2% more at that goal. The output is the
   same.
+* `std::zone::Spot` is marked unstable, like `Stage` and `Clock`: its names may
+  change until modes outside this project have used it. It works as before.
+* A program over the element limit at the default or speed goal says that the
+  size it was made at leaves out what only `--goal size` does, and the error
+  (E0501) names that goal. The warning used to claim it was used.
+
+### Fixed
+
+* `overrust remove` of the last dependency deleted a lockfile that a newer
+  OverRust had written. It now stops and changes nothing, as the other commands
+  do.
+* Two messages about a damaged lockfile named a command that does not exist;
+  they say `overrust fetch`.
 
 ## [1.0.0-rc.10] - 2027-01-01
 
