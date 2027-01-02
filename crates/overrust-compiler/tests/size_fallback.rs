@@ -49,6 +49,38 @@ fn default_build(text: &str) -> (String, bool) {
     (out, fell_back)
 }
 
+/// Repeated code over the limit: the fallback does not share it, so the error
+/// names the goal that does (review of the 1.0 plan, M1).
+#[test]
+fn an_error_over_the_limit_names_the_size_goal_where_it_can_help() {
+    let steps: String = (0..12)
+        .map(|k| format!("n[{k}] = n[{k}] * 3 + n[{}] / 7 - 1; ", (k + 1) % 12))
+        .collect();
+    let rules: String = (0..150)
+        .map(|i| format!("rule \"r{i}\" {{ {steps} }}\n"))
+        .collect();
+    let text = format!("global n: Array<Number> = [1];\n{rules}");
+    let build = |goal| {
+        compile_str(
+            "t.ovr",
+            &text,
+            Options {
+                goal,
+                ..Options::default()
+            },
+        )
+        .0
+    };
+    let helps = |goal| {
+        let c = build(goal);
+        let d = c.diags.list.iter().find(|d| d.code == "E0501");
+        d.map(|d| format!("{d:?}").contains("try `--goal size`"))
+    };
+    assert_eq!(helps(Goal::Balanced), Some(true));
+    assert_eq!(helps(Goal::Speed), Some(true));
+    assert!(build(Goal::Size).output.is_some());
+}
+
 #[test]
 fn a_program_over_the_limit_is_split_as_the_size_goal_splits_and_behaves_the_same() {
     // 8 elements a rule at the default goal (33,612 in all: E0501 before

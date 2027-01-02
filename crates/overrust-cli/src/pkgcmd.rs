@@ -306,6 +306,11 @@ fn change_manifest(
     let path = dir.join(MANIFEST);
     let lock_path = dir.join(LOCKFILE);
     let old_lock = project::read_lock(&lock_path)?;
+    // Before anything is written: a lockfile of a newer OverRust is not this
+    // one's to change, nor to delete with the last dependency.
+    if let Some(text) = &old_lock {
+        Lockfile::parse(text).map_err(|e| format!("{e}\n({MANIFEST} was left as it was)"))?;
+    }
     write_whole(&path, new).map_err(|e| format!("cannot write `{}`: {e}", path.display()))?;
     let opened = forget_locked(&lock_path, old_lock.as_deref(), forget)
         .and_then(|()| project::open(dir, flags))

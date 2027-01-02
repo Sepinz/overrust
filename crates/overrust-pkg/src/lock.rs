@@ -127,13 +127,13 @@ impl Lockfile {
                 _ => {
                     return Err(bad(
                         *pos,
-                        format!("unexpected `{k}`; delete overrust.lock and run `overrust lock`"),
+                        format!("unexpected `{k}`; delete overrust.lock and run `overrust fetch`"),
                     ));
                 }
             }
         }
         let version = version.ok_or(
-            "overrust.lock: missing `version = 1`; delete the file and run `overrust lock`",
+            "overrust.lock: missing `version = 1`; delete the file and run `overrust fetch`",
         )?;
         Ok(Lockfile { version, packages })
     }

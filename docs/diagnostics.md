@@ -197,7 +197,7 @@ see [language.md](language.md#closure-parameters)).
 |---|---|
 | E0500 | out of … variables: locals need … slots but only … of … are free |
 | E0501 | the program uses … elements, over the Workshop limit of …; or it inlines over 100000 function calls |
-| W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead |
+| W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead, without sharing repeated code in subroutines: only `--goal size` does that, and can come out smaller still |
 | W0503 | a rule is near or over the game's size limit of 98 KB per rule (the game refuses it with "CUSTOM GAME SETTINGS TOO LARGE"): its estimated size as Script Diagnostics measures it, fitted to in-game readings and provisional |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
