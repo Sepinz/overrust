@@ -106,9 +106,18 @@ with itself first (is the method good enough?), then with OverPy on one mode
 written for the purpose. It also shows whether simulated work predicts load at
 all. If it does not, resource work must be judged in the game.
 
+**Pilot, 2027-01-02** (16 counted runs, one small mode, played by Session 2).
+The same program twice: -0.64 load points, interval -2.29 to +1.00. About
+double the simulated work: +1.77, interval +0.62 to +2.92. So the method sees
+a doubling of work in this mode, and nothing under about 1.64 points. It says
+nothing about any tool. The owner decided the same day: OverRust against OverPy
+on this mode is **skipped**; a more sensitive experiment may be prepared, and is
+not run without a new approval.
+
 ## 4. Stable 1.0
 
-A proposal for the owner. 1.0 is ready when:
+Separate from the competitive work: the owner decided on 2027-01-02 that a
+technically qualified 1.0 does not wait for it. 1.0 is ready when:
 
 | Condition | State |
 |---|---|
@@ -116,7 +125,7 @@ A proposal for the owner. 1.0 is ready when:
 | A whole mode compiled by the release candidate is played in the game | open for every release so far |
 | The cases of the rule order that programs rest on are read | open: a subroutine a player rule starts (13 of 48 programs) |
 | A new audit of malformed input, resource use and packages | the last is from 2026-11-30, before Phase III |
-| A written promise of what 1.0 keeps stable | open; std's new parts stay outside it until two outside modes use them |
+| A written promise of what 1.0 keeps stable | limits accepted by the owner on 2027-01-02 ([v1-requirements.md](v1-requirements.md)), its tests are open; std's new parts stay outside it until two outside modes use them |
 | People outside have used it | no issue has been filed by anyone; the downloads include our own checks, so they show little |
 | The extension can be installed from a marketplace | waits for the owner's accounts |
 
