@@ -86,6 +86,7 @@ impl<'a> Lowerer<'a> {
         };
         let mut pool: Vec<Type> = Vec::new();
         let mut defs: Vec<VariantDef> = Vec::new();
+        let mut too_big = false;
         for (vi, v) in variants.iter().enumerate() {
             let list: Vec<(Option<Ident>, &overrust_syntax::ast::Type)> = match &v.fields {
                 VariantFields::Unit => Vec::new(),
@@ -105,11 +106,14 @@ impl<'a> Lowerer<'a> {
                 let leaf_tys: Vec<Type> = match ty.base {
                     Base::Struct(inner) if ty.depth == 0 => {
                         self.layout(inner as usize);
-                        self.structs[inner as usize]
-                            .leaves
-                            .iter()
-                            .map(|l| l.ty)
-                            .collect()
+                        let more = self.structs[inner as usize].leaves.len();
+                        if !too_big && self.leaves_fit(si, 1 + pool.len(), more, aty.span) {
+                            let leaves = self.structs[inner as usize].leaves.iter();
+                            leaves.map(|l| l.ty).collect()
+                        } else {
+                            too_big = true;
+                            Vec::new()
+                        }
                     }
                     Base::Struct(_) => {
                         self.err(
@@ -147,6 +151,15 @@ impl<'a> Lowerer<'a> {
                 named: matches!(v.fields, VariantFields::Named(_)),
                 fields,
             });
+        }
+        if too_big {
+            // Reported: each field one value of no type, so that what holds
+            // this enum is not too big in turn.
+            pool = vec![Type::ERROR];
+            for f in defs.iter_mut().flat_map(|d| &mut d.fields) {
+                f.ty = Type::ERROR;
+                f.slots = vec![1];
+            }
         }
         let tag = self.int.intern("tag");
         let mut leaves = vec![LeafDef {

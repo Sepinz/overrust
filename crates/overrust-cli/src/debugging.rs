@@ -188,12 +188,22 @@ pub(crate) fn load(run: &RunTarget) -> Result<Prepared, String> {
     prepare(&path, text, &loader, &target)
 }
 
+/// The exit code where [`load`] fails: 2 for a file that cannot be read, as
+/// in every command, 1 for a program with errors.
+fn not_loaded(run: &RunTarget) -> ExitCode {
+    if overrust_compiler::source_text(&run.input).is_err() {
+        ExitCode::from(2)
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
 pub(crate) fn debug(run: &RunTarget, commands: Option<&std::path::Path>) -> ExitCode {
     let p = match load(run) {
         Ok(p) => p,
         Err(e) => {
             eprintln!("{e}");
-            return ExitCode::FAILURE;
+            return not_loaded(run);
         }
     };
     for w in &p.warnings {
@@ -215,7 +225,7 @@ pub(crate) fn debug(run: &RunTarget, commands: Option<&std::path::Path>) -> Exit
             ),
             Err(e) => {
                 eprintln!("error: cannot read `{}`: {e}", f.display());
-                return ExitCode::FAILURE;
+                return ExitCode::from(2);
             }
         },
         _ => Box::new(std::io::stdin().lock().lines().map_while(Result::ok)),
@@ -274,7 +284,7 @@ pub(crate) fn trace(a: &TraceArgs) -> ExitCode {
         Ok(p) => p,
         Err(e) => {
             eprintln!("{e}");
-            return ExitCode::FAILURE;
+            return not_loaded(&a.run);
         }
     };
     // The values it prints would be wrong for no reason given.

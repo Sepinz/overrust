@@ -21,6 +21,7 @@ mod generics;
 mod leaf_names;
 mod list_start;
 mod live;
+mod mixed;
 mod option;
 mod order;
 mod payload;
@@ -401,6 +402,8 @@ pub struct Lowerer<'a> {
     /// Vectors plus or minus a number, which are numbers: said where a
     /// vector was expected.
     pub(crate) vector_sums: std::collections::HashSet<Span>,
+    /// The list literals of values of several types ([`mixed`]).
+    pub(crate) mixed: FxHashMap<Span, mixed::Mixed>,
     /// What runs the body being lowered, when it is no subroutine's
     /// ([`callers::root`]).
     pub(crate) root: u8,
@@ -988,6 +991,7 @@ fn lower_by(
         local_scope: VarScope::Global,
         apart: false,
         vector_sums: Default::default(),
+        mixed: Default::default(),
         root: 0,
         resolved: Default::default(),
         left_owners: Vec::new(),
@@ -1095,6 +1099,7 @@ fn lower_by(
     if indexed {
         l.index_functions();
     }
+    l.warn_mixed_lists();
     let mut index = l.index.take();
     if let Some(ix) = index.as_mut() {
         ix.finish();
@@ -2330,6 +2335,7 @@ impl<'a> Lowerer<'a> {
                             live::FROZEN,
                             crate::leftcheck::EVENT_READS,
                             results::SEVERAL,
+                            mixed::CODE,
                             overrust_workshop::check::NAME_CLASH,
                             overrust_workshop::check::DISABLED_REPEAT,
                         ])
@@ -2342,7 +2348,7 @@ impl<'a> Lowerer<'a> {
                 Some(c) => self.allows.push((span, c)),
                 None => {
                     let list = format!(
-                        "{}, {}, {}, {}, {}, {}, {}, {}, {}",
+                        "{}, {}, {}, {}, {}, {}, {}, {}, {}, {}",
                         overrust_workshop::analysis::CODES.join(", "),
                         overrust_workshop::rule_size::WARNING_CODE,
                         shared::CODE,
@@ -2350,12 +2356,13 @@ impl<'a> Lowerer<'a> {
                         live::FROZEN,
                         crate::leftcheck::EVENT_READS,
                         results::SEVERAL,
+                        mixed::CODE,
                         overrust_workshop::check::NAME_CLASH,
                         overrust_workshop::check::DISABLED_REPEAT
                     );
                     self.err(
                         "E0117",
-                        "`#[allow]` takes the codes of the static analysis, W0503, W0109, W0110, W0114, W0115, W0116, W0512 or W0513",
+                        "`#[allow]` takes the codes of the static analysis, W0503, W0109, W0110, W0114, W0115, W0116, W0117, W0512 or W0513",
                         self.ast.expr(arg.value).span,
                     )
                     .with_help(format!("one of {list}"));
@@ -2653,6 +2660,8 @@ impl<'a> Lowerer<'a> {
                         format!("mismatched types: expected `{ds}`, found `{ts}`"),
                         self.ast.expr(*value).span,
                     );
+                } else {
+                    self.check_mixed(d, self.ast.expr(*value).span);
                 }
                 d
             }
@@ -3311,7 +3320,7 @@ impl<'a> Lowerer<'a> {
 
     pub fn check_assign(&mut self, expected: Type, actual: Type, span: Span) -> bool {
         if expected.accepts(actual) {
-            return true;
+            return self.check_mixed(expected, span);
         }
         let lost = self.vector_sums.contains(&span);
         let (es, as_) = (self.ty_str(expected), self.ty_str(actual));

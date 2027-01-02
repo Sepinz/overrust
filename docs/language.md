@@ -30,7 +30,7 @@ an error (E0114), so a misspelt one is not silently dropped.
 `#[allow(W0605, W0608)]` on a rule or function silences those
 static-analysis findings inside it, for code that does what the warning
 describes on purpose (a mode that creates 200 texts to test the limit).
-It takes analysis codes, `W06xx`, W0503, W0109, W0110, W0114, W0115, W0116,
+It takes analysis codes, `W06xx`, W0503, W0109, W0110, W0114, W0115, W0116, W0117,
 W0512 and W0513 (E0117 otherwise). W0109, W0110 and W0115 are about a subroutine, so their
 `allow` belongs on the subroutine: on a rule that calls it, it does nothing. See
 [the diagnostics](diagnostics.md#static-analysis) for what each code
@@ -100,7 +100,7 @@ player target: Option<Player> = None;
 if let Some(t) = target { damage(t, event_player(), 10); } else { }
 let Some(t) = target else { return; };   // the else must leave
 target.is_some();  target.is_none();  target.unwrap_or(event_player());
-target = Some(closest_player_to(position(), Team::Team2));
+target = Some(closest_player_to(position_of(event_player()), Team::Team2));
 
 match target {                           // a statement or a value
     Some(t) => kill(t, null),
@@ -200,7 +200,8 @@ for one player. A group is refused there (E0313 and others), but an `Any` is
 not, and the cast `as Player` makes a `Player` of anything. That is for a value
 you know to be one player. Where the program itself puts several players there,
 as in `(all_players() as Player).kills = f(..)`, an assignment that is right
-for one player only is warned about (W0116); where nothing in the program shows
+for one player only is warned about (W0116), also where its value reads
+something of that player (`p.kills = p.slot()`); where nothing in the program shows
 it, your word is taken.
 
 One element of a row, `gs.rows[i][j] = 5`, cannot be written on several
@@ -307,10 +308,10 @@ x += 1;  arr[i] = v;       // = += -= *= /= %= **=
 grid[i][j] = v;            // through a copy of the row (3 actions)
 arr.push(v); arr.remove(v); arr.remove_at(i);
 if c { } else if d { } else { }
-while c { }   loop { }   break;   continue;
+while c { }   loop { if d { break; } continue; }
 for i in 0..10 { }   for i in 0..=10 step 2 { }   for p in all_players() { }
 for global i in 0..10 { }  for p.j in 0..10 { }   // count in a declared variable
-match round { 1 => a(), 2 | 3 => b(), _ => c() }
+match round { 1 => a(), 2 | 3 => b(), _ => stop() }
 return;                    // ends the rule (Abort); in a `fn` or `#[subroutine]`, returns
 wait(1);                   // and every other Workshop action
 ```
@@ -1207,8 +1208,11 @@ rule "r" {
 ```
 
 `pub` marks what other packages may use; inside its own package an item
-is always visible. `use kit::*;` brings in every `pub` item of `kit`; if
-two such lines bring in the same name, the first is meant. A local variable hides an item of the same name, and
+is always visible. `use kit::*;` brings in every `pub` item of `kit`. If
+two packages brought in so have the same name, using that name is an error
+(E0551) until `use kit::name;` or `kit::name` says which is meant; a package
+wins over the standard library, so what `std` gains later does not change
+your program. A local variable hides an item of the same name, and
 an item hides a package of the same name in paths: with a `struct s`,
 `s::new()` is the struct's (E0510 if the struct has no `new`); give the
 package another name in `overrust.toml` to reach it. See

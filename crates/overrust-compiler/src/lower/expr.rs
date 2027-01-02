@@ -41,6 +41,8 @@ impl<'a> Lowerer<'a> {
             ExprKind::Cast { expr, ty } => {
                 let t = self.resolve_type(ty);
                 let (x, _) = self.expr(*expr, Some(t));
+                // A cast says what the list is taken for.
+                self.mixed.remove(&self.span_of(*expr));
                 (x, t)
             }
             ExprKind::Name(ident) => self.name_expr(*ident, expected),
@@ -51,7 +53,7 @@ impl<'a> Lowerer<'a> {
                 self.struct_value_expr(id, expected)
             }
             ExprKind::Path(segs) => self.path_expr(segs, e.span, expected),
-            ExprKind::Array(elems) => self.array_expr(elems, expected),
+            ExprKind::Array(elems) => self.array_expr(elems, expected, e.span),
             ExprKind::Unary { op, expr } => self.unary(*op, *expr, e.span),
             ExprKind::Binary { op, lhs, rhs } => self.binary(*op, *lhs, *rhs, e.span),
             ExprKind::Index { base, .. } if self.peek_struct(id).is_some() => {
@@ -467,6 +469,7 @@ impl<'a> Lowerer<'a> {
         &mut self,
         elems: &[AstExpr],
         expected: Option<Type>,
+        span: Span,
     ) -> (ExprId, Type) {
         if elems.is_empty() {
             let v = self.sp.empty_array;
@@ -477,6 +480,7 @@ impl<'a> Lowerer<'a> {
         }
         let elem_expected = expected.filter(|t| t.depth > 0).map(Type::elem);
         let mut ty: Option<Type> = None;
+        let mut mixed = None;
         let mut done: Vec<(ExprId, Type)> = Vec::with_capacity(elems.len());
         for &e in elems {
             let mut m = self.mark();
@@ -488,7 +492,10 @@ impl<'a> Lowerer<'a> {
                 Some(prev) if prev == t => prev,
                 Some(prev) if prev.accepts(t) => prev,
                 Some(prev) if t.accepts(prev) => t,
-                Some(_) => Type::ANY,
+                Some(prev) => {
+                    mixed = mixed.or(Some((prev, t)));
+                    Type::ANY
+                }
             });
         }
         // An option among the elements: arrays of options are refused, and
@@ -510,6 +517,7 @@ impl<'a> Lowerer<'a> {
             let v = self.sp.array;
             return (self.b.value(v, &args), Type::ERROR);
         }
+        self.note_mixed(span, mixed, expected, elems, &done);
         let args: Vec<ExprId> = done.into_iter().map(|d| d.0).collect();
         if args.len() > 1000 {
             self.err(

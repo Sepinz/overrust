@@ -1100,6 +1100,7 @@ fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
         }
     };
     let mut failed = false;
+    let mut unread = false;
     let mut unformatted = 0usize;
     for path in &files {
         let stdin = path.as_os_str() == "-";
@@ -1113,7 +1114,7 @@ fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
             Ok(s) => s,
             Err(e) => {
                 eprintln!("error: cannot read `{}`: {e}", path.display());
-                failed = true;
+                unread = true;
                 continue;
             }
         };
@@ -1158,7 +1159,9 @@ fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
             failed = true;
         }
     }
-    if failed || (check && unformatted > 0) {
+    if unread {
+        ExitCode::from(2)
+    } else if failed || (check && unformatted > 0) {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS

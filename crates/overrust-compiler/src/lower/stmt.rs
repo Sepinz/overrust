@@ -1063,6 +1063,7 @@ impl<'a> Lowerer<'a> {
         span: Span,
     ) {
         let place = *place;
+        self.rely_on_one(&place, v);
         if op == AssignOp::Set {
             self.check_assign(place.ty, vt, value_span);
             match self.as_modify(&place, v) {
@@ -1482,7 +1483,11 @@ impl<'a> Lowerer<'a> {
             return;
         };
         let n = self.name(var.sym).to_string();
-        let target = match (bind, self.item(&var).copied()) {
+        let item = self.item(&var).copied();
+        if let Some(r) = item {
+            self.note_item(var.span, r);
+        }
+        let target = match (bind, item) {
             (ForBind::Global, Some(ItemRef::Global(g))) => {
                 Some((None, self.globals[g as usize].idx))
             }

@@ -268,6 +268,16 @@ text a string, a vector `[x, y, z]`, an array a nested array, a player
 simulator does not model `{"opaque": "#xxxxxx"}`. A three-number array and
 a vector look alike; `text` tells them apart (`{1, 2, 3}` or `(1, 2, 3)`).
 
+### Exit codes
+
+For scripts and CI, every command ends with one of three:
+
+| Code | Meaning |
+|---|---|
+| 0 | It did what was asked. Warnings do not change that |
+| 1 | The program has an error, a test failed, `fmt --check` found a file not formatted, `analyze --deny` found something, `compare` found a difference, or a package could not be fetched |
+| 2 | The command itself cannot run: an unknown option, a file that cannot be read, no package here, a `--filter` that fits no test. `compare` also where one of the two programs does not compile |
+
 ## 6. Bigger programs
 
 Split a program into files with `mod`: `mod zone;` in `main.ovr` includes

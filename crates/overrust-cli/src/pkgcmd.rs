@@ -57,6 +57,10 @@ pub(crate) fn run(cmd: &PkgCmd, flags: Flags) -> ExitCode {
         }
         Err(e) => {
             eprintln!("error: {e}");
+            if !matches!(cmd, PkgCmd::New { .. }) && here().is_err() {
+                // No package to work on, as with a file that is not there.
+                return ExitCode::from(2);
+            }
             ExitCode::FAILURE
         }
     }

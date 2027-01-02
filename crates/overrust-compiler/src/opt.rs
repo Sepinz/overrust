@@ -19,6 +19,8 @@
 //! Because expressions are hash-consed, folding is memoised per node.
 
 use crate::experimental::Experimental;
+use crate::types::Type;
+use crate::unnest::{pair_of, param_ty};
 use overrust_catalog::{BaseTy, Tags, ValueId, catalog};
 use overrust_syntax::FxHashMap;
 use overrust_workshop::build::Builder;
@@ -223,6 +225,23 @@ impl Folder<'_> {
         r
     }
 
+    /// Folds `e`, which stands where a value of type `slot` goes. An element
+    /// taken from a list literal has a declared type, which the game checks
+    /// and may refuse there, where the reading of the list has none: then
+    /// the reading stays (`while xs[1]`, of a vector; E0536 came of it).
+    fn fold_in(&mut self, b: &mut Builder, e: ExprId, slot: Option<Type>) -> ExprId {
+        let r = self.fold(b, e);
+        let reads = matches!(b.get(e), Expr::Value(v, _) if *v == b.sp.value_in_array || *v == b.sp.first_of);
+        if r != e && reads && pair_of(&b.prog, true, slot, r) {
+            return e;
+        }
+        r
+    }
+
+    fn fold_cond(&mut self, b: &mut Builder, e: ExprId) -> ExprId {
+        self.fold_in(b, e, Some(Type::BOOL))
+    }
+
     fn fold_uncached(&mut self, b: &mut Builder, e: ExprId) -> ExprId {
         let node = b.get(e).clone();
         match node {
@@ -235,7 +254,11 @@ impl Folder<'_> {
                 }
             }
             Expr::Value(v, args) => {
-                let new_args: Vec<ExprId> = args.iter().map(|&a| self.fold(b, a)).collect();
+                let params = &catalog().value(v).params;
+                let mut new_args = Vec::with_capacity(args.len());
+                for (k, &a) in args.iter().enumerate() {
+                    new_args.push(self.fold_in(b, a, param_ty(params, k)));
+                }
                 let e = if new_args[..] == args[..] {
                     e
                 } else {
@@ -697,17 +720,17 @@ fn fold_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt
                 els,
                 src,
             } => Stmt::If {
-                cond: f.fold(b, cond),
+                cond: f.fold_cond(b, cond),
                 then: fold_block(b, f, then),
                 elifs: elifs
                     .into_iter()
-                    .map(|(c, body)| (f.fold(b, c), fold_block(b, f, body)))
+                    .map(|(c, body)| (f.fold_cond(b, c), fold_block(b, f, body)))
                     .collect(),
                 els: els.map(|e| fold_block(b, f, e)),
                 src,
             },
             Stmt::While { cond, body, src } => Stmt::While {
-                cond: f.fold(b, cond),
+                cond: f.fold_cond(b, cond),
                 body: fold_block(b, f, body),
                 src,
             },
@@ -767,7 +790,7 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                 let mut branches: Vec<(ExprId, Vec<Stmt>)> = Vec::with_capacity(elifs.len() + 1);
                 let mut else_b = els.map(|e| opt_block(b, f, e));
                 for (c, body) in std::iter::once((cond, then)).chain(elifs) {
-                    let c = f.fold(b, c);
+                    let c = f.fold_cond(b, c);
                     match boolean(b, c) {
                         Some(false) => continue,
                         Some(true) => {
@@ -799,7 +822,7 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                 {
                     let not = b.sp.not;
                     let c = b.value(not, &[branches[0].0]);
-                    branches[0] = (f.fold(b, c), e);
+                    branches[0] = (f.fold_cond(b, c), e);
                 }
                 // `if !c { A } else { B }` -> `if c { B } else { A }` (saves a Not).
                 if branches.len() == 1
@@ -853,7 +876,7 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                 });
             }
             Stmt::While { cond, body, src } => {
-                let cond = f.fold(b, cond);
+                let cond = f.fold_cond(b, cond);
                 if boolean(b, cond) == Some(false) {
                     continue;
                 }

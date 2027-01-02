@@ -146,6 +146,9 @@ impl Val {
 /// Workshop variable names are at most 32 characters.
 pub(super) const MAX_VAR_NAME: usize = 32;
 
+/// The most values one struct or enum may hold.
+const MAX_LEAVES: usize = 4096;
+
 impl<'a> Lowerer<'a> {
     // ------------------------------------------------------------ declaring
 
@@ -254,6 +257,32 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// Whether the struct or enum `si`, which has `n` values so far, can
+    /// have `more`; E0552 if not. Each level of structs of structs may
+    /// double them, and the Workshop has 128 variables for all.
+    pub(super) fn leaves_fit(&mut self, si: usize, n: usize, more: usize, at: Span) -> bool {
+        if n + more <= MAX_LEAVES {
+            return true;
+        }
+        // Said once: what holds this type grows from here again.
+        if self.diags.list.iter().any(|d| d.code == "E0552") {
+            return false;
+        }
+        let name = self.name(self.structs[si].name).to_string();
+        self.err(
+            "E0552",
+            format!(
+                "`{name}` holds more than {MAX_LEAVES} values, counting those of the structs in it"
+            ),
+            at,
+        )
+        .with_note(
+            "each is a Workshop variable of its own where the value is stored, and there are 128",
+        )
+        .with_help("keep an index into an array instead of the value itself");
+        false
+    }
+
     pub(super) fn layout(&mut self, si: usize) {
         match self.structs[si].layout {
             Layout::Done => return,
@@ -301,6 +330,12 @@ impl<'a> Lowerer<'a> {
                     self.layout(inner as usize);
                     if self.structs[si].layout != Layout::InProgress {
                         // Cycle reported; keep going with what there is.
+                    }
+                    let more = self.structs[inner as usize].leaves.len();
+                    if !self.leaves_fit(si, leaves.len(), more, f.ty.span) {
+                        defs.clear();
+                        leaves.clear();
+                        break;
                     }
                     for l in &self.structs[inner as usize].leaves {
                         let mut path = vec![f.name.sym];
@@ -1370,7 +1405,7 @@ impl<'a> Lowerer<'a> {
                     .map(Type::array)
             });
         let Some(mut ty) = ty else {
-            let (_, t) = self.array_expr(elems, expected);
+            let (_, t) = self.array_expr(elems, expected, span);
             if let Some(want) = expected {
                 self.check_assign(want, t, span);
             }

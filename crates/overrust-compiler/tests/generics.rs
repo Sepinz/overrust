@@ -479,10 +479,6 @@ fn a_mixed_list_in_a_field_still_says_its_type() {
     for (list, ty) in [
         ("[ln, a]", "[Number]"),
         ("[a, ln]", "[Number]"),
-        ("[ln, \"a\"]", "[Number]"),
-        ("[\"a\", ln]", "[Number]"),
-        ("[lt, 1]", "[String]"),
-        ("[one(), a, \"a\"]", "[Number]"),
         ("[anyf(), 1]", "[Any]"),
         ("[1, p]", "[Any]"),
         ("[la, ln]", "[Any]"),
@@ -492,6 +488,21 @@ fn a_mixed_list_in_a_field_still_says_its_type() {
             output(&of(&format!(": Bx<{ty}>"), list)),
             "{list}"
         );
+    }
+    // The type is that of the first element, and one of another type does
+    // not fit it, written or not.
+    for (list, ty) in [
+        ("[ln, \"a\"]", "[Number]"),
+        ("[\"a\", ln]", "[Number]"),
+        ("[lt, 1]", "[String]"),
+        ("[one(), a, \"a\"]", "[Number]"),
+    ] {
+        for written in [String::new(), format!(": Bx<{ty}>")] {
+            assert!(
+                codes(&of(&written, list)).contains(&"E0313"),
+                "{list}{written}"
+            );
+        }
     }
     assert_eq!(codes(&of("", "[1, \"a\"]")), ["E0540"]);
 }
@@ -511,7 +522,7 @@ fn a_list_of_literals_is_asked_last() {
         format!(
             "struct Vl<T> {{ v: T, l: [T], w: Number }}\nplayer pn: Number;\nglobal o: Any;\n\
              rule \"R\" {{ wait(1); let ln = 4; \
-             let q{ty} = Vl {{ l: [host_player().pn, \"a\"], v: ln, w: 3 }}; o = q.l; o = q.v; }}"
+             let q{ty} = Vl {{ l: [host_player().pn, 1], v: ln, w: 3 }}; o = q.l; o = q.v; }}"
         )
     };
     assert_eq!(output(&two("")), output(&two(": Vl<Number>")));

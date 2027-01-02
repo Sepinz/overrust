@@ -79,24 +79,6 @@ fn an_enum_hides_an_imported_struct_of_its_name() {
         let of = |x: &str| ok(&compile_str("main.ovr", x, Options::default()).0).to_string();
         assert_eq!(of(&with), of(&without), "{name}");
     }
-
-    // Of two imports the first is meant, whichever kind it is.
-    let dep = |name: &'static str, item: &'static str| (name, item);
-    let (a, b) = (
-        dep("a", "pub enum Mode { Idle, Run }"),
-        dep("b", "pub struct Mode { n: Number }"),
-    );
-    let main = "use a::*;\nuse b::*;\nglobal m: Mode;\nrule \"r\" { m = Mode::Run; }\n";
-    let deps = [a, b].map(|(name, item)| (name, [("lib.ovr", item)]));
-    let deps: Vec<Dep> = deps
-        .iter()
-        .map(|(name, files)| Dep {
-            name,
-            deps: &[],
-            files,
-        })
-        .collect();
-    ok(&build(main, &["a", "b"], &deps));
 }
 
 const KIT: &str = r#"
@@ -717,4 +699,137 @@ fn a_use_of_no_package_is_an_error_with_and_without_std() {
             );
         }
     }
+}
+
+fn two_kits(main: &str, a: &str, b: &str) -> Compilation {
+    let deps = [("a", [("lib.ovr", a)]), ("b", [("lib.ovr", b)])];
+    let deps = deps.each_ref().map(|(name, files)| Dep {
+        name,
+        deps: &[],
+        files,
+    });
+    build(main, &["a", "b"], &deps)
+}
+
+/// Two `use p::*` lines with one name: the first was meant without a word,
+/// so a name a later version of it gained changed what the program does
+/// (1.0 audit, A6-1).
+#[test]
+fn a_name_two_globs_bring_in_is_refused_where_it_is_used() {
+    let item = "pub global g: Number;\npub player pl: Number;\npub const C: Number = 1;\npub enum En { A, B }\n\
+                pub enum Pay { Some1(Number), No }\npub struct St { v: Number }\npub struct Ge<T> { v: T }\npub trait Tr { fn q(self) -> Number; }\n\
+                pub fn f(x: Number) -> Number { x }\n#[subroutine] pub fn sub() { g = 1; }\npub global sv: St;\n";
+    let cases = [
+        ("", "o = g;"),
+        ("", "g = 1;"),
+        ("", "g += 1;"),
+        ("", "o = host_player().pl;"),
+        ("", "host_player().pl = 1;"),
+        ("", "o = C;"),
+        ("", "o = f(1);"),
+        ("", "o = o.f();"),
+        ("", "sub();"),
+        ("", "start_rule(sub, RuleRestart::RestartRule);"),
+        ("", "o = if En::A == En::B { 1 } else { 2 };"),
+        (
+            "",
+            "let p = Pay::Some1(1); if let Pay::Some1(x) = p { o = x; }",
+        ),
+        ("", "let s = St { v: 1 }; o = s.v;"),
+        ("", "let s = Ge { v: 1 }; o = s.v;"),
+        ("", "o = sv.v;"),
+        ("", "sv.v = 1;"),
+        ("", "for global g in 0..3 { }"),
+        ("", "for host_player().pl in 0..3 { }"),
+        ("global e: Ge<Number>;\n", "o = 1;"),
+        ("global e: [En];\n", "o = 1;"),
+        ("", "o = [1].map(|x| f(x))[0];"),
+        ("fn u(x: St) -> Number { x.v }\n", "o = u(a::St { v: 1 });"),
+        ("impl St { fn w(&self) -> Number { self.v } }\n", "o = 1;"),
+        ("", "chase_global_var_over_time(g, 1, 2);"),
+        ("global e: En;\n", "o = 1;"),
+        ("global e: St;\n", "o = 1;"),
+        (
+            "impl Tr for Number { fn q(self) -> Number { self } }\n",
+            "o = 1;",
+        ),
+        ("fn t<T: Tr>(x: T) -> Number { 1 }\n", "o = 1;"),
+    ];
+    let mut silent = Vec::new();
+    for (items, body) in cases {
+        let main =
+            format!("use a::*;\nuse b::*;\nglobal o: Number;\n{items}rule \"r\" {{ {body} }}\n");
+        let got = two_kits(&main, item, item);
+        if !codes(&got).contains(&"E0551") {
+            silent.push((items, body, codes(&got).join(" ")));
+        }
+    }
+    assert!(silent.is_empty(), "{silent:#?}");
+    // What says which is meant, or means neither.
+    for (uses, body) in [
+        ("use a::f;\n", "o = f(1);"),
+        ("use b::f;\n", "o = f(1);"),
+        ("fn f(x: Number) -> Number { x }\n", "o = f(1);"),
+        ("", "o = a::f(1) + b::f(1);"),
+        ("", "let g = 1; o = g;"),
+        (
+            "struct Own { g: Number, C: Number }\n",
+            "let s = Own { g: 1, C: 2 }; o = s.g + s.C;",
+        ),
+        ("", "o = 1;"),
+        ("use a::*;\n", "o = 1;"),
+    ] {
+        let main =
+            format!("use a::*;\nuse b::*;\n{uses}global o: Number;\nrule \"r\" {{ {body} }}\n");
+        let got = two_kits(&main, item, item);
+        assert!(codes(&got).is_empty(), "{uses}{body}: {:?}", codes(&got));
+    }
+}
+
+/// What the standard library gains must not change a program.
+#[test]
+fn a_package_wins_over_the_standard_library() {
+    let kit = "pub fn clamp(a: Number, b: Number, c: Number) -> Number { 777 }\n";
+    for uses in [
+        "use std::math::*;\nuse a::*;\n",
+        "use a::*;\nuse std::math::*;\n",
+    ] {
+        let main = format!("{uses}global o: Number;\nrule \"r\" {{ o = clamp(5, 1, 3); }}\n");
+        let c = two_kits(&main, kit, "");
+        assert!(ok(&c).contains("777"), "{uses}{}", ok(&c));
+    }
+}
+
+/// So no two standard modules may have one name: `use` of both would then
+/// refuse a program it did not refuse before.
+#[test]
+fn no_two_standard_modules_have_one_name() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("std");
+    let mut seen: std::collections::BTreeMap<String, String> = Default::default();
+    for f in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = f.path();
+        if path.extension().is_none_or(|e| e != "ovr") {
+            continue;
+        }
+        let module = path.file_stem().unwrap().to_string_lossy().to_string();
+        for line in std::fs::read_to_string(&path).unwrap().lines() {
+            let Some(rest) = line.strip_prefix("pub ") else {
+                continue;
+            };
+            let name = (rest
+                .split([' ', '(', '<', ':', '=', '{'])
+                .filter(|w| !w.is_empty()))
+            .find(|w| {
+                !matches!(
+                    *w,
+                    "fn" | "struct" | "enum" | "trait" | "const" | "global" | "player"
+                )
+            });
+            let name = name.unwrap_or_default().to_string();
+            if let Some(other) = seen.insert(name.clone(), module.clone()) {
+                panic!("`{name}` is in std::{other} and std::{module}");
+            }
+        }
+    }
+    assert!(seen.len() > 30, "{}", seen.len());
 }

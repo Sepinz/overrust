@@ -48,6 +48,11 @@ GLOBAL OPTIONS:
     --explain <CODE>      Explain a diagnostic code (`overrust --explain E0464`)
 ";
 
+/// For the commands that look at a build; `compile` has words of its own.
+const TEST_BUILD: &str = "    --test <NAME>         Look at the build of the test NAME, the one
+                          `overrust compile --test` writes
+";
+
 const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --no-opt=<LIST>       Turn off only these passes: fold, long-strings,
                           inline-locals, living-players, loop-builtins,
@@ -152,6 +157,9 @@ OPTIONS:
                           unless it sets its own `seconds:` (default 10)
     --seed <N>            Run every test with random seed N
     --ignored             Run the `#[ignore]` tests too
+    --fidelity <MODE>     `strict` fails a test that passes only by relying
+                          on what is not known of the game; `report` (the
+                          default) says so
     --junit <FILE>        Also write a JUnit XML report to FILE
     --message-format json
                           One JSON object per test, then a summary
@@ -247,6 +255,8 @@ OPTIONS:
                           report what is left
     --fix-guesses         As --fix, and also take the nearest known name
                           for a misspelt one
+    --tick-budget <N>     Work units one tick may do before W0602 (default
+                          2000; an action is 1, a value 0.25)
 ";
 
 const WATCH: &str = "overrust watch [FILE] [-o FILE] [--copy] [--poll MS] [OPTIONS]
@@ -401,6 +411,8 @@ OPTIONS:
                           global and player variables at full precision,
                           the work, and `clipped` (schema 2:
                           docs/getting-started.md)
+    --limit <N>           With --json: list at most N actions (the total
+                          is still given)
 ";
 
 const COST: &str = "\
@@ -693,6 +705,9 @@ pub fn command(cmd: &str) -> Option<String> {
         if text != COMPILE && text != WATCH {
             not.push("--workshop-language");
         }
+        if [CHECK, STATS, SIMULATE, COST, EXPLAIN].contains(&text) {
+            s.push_str(TEST_BUILD);
+        }
         s.push_str(&without(BUILD_OPTIONS, &not));
     }
     s.push_str("    -h, --help            Show this help\n");
@@ -762,6 +777,7 @@ mod tests {
                 "--deny" => "proven",
                 "--conditions" => "on-change",
                 "--prices" => "fitted-2026-12-13",
+                "--fidelity" => "strict",
                 "--line" => "a.ovr:3",
                 "--version" if cmd == "add" => "1.2",
                 "--rev" => "0123456789abcdef",

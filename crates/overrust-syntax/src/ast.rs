@@ -591,6 +591,9 @@ pub struct Packages {
     pub imports: Vec<FxHashMap<Sym, (u16, Sym)>>,
     /// Per package: packages whose public items `use p::*` brings in.
     pub globs: Vec<Vec<u16>>,
+    /// Per package and name: two packages that `use p::*` lines bring that
+    /// name in from, when nothing says which is meant.
+    pub clashes: FxHashMap<(u16, Sym), (u16, u16)>,
     /// Items not marked `pub`, by their package: no glob brings them in.
     pub private: FxHashMap<(u16, Sym), ()>,
     /// The Workshop name of a dependency's variable or subroutine.
@@ -645,6 +648,17 @@ impl Packages {
             .iter()
             .find(|&&q| !self.private.contains_key(&(q, sym)) && has(q, sym))
             .map(|&q| (q, sym))
+    }
+
+    /// The two packages `sym`, written at `span`, may be from, when only
+    /// `use p::*` lines bring it in and more than one does.
+    pub fn clash(&self, sym: Sym, span: Span) -> Option<(&str, &str)> {
+        if self.clashes.is_empty() || self.qualified.contains_key(&span.lo) {
+            return None;
+        }
+        let (a, b) = self.clashes.get(&(self.of(span), sym))?;
+        let name = |p: u16| self.names[usize::from(p)].as_str();
+        Some((name(*a), name(*b)))
     }
 
     /// The package a glob in the package of `span` reads that has `sym`

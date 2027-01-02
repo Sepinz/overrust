@@ -19,10 +19,23 @@ measured again; elements, compile times and memory stand
   assignment to it is right for one player only. `p.x = p.x + 1` then added to
   each player's own number, and a row written at an index was the first
   player's for all, without a word. What is compiled does not change.
-* `#[allow(W0116)]`.
+  The same where the value reads something of that player
+  (`p.x = p.slot() + 1`), which is then one player's for all.
+* W0117: a list literal of several types, `[1, "x"]`, where nothing says it is
+  meant. What is read from it fitted everywhere, so a group of players could
+  stand for one player without a word. Write `[Any]` where it is meant.
+* `#[allow(W0116)]` and `#[allow(W0117)]`.
 
 ### Changed
 
+* **A name that two `use package::*;` lines bring in** is an error where the
+  program uses it (E0551); the first line was meant without a word, so a later
+  version of a package could change what a program does. Name the one you mean:
+  `use package::name;`. A package now wins over the standard library, whichever
+  line is first.
+* **An element that does not fit the written type of its list** is an error
+  (E0313), also when the elements differ: `let xs: [Number] = [1, "x"]` was
+  accepted, `["x", "y"]` was not.
 * `--goal size` compiles programs of much repeated code faster again: the worst
   shape measured takes 30 to 47% fewer cycles than in rc.10, and fewer than in
   rc.9. Ordinary programs take 1 to 2% more at that goal. The output is the
@@ -38,6 +51,22 @@ measured again; elements, compile times and memory stand
 * `overrust remove` of the last dependency deleted a lockfile that a newer
   OverRust had written. It now stops and changes nothing, as the other commands
   do.
+* An optimised build refused a loop condition read from a list literal
+  (`while xs[1] as Bool`, E0536) that `--no-opt` accepts.
+* Exit codes: a file that cannot be read, or no package where one is needed, is
+  2 in every command; it was 1 in `fmt`, `trace`, `debug`, `fetch`, `update`,
+  `tree` and `remove`. getting-started.md now lists the codes.
+* The help left out `test --fidelity`, `simulate --limit`,
+  `check --tick-budget`, and `--test NAME` of `check`, `stats`, `simulate`,
+  `cost` and `explain`.
+* A translation file that is not UTF-8 says so with its line.
+* A source file that is not UTF-8 says so with its line, modules too, and
+  `trace` and `debug` begin that message with `error`.
+* Some sources made the compiler run for minutes or without end: structs that
+  double their fields at each of 25 levels (now E0552, past 4,096 values), and
+  thousands of nested type arguments or nested blocks in OverPy input (E0104).
+* An enum field given a value with an error no longer says "internal error"
+  besides.
 * Two messages about a damaged lockfile named a command that does not exist;
   they say `overrust fetch`.
 

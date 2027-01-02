@@ -1,0 +1,251 @@
+What docs/language.md says, one small program each. `//= EXPECT | what`:
+ok (compiles), CODE (that error or warning is given), no CODE (compiles,
+without that warning), test (its tests pass in the simulator).
+
+//= E0114 | any other attribute is an error
+#[fast] fn f() { }
+//= E0117 | allow takes analysis codes only
+#[allow(W0101)] rule "r" { wait(1); }
+//= ok | global with no on is Ongoing - Global; zero initialiser
+global n: Number = 0; rule "r" { n = 1; }
+//= E0313 | a global initialised to a number cannot hold a handle
+global pool = 0; rule "r" { pool = last_created_health_pool(); }
+//= ok | null fits a handle
+global pool: HealthPoolId = null; rule "r" { pool = last_created_health_pool(); }
+//= ok | a cast is not checked
+global e: EntityId; rule "r" { e = 3 as EntityId; }
+//= E0451 | a text id is not an entity
+rule "r" { destroy_effect(last_text_id()); }
+//= E0451 | an option is not what it holds
+player t: Option<Player>; rule "r" on each_player { kill(t, null); }
+//= E0496 | ? in a function that gives no option
+player t: Option<Player>; fn f() -> Number { let p = t?; health(p) } rule "r" on each_player { let n = f(); small_message(host_player(), n); }
+//= ok | ? in a rule stops it
+player t: Option<Player>; rule "r" on each_player { let p = t?; kill(p, null); }
+//= E0461 | ? inside a loop of an inlined function
+player t: Option<Player>; fn f() -> Option<Player> { while true { let p = t?; kill(p, null); wait(1); } None } rule "r" on each_player { let q = f(); if q.is_some() { wait(1); } }
+//= E0489 | a match value on an option needs both cases
+player t: Option<Player>; rule "r" on each_player { let n = match t { Some(p) => health(p) }; small_message(host_player(), n); }
+//= E0492 | the else of let else must leave
+player t: Option<Player>; rule "r" on each_player { let Some(p) = t else { wait(1); }; kill(p, null); }
+//= E0492 | a match whose arms all return is not seen to leave
+player t: Option<Player>; global k: Number; rule "r" on each_player { let Some(p) = t else { match k { 1 => { return; } _ => { return; } } }; kill(p, null); }
+//= E0490 | only Option<Player>
+global t: Option<Number>; rule "r" { t = None; }
+//= ok | every event name
+rule "a" on ongoing { wait(1); } rule "b" on died { wait(1); } rule "c" on death { wait(1); } rule "d" on final_blow { wait(1); } rule "e" on elimination { wait(1); } rule "f" on dealt_damage { wait(1); } rule "g" on took_damage { wait(1); } rule "h" on dealt_healing { wait(1); } rule "i" on received_healing { wait(1); } rule "j" on joined { wait(1); } rule "k" on left { wait(1); } rule "l" on dealt_knockback { wait(1); } rule "m" on received_knockback { wait(1); }
+//= ok | filters
+rule "a" on died(team: Team1, player: slot3) { wait(1); } rule "b" on died(team: All, player: Hero::Ana) { wait(1); }
+//= E0313 | a group is refused where a player is written
+global h: Player; rule "r" { h = all_players(); }
+//= W0116 | a cast group assigned what is right for one player
+player k: Number; fn f(n: Number) -> Number { n + 1 } rule "r" { (all_players() as Player).k = f(2) + host_player().k; (all_players() as Player).k = (all_players() as Player).slot(); }
+//= E0550 | one element of a row on several players
+player rows: [[Number]]; rule "r" { all_players().rows[0][0] = 5; }
+//= E0346 | nothing may share an each parameter's name
+#[each(team: Team1 | Team2)] rule "{team}" { let team = 1; small_message(host_player(), team); }
+//= E0344 | an alternative that is a call
+#[each(n: random_integer(1, 2) | 2)] rule "{n}" { wait(n); }
+//= E0345 | at most 64 copies
+#[each(x: 0 | 1 | 2 | 3 | 4, y: 0 | 1 | 2 | 3 | 4, z: 0 | 1 | 2)] rule "{x}{y}{z}" { wait(1); }
+//= E0341 | a parameter needs an alternative
+#[each(x: )] rule "{x}" { wait(1); }
+//= E0342 | a name with no placeholder is made twice
+#[each(x: 1 | 2)] global n: Number = 0;
+//= E0340 | a placeholder that is no parameter
+#[each(x: 1 | 2)] global n_{y}: Number = 0;
+//= E0346 | an alternative that makes no name
+#[each(x: 0.5 | 2)] global n_{x}: Number = 0;
+//= E0305 | index on a variable that makes two
+#[each(x: 1 | 2)] #[index(3)] global n_{x}: Number = 0;
+//= E0113 | disabled takes plain actions, not let
+rule "r" { #[disabled] let x = 1; wait(x); }
+//= W0601 | a loop that never waits
+global n: Number; rule "r" { loop { n += 1; } }
+//= test | for over an array as it was; a range bound read again
+global xs: [Number] = [1, 2, 3]; global s: Number; global c: Number = 2; global k: Number;
+#[test] fn t() { for x in xs { xs.push(9); s += x; } assert_eq(s, 6); for i in 0..c { if i == 0 { c = 4; } k += 1; } assert_eq(k, 4); }
+//= test | a declared counter keeps its last value
+global i: Number;
+#[test] fn t() { for global i in 0..3 { wait(0.1); } assert_eq(i, 3); }
+//= E0489 | a match value needs _
+global r: Number; rule "r" { let s = match r { 1 => 5, 2 => 8 }; wait(s); }
+//= test | the last arm of an enum match takes what is no variant
+enum Phase { Lobby, Playing } global p: Phase;
+#[test] fn t() { p = 7 as Phase; let n = match p { Phase::Lobby => 1, Phase::Playing => 2 }; assert_eq(n, 2); }
+//= W0111 | a match statement that leaves a case out
+enum Phase { Lobby, Playing } global p: Phase; rule "r" { match p { Phase::Lobby => wait(1) } }
+//= no W0111 | _ says it is meant
+enum Phase { Lobby, Playing } global p: Phase; rule "r" { match p { Phase::Lobby => wait(1), _ => {} } }
+//= test | find, min_by, max_by, sum, sum_by
+global xs: [Number] = [4, 9, 2]; global es: [Number];
+#[test] fn t() { assert_eq(xs.find(|x| x > 4), 9); assert_eq(xs.min_by(|x| x), 2); assert_eq(xs.max_by(|x| x), 9); assert_eq(xs.sum(), 15); assert_eq(es.sum(), 0); assert_eq(xs.sum_by(|x, i| x * i), 13); assert_eq(es.find(|x| x > 1), 0); }
+//= E0537 | no sum in a condition
+global xs: [Number]; rule "r" when xs.sum() > 3 { wait(1); }
+//= E0335 | sum() of an array of structs
+struct Z { r: Number } global zs: [Z]; rule "r" { let n = zs.sum(); wait(n); }
+//= E0435 | each custom_string argument is shown
+rule "r" { small_message(host_player(), custom_string("hi {0}", 1, 2)); }
+//= E0433 | each {n} has its argument
+rule "r" { small_message(host_player(), custom_string("hi {0} {1}", 1)); }
+//= ok | escapes
+rule "r" { small_message(host_player(), "a\n\t\r\\\"\u{2764}"); }
+//= test | index_of a row
+global rows: [[Number]] = [[1, 2], [3, 4]];
+#[test] fn t() { assert_eq(rows.index_of([3, 4]), 1); assert_eq(rows.index_of([9]), -1); }
+//= E0313 | a number needle on an array of arrays
+global rows: [[Number]]; rule "r" { let n = rows.index_of(3); wait(n); }
+//= W0439 | an Any needle in [Any]
+global rows: [Any]; global q: Any; rule "r" { let n = rows.index_of(q); wait(n); wait(n); }
+//= ok | raw identifiers
+global n: Number; rule "r" when n > 1 { wait(1); r#loop(); }
+//= E0459 | an inlined function cannot call itself
+fn f(n: Number) -> Number { if n > 0 { f(n - 1) } else { 0 } } rule "r" { wait(f(3)); }
+//= E0461 | a return in an inlined function's own loop
+fn f() -> Number { for i in 0..9 { if i > 3 { return i; } } 0 } rule "r" { wait(f()); }
+//= E0504 | a global rule runs a player subroutine with a value to keep
+global n: Number; #[subroutine(player)] fn f(x: Number) { wait(1); n += x; n -= x * 2; } rule "r" { f(n); } rule "q" { f(3); }
+//= W0115 | a subroutine that needs an event player, run by a global rule
+#[subroutine] fn f() { heal(event_player(), null, 10); wait(1); } rule "r" { f(); } rule "q" on each_player { f(); }
+//= no W0115 | tests for a player first
+global rounds: Number; #[subroutine] fn cheer() { if entity_exists(event_player()) { heal(event_player(), null, 10); } rounds += 1; } rule "r" { cheer(); } rule "q" on each_player { cheer(); }
+//= ok | closure parameters
+global xs: [Number]; fn count_where(arr: [Number], pred: fn(Number) -> Bool) -> Number { arr.filter(pred).len() } fn count(arr: [Number], p: fn(Number) -> Bool) -> Number { count_where(arr, p) } rule "r" { let n = count(xs, |s| s > 3); wait(n); }
+//= E0532 | a closure type only for a parameter
+global g: fn(Number) -> Bool; rule "r" { wait(1); }
+//= E0530 | a closure of the wrong shape
+fn f(p: fn(Number) -> Bool) -> Bool { p(1) } rule "r" { if f(|x, y| x > y) { wait(1); } }
+//= E0531 | a closure is not a value
+fn f(p: fn(Number) -> Bool) -> Bool { let q = p; true } rule "r" { if f(|x| x > 1) { wait(1); } }
+//= E0534 | a closure parameter on a subroutine
+#[subroutine] fn f(p: fn(Number) -> Bool) { if p(1) { wait(1); } } rule "r" { f(|x| x > 1); }
+//= E0533 | a closure cannot change a captured local
+fn each(xs: [Number], g: fn(Number)) { for x in xs { g(x); } } rule "r" { let mut ys: [Number] = []; each([1, 2], |x| ys.push(x)); wait(ys.len()); }
+//= E0109 | a braced body is the whole body
+fn f(p: fn(Number) -> Number) -> Number { p(1) } rule "r" { wait(f(|x| { x } + 1)); }
+//= test | generics, inferred and written
+fn largest<T>(l: T, r: T) -> T { if l > r { l } else { r } } fn first_of<T>(xs: [T]) -> T { xs[0] }
+#[test] fn t() { assert_eq(largest(3, 9), 9); assert_eq(largest::<Number>(3, 9), 9); assert_eq(first_of([7, 8]), 7); }
+//= E0313 | a later argument of another type
+fn largest<T>(l: T, r: T) -> T { if l == r { l } else { r } } rule "r" { let n = largest(3, "x"); wait(n); }
+//= E0540 | a parameter no argument gives
+fn zero<T>() -> Number { 0 } rule "r" { wait(zero()); }
+//= E0538 | the wrong number of type arguments
+fn id<T>(x: T) -> T { x } rule "r" { wait(id::<Number, Number>(3)); }
+//= E0544 | a generic subroutine
+#[subroutine] fn id<T>(x: T) -> T { x } rule "r" { let n = id(3); wait(n); }
+//= test | traits: required, provided, associated
+trait Scored { fn score(self) -> Number; fn double(self) -> Number { self.score() * 2 } fn none() -> Number { 7 } }
+struct Zone { radius: Number } impl Scored for Zone { fn score(self) -> Number { self.radius } } impl Scored for Number { fn score(self) -> Number { self } }
+fn best<T: Scored>(l: T, r: T) -> T { if l.score() > r.score() { l } else { r } } fn total<T: Scored>(x: T) -> Number { x.double() + T::none() }
+#[test] fn t() { let z = best(Zone { radius: 2 }, Zone { radius: 5 }); assert_eq(z.radius, 5); assert_eq(total(4), 15); }
+//= E0545 | no dyn
+trait S { fn s(self) -> Number; } fn f(x: dyn S) { wait(1); }
+//= E0546 | impl Trait as a parameter type
+trait S { fn s(self) -> Number; } fn f(x: impl S) { wait(1); }
+//= E0541 | a bound not met
+trait S { fn s(self) -> Number; } fn f<T: S>(x: T) -> Number { x.s() } rule "r" { wait(f(3)); }
+//= E0543 | an impl that lacks a method
+trait S { fn s(self) -> Number; } impl S for Number { }
+//= E0542 | an unknown trait
+impl Nope for Number { fn s(self) -> Number { 1 } }
+//= test | methods on built-in types
+impl Vector { fn flat(self) -> Self { vector(self.x, 0, self.z) } fn len2(&self) -> Number { self.x * self.x + self.z * self.z } fn origin() -> Self { vector(0, 0, 0) } }
+#[test] fn t() { assert_eq(vector(3, 9, 4).flat().len2(), 25); assert_eq(Vector::origin().len2(), 0); }
+//= E0544 | &mut self needs a struct
+impl Number { fn up(&mut self) { self += 1; } }
+//= E0544 | the names of built-in methods are taken
+impl Number { fn push(self) -> Number { 1 } }
+//= E0544 | impl Any
+impl Any { fn f(self) -> Number { 1 } }
+//= E0444 | a method on an Any
+impl Number { fn up(self) -> Number { self + 1 } } global q: Any; rule "r" { wait(q.up()); }
+//= test | generic structs
+struct Pool<T> { items: [T], cap: Number }
+impl<T> Pool<T> { fn new(cap: Number) -> Self { Pool { items: [], cap } } fn full(&self) -> Bool { self.items.len() >= self.cap } fn add(&mut self, x: T) { if !self.full() { self.items.push(x); } } }
+global ps: Pool<Number> = Pool::<Number>::new(2);
+#[test] fn t() { let q: Pool<Number> = Pool::new(3); assert_eq(q.cap, 3); ps.add(5); ps.add(6); ps.add(7); assert_eq(ps.items.len(), 2); }
+//= E0540 | nothing gives the type argument
+struct Pool<T> { items: [T] } rule "r" { let p = Pool { items: [] }; wait(p.items.len()); }
+//= E0539 | an impl for one instance
+struct Pool<T> { items: [T] } impl Pool<Number> { fn f(&self) -> Number { 1 } }
+//= E0462 | a subroutine with a result ends with one
+global g: Number; #[subroutine] fn f() -> Number { g = 1; } rule "r" { let n = f(); wait(n); }
+//= E0457 | no call in a when condition
+#[subroutine] fn f() -> Number { wait(1); 3 } rule "r" when f() > 1 { wait(1); }
+//= E0466 | no call on the right of &&
+global b: Bool; #[subroutine] fn f() -> Bool { wait(1); true } rule "r" { b = b && f(); }
+//= E0465 | start_rule takes only subroutines without parameters
+#[subroutine] fn f(n: Number) { wait(n); wait(n); } rule "r" { start_rule(f); }
+//= test | recursion
+#[subroutine] fn fact(n: Number) -> Number { if n <= 1 { return 1; } n * fact(n - 1) }
+#[test] fn t() { assert_eq(fact(5), 120); }
+//= E0464 | an array live across a recursive call
+global g: Number; #[subroutine] fn f(n: Number) -> Number { let mut xs: [Number] = [n]; xs.push(g); if n > 0 { g = f(n - 1); } xs.len() + xs[0] } rule "r" { g = f(3); }
+//= W0110 | a recursive subroutine that waits
+global g: Number; #[subroutine] fn f(n: Number) -> Number { if n <= 1 { return 1; } wait(1); n * f(n - 1) } rule "r" { g = f(3); } rule "q" { g = f(4); }
+//= W0109 | one global set for every player
+#[subroutine(global)] fn mark() { let who = event_player(); wait(1); small_message(who, "marked"); } rule "Mark" on each_player(team: All, player: All) { mark(); }
+//= W0109 | two rules of one player
+player coins: Number; #[subroutine(player)] fn pay(amount: Number) { wait(1); event_player().coins += amount; } rule "Kill" on elimination(team: All, player: All) { pay(20); } rule "Death" on died(team: All, player: All) { pay(5); }
+//= no W0109 | allow on the subroutine
+#[allow(W0109)] #[subroutine(global)] fn mark() { let who = event_player(); wait(1); small_message(who, "marked"); } rule "Mark" on each_player(team: All, player: All) { mark(); }
+//= E0303 | a field's variable with a name you gave
+struct V { a_b: Number } global v: V; global v_a_b: Number; rule "r" { v.a_b = v_a_b; }
+//= E0331 | every field is written
+struct V { x: Number, y: Number } global v: V; rule "r" { v = V { x: 1 }; }
+//= E0338 | no order on structs
+struct V { x: Number } global v: V; global w: V; rule "r" { if v < w { wait(1); } }
+//= test | update syntax, copies, a match that swaps
+struct V { x: Number, y: Number } global v: V = V { x: 1, y: 2 };
+#[test] fn t() { let mut w = V { x: 9, ..v }; assert_eq(w.y, 2); w.y = 5; assert_eq(v.y, 2); v = match v.x { 1 => V { x: v.y, y: v.x }, _ => V { x: 0, y: 0 } }; assert_eq(v.x, 2); assert_eq(v.y, 1); }
+//= E0462 | a struct function that ends with a match
+struct V { x: Number } fn f(k: Number) -> V { match k { 0 => V { x: 1 }, _ => V { x: 2 } } } rule "r" { let v = f(1); wait(v.x); }
+//= E0337 | a subroutine method with &mut self
+struct V { x: Number } impl V { #[subroutine] fn up(&mut self) { self.x += 1; } }
+//= test | methods of arrays of structs
+struct Z { r: Number, k: Number } global zs: [Z] = [];
+#[test] fn t() { zs.push(Z { r: 3, k: 1 }); zs.push(Z { r: 1, k: 2 }); zs.push(Z { r: 2, k: 3 }); assert_eq(zs.len(), 3); assert_eq(zs.sort_by(|z| z.r).first().k, 2); assert_eq(zs.filter(|z| z.r > 1).len(), 2); assert_eq(zs.index_of(Z { r: 2, k: 3 }), 2); assert_eq(zs.index_of(Z { r: 2, k: 9 }), -1); assert(zs.contains(Z { r: 1, k: 2 })); assert(zs.any(|z| z.r == 3)); assert_eq(zs.find(|z| z.r > 7).k, 0); assert_eq(zs.map(|z| z.r)[2], 2); zs.remove_at(0); assert_eq(zs[0].k, 2); zs[1].r = 8; assert_eq(zs.sum_by(|z| z.r), 9); assert_eq(zs.slice(1, 1).len(), 1); }
+//= E0335 | random() of structs in a condition
+struct Z { r: Number } global zs: [Z]; rule "r" when zs.random().r > 1 { wait(1); }
+//= E0335 | sorted() without a key
+struct Z { r: Number } global zs: [Z]; rule "r" { let q = zs.sorted(); wait(q.len()); }
+//= E0333 | a struct is never one value
+struct Z { r: Number } global z: Z; rule "r" { small_message(host_player(), z); }
+//= E0334 | a struct cannot contain itself
+struct Z { r: Z } global z: Z;
+//= E0336 | index on a struct variable
+struct Z { r: Number } #[index(3)] global z: Z; rule "r" { z.r = 1; }
+//= test | packed structs
+#[packed] struct Z { x: Number, y: Number, r: Number } global z: Z = Z { x: 1, y: 0, r: 3 }; global w: Z;
+#[test] fn t() { assert_eq(z.r, 3); w.y = 4; assert_eq(w.y, 4); w = z; assert(w == z); }
+//= test | an enum with payloads
+enum State { Idle, Chasing { n: Number, who: Player }, Cooldown(Number) } global s: State;
+#[test] fn t() { assert(s == State::Idle); s = State::Cooldown(5); let n = match s { State::Idle => 0, State::Chasing { n, .. } => n, State::Cooldown(t) => t }; assert_eq(n, 5); if let State::Cooldown(t) = s { s = State::Idle; assert_eq(t, 5); } assert(s == State::Idle); }
+//= W0108 | a payload name never read
+enum State { Idle, Cooldown(Number) } global s: State; rule "r" { match s { State::Idle => {} State::Cooldown(t) => { wait(1); } } }
+//= E0498 | two values with payloads are not compared
+enum State { Idle, Cooldown(Number) } global s: State; global q: State; rule "r" { if s == q { wait(1); } }
+//= E0497 | a variant cannot hold the enum itself
+enum State { Idle, Next(State) } global s: State;
+//= E0420 | a payload is not a field
+enum State { Idle, Chasing { n: Number } } global s: State; rule "r" { wait(s.n); }
+//= E0462 | a function ending with a match that gives an enum
+enum State { Idle, Cooldown(Number) } fn f(k: Number) -> State { match k { 0 => State::Idle, _ => State::Cooldown(k) } } global s: State; rule "r" { s = f(1); }
+//= test | evaluation order
+global g: Number = 1; global xs: [Number] = [0, 0, 0]; global i: Number; fn bump() -> Number { g += 10; i += 1; g }
+#[test] fn t() { let n = g + bump(); assert_eq(n, 12); xs[i] += bump(); assert_eq(xs[2], 21); let b = false && bump() > 0; assert_eq(g, 21); assert(!b); }
+//= E0460 | a random argument read twice in a condition
+fn twice(n: Number) -> Number { n + n } rule "r" when twice(random_real(0, 1)) > 1 { wait(1); }
+//= E0406 | an outer closure's element inside a nested one
+global xs: [Number]; global ys: [Number]; rule "r" { let n = xs.filter(|x| ys.filter(|y| y < x).len() > 1).len(); wait(n); }
+//= W0114 | a live argument computed once
+global o: Number; fn two(n: Number) -> Number { n * n + n } rule "r" { create_hud_text(all_players(), format!("{}", two(o + random_real(0, 1)))); }
+//= no W0114 | a one-expression function stays live
+global o: Number; fn name(n: Number) -> String { return match n { 1 => "one", _ => "many" }; } rule "r" { create_hud_text(all_players(), name(o)); }
+//= E0510 | no use for a file's own items
+use nope::x; rule "r" { wait(1); }
+//= ok | the standard library by use and by path
+use std::timer::Cooldown; global score: Number; global cd: Cooldown; rule "r" { let x = std::math::clamp(score, 0, 10); wait(x); cd.start(3); wait_until(cd.is_ready(), 9); }
+//= ok | flow actions by name
+global n: Number; rule "r" when n > 1 { skip_if(n > 2, 1); wait(1); abort_if(n > 3); loop_if(n > 4); }

@@ -1291,6 +1291,7 @@ impl<'a> Lowerer<'a> {
         // The Workshop uses a player's position wherever a vector is
         // expected (its own defaults put `Event Player` in vector slots).
         if expected.accepts(actual) || (expected == Type::VECTOR && actual == Type::PLAYER) {
+            self.check_mixed(expected, span);
             return;
         }
         let p = &f.params[idx];

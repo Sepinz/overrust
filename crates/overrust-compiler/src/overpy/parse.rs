@@ -532,6 +532,10 @@ impl Parser<'_> {
     /// (observed): it holds here, in the branches after this one and after
     /// the whole statement, so it is left in `carry` as well.
     fn block(&mut self) -> R<Vec<Stmt>> {
+        self.nested(Self::block_inner)
+    }
+
+    fn block_inner(&mut self) -> R<Vec<Stmt>> {
         let mut carry = self.carry.take();
         let mut out: Vec<Stmt> = carry.map(|on| self.optimizations(on)).into_iter().collect();
         let r = self.block_lines(&mut out, &mut carry);

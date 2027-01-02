@@ -12,13 +12,14 @@
 //! The value is lowered before the target, so whether the target is one
 //! player is read from the source: from its type, where that is known.
 
-use super::stmt::{Nested, PlaceBase};
+use super::stmt::{Nested, Place, PlaceBase};
 use super::structs::{Leaf, Val};
 use super::{Binding, ItemRef, Lowerer};
 use crate::groups::claims::Claim;
 use crate::types::{Opt, Type};
 use overrust_syntax::ast::{ExprId as AstExpr, ExprKind, Ident};
 use overrust_syntax::{DiagExt, Span, Sym};
+use overrust_workshop::graph::{Look, any};
 use overrust_workshop::{ExprId, VarIdx, VarScope};
 
 /// The code of a write to what may be several players.
@@ -298,6 +299,24 @@ impl Lowerer<'_> {
             return e;
         }
         self.force_snapshot(e, t)
+    }
+
+    /// Notes that `v`, assigned to `place`, is right for one player only: it
+    /// reads something of the player written, which on several players is
+    /// one value for all, or the variable written, which the write to the
+    /// player before has changed.
+    pub(crate) fn rely_on_one(&mut self, place: &Place, v: ExprId) {
+        let PlaceBase::Player(who, var) = place.base else {
+            return;
+        };
+        if self.claimed.vars.is_empty() || self.claimed.relied {
+            return;
+        }
+        let same = self.b.get(who).clone();
+        let of_who = any(&self.b.prog, v, |e, node| {
+            Look::found(e == who || *node == same)
+        });
+        self.claimed.relied = of_who || self.reads_var(v, (VarScope::Player, var));
     }
 
     /// Whether `e` reads what is written on several players, or is random

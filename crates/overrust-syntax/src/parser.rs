@@ -999,6 +999,16 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_type(&mut self) -> Option<Type> {
+        let t = if self.enter() {
+            self.parse_type_inner()
+        } else {
+            None
+        };
+        self.depth -= 1;
+        t
+    }
+
+    fn parse_type_inner(&mut self) -> Option<Type> {
         let start = self.span();
         if self.eat(Tok::LBracket) {
             let inner = self.parse_type()?;

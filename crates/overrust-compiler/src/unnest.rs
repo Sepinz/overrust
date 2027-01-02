@@ -219,7 +219,7 @@ pub fn verify(p: &Program, diags: &mut Diagnostics) {
     }
 }
 
-fn param_ty(params: &[overrust_catalog::Param], k: usize) -> Option<Type> {
+pub(crate) fn param_ty(params: &[overrust_catalog::Param], k: usize) -> Option<Type> {
     params.get(k).map(|p| Type::from_catalog(p.ty))
 }
 
@@ -272,7 +272,7 @@ fn info_of(
 }
 
 /// [`Unnest::pair`].
-fn pair_of(p: &Program, types: bool, slot: Option<Type>, arg: ExprId) -> bool {
+pub(crate) fn pair_of(p: &Program, types: bool, slot: Option<Type>, arg: ExprId) -> bool {
     let (true, Some(slot)) = (types, slot) else {
         return false;
     };

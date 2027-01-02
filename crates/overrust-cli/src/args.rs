@@ -887,7 +887,7 @@ fn translations(
 /// The table of `--translation FILE.po`, kept for the whole run. Its
 /// language is the header's `Language:`, else the file's name.
 fn translation(v: &str) -> Result<&'static overrust_compiler::po::Translation, String> {
-    let text = std::fs::read_to_string(v).map_err(|e| format!("{v}: {e}"))?;
+    let text = overrust_compiler::source_text(v.as_ref()).map_err(|e| format!("{v}: {e}"))?;
     let stem = std::path::Path::new(v)
         .file_stem()
         .and_then(|s| s.to_str())
@@ -905,7 +905,8 @@ fn workshop_language(v: &str) -> Result<&'static overrust_catalog::locale::Lang,
     let lang = match Lang::builtin(v) {
         Some(l) => l,
         None if v.ends_with(".tsv") => {
-            let text = std::fs::read_to_string(v).map_err(|e| format!("{v}: {e}"))?;
+            let text =
+                overrust_compiler::source_text(v.as_ref()).map_err(|e| format!("{v}: {e}"))?;
             let code = std::path::Path::new(v)
                 .file_stem()
                 .and_then(|s| s.to_str())

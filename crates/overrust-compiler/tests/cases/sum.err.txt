@@ -96,11 +96,13 @@ error[E0537]: `.sum_by()` is a loop, and cannot run in a constant, which is comp
    = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
    = help: a sum of a literal array of numbers is folded (`[4, 5, 6].sum()` is 15); otherwise use a `global` and sum it in a rule
 
-error[E0313]: mismatched types: `.sum()` adds up numbers, and this element is not one
+error[E0313]: mismatched types: expected `Number`, found `String`
   --> sum.err.ovr:64:14
    |
 64 |     total = ["a", 1].sum();
    |              ^^^
+   |
+   = note: the list is given where `[Number]` is expected
 
 error[E0313]: mismatched types: `.sum()` adds up numbers, and this element is not one
   --> sum.err.ovr:65:17

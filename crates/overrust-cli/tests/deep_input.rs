@@ -164,4 +164,53 @@ fn a_file_that_is_not_utf8_names_its_line() {
             "{command}: {err}"
         );
     }
+    let po = d.join("bad.po");
+    std::fs::write(&po, b"msgid \"a\"\nmsgstr \"caf\xe9\"\n").unwrap();
+    let mut with_table = Command::new(EXE);
+    with_table.arg("check").arg(&main).arg("--translation");
+    let out = with_table.arg(&po).output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("bad.po: line 2 is not UTF-8 text"), "{err}");
+}
+
+/// Each of these ran for more than half a minute, or without end (1.0
+/// audit, A4).
+#[test]
+fn growing_types_and_blocks_are_refused_at_once() {
+    let d = scratch("grow");
+    let n = 20_000;
+    let rule = "\nrule \"r\" { }\n";
+    let generic = format!(
+        "struct G<T> {{ v: T }}\nglobal a: {}Number{};{rule}",
+        "G<".repeat(n),
+        ">".repeat(n)
+    );
+    let doubling = |kind: &str, body: &dyn Fn(usize) -> String| {
+        let all: String = (0..40)
+            .map(|i| format!("{kind} S{i} {{ {} }}\n", body(i + 1)))
+            .collect();
+        format!("{all}struct S40 {{ v: Number }}\nglobal s: S0;{rule}")
+    };
+    let structs = doubling("struct", &|i| format!("a: S{i}, b: S{i}"));
+    let enums = doubling("enum", &|i| format!("A(S{i}, S{i}), B"));
+    let mut blocks = String::from("globalvar n\nrule \"r\":\n");
+    for i in 1..=2000 {
+        blocks += &format!("{}if n:\n", "    ".repeat(i));
+    }
+    blocks += &format!("{}n = 1\n", "    ".repeat(2001));
+    for (name, text, code) in [
+        ("generic.ovr", generic, "E0104"),
+        ("structs.ovr", structs, "E0552"),
+        ("enums.ovr", enums, "E0552"),
+        ("blocks.opy", blocks, "E0104"),
+    ] {
+        let f = d.join(name);
+        std::fs::write(&f, text).unwrap();
+        let start = std::time::Instant::now();
+        let out = Command::new(EXE).arg("check").arg(&f).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{name}: {err}");
+        assert_eq!(err.matches(code).count(), 1, "{name}: {err}");
+        assert!(start.elapsed().as_secs() < 20, "{name}");
+    }
 }

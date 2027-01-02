@@ -13,6 +13,7 @@ use crate::lower::{Binding, ItemRef, Lowerer};
 use crate::types::Type;
 use overrust_catalog::EnumId;
 use overrust_catalog::{ActionId, Func, Ty, ValueId};
+use overrust_syntax::DiagExt;
 use overrust_syntax::Span;
 use overrust_syntax::ast::Ident;
 use overrust_syntax::ast::ItemKind;
@@ -139,8 +140,25 @@ impl Lowerer<'_> {
         });
     }
 
+    /// E0551 where the item named at `span` may be one of two packages'.
+    fn check_clash(&mut self, span: Span) {
+        let n = self.sm.snippet(span);
+        let Some((a, b)) = (self.int.get(n)).and_then(|s| self.ast.packages.clash(s, span)) else {
+            return;
+        };
+        let said = |d: &overrust_syntax::Diagnostic| d.code == "E0551" && d.span == span;
+        if self.diags.list.iter().any(said) {
+            return;
+        }
+        let msg = format!("`{n}` may be `{a}::{n}` or `{b}::{n}`");
+        let note = format!("`use {a}::*` and `use {b}::*` both bring in a `{n}`");
+        let help = format!("name the one you mean: `use {a}::{n};`, or `use {b}::{n};`");
+        self.err("E0551", msg, span).with_note(note).with_help(help);
+    }
+
     /// A declared item named at `span`.
     pub(crate) fn note_item(&mut self, span: Span, item: ItemRef) {
+        self.check_clash(span);
         if !self.indexing() {
             return;
         }

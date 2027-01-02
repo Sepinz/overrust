@@ -471,6 +471,7 @@ pub fn isolate(
             restrict(&mut pass, it);
         }
     }
+    settle_globs(&mut pass);
     pass.paths(ast);
     let Pass {
         pk,
@@ -492,6 +493,45 @@ pub fn isolate(
     }
     prune(ast, int, &used, &declared);
     name_for_workshop(ast, int, names);
+}
+
+/// Of two packages brought in by `use p::*` that have one name, neither is
+/// meant without a word: a later version of either may be what brought the
+/// name ([`Packages::clashes`]). Only the standard library gives way, so
+/// what it gains changes no program. The program's own items and those it
+/// imports by name win over both.
+fn settle_globs(pass: &mut Pass) {
+    let names = pass.names;
+    let is_std = |p: u16| names[usize::from(p)].starts_with("std::");
+    for from in 0..pass.pk.globs.len() {
+        let globs = &mut pass.pk.globs[from];
+        let mut seen = Vec::new();
+        globs.retain(|p| {
+            !seen.contains(p) && {
+                seen.push(*p);
+                true
+            }
+        });
+        globs.sort_by_key(|p| is_std(*p));
+        if globs.len() < 2 {
+            continue;
+        }
+        let f = from as u16;
+        let mut first: FxHashMap<Sym, u16> = FxHashMap::default();
+        for &p in &pass.pk.globs[from] {
+            let public = (pass.declared.iter()).filter(|((q, _), public)| *q == p && **public);
+            for (&(_, sym), _) in public {
+                if pass.declared.contains_key(&(f, sym)) || pass.pk.imports[from].contains_key(&sym)
+                {
+                    continue;
+                }
+                let q = *first.entry(sym).or_insert(p);
+                if q != p && is_std(q) == is_std(p) {
+                    pass.pk.clashes.entry((f, sym)).or_insert((q, p));
+                }
+            }
+        }
+    }
 }
 
 /// What a dependency may not declare: its own settings, or a pinned slot
