@@ -618,6 +618,66 @@ rule("game")
         self.assertIn("Global.olh_s[6] = Max(Global.olh_s[6], Server Load Peak);", out)
         self.assertNotIn("Server Load Peak", wrap.wrap(self.PROGRAM, "A"))
 
+    def test_wrap_keeps_one_variables_list(self):
+        # The game refuses a program with two lists (pilot of 2 January 2027).
+        rules = self.PROGRAM[self.PROGRAM.index("rule("):]
+        lists = {
+            "brace on its own line": "variables\n{\n\tglobal:\n\t\t0: score\n\t\t1: B\n\n\tplayer:\n\t\t0: P\n}\n\n",
+            "one line, four spaces": "variables {\n    global:\n        0: score\n        1: B\n    player:\n        0: P\n}\n\n",
+            "no space": "variables{\n\tglobal:\n\t\t0: score\n\t\t1: B\n\tplayer:\n\t\t0: P\n}\n\n",
+            "indented": "  variables {\n    global:\n        0: score\n        1: B\n    player:\n        0: P\n  }\n\n",
+            "empty global": "variables {\n\tglobal:\n\tplayer:\n\t\t0: P\n}\n\n",
+            "no global": "variables {\n    player:\n        0: P\n}\n\n",
+            "empty": "variables {\n}\n\n",
+            "none": "",
+        }
+        for name, head in lists.items():
+            for end in ("\n", "\r\n"):
+                for call in (wrap.wrap, lambda t, _: wrap.with_variables(t, wrap.free_slots(t, 1)).replace("\r\n", "\n")):
+                    with self.subTest(name, end=end):
+                        out = call((head + rules).replace("\n", end), "B")
+                        self.assertEqual(len(re.findall(r"^\s*variables\b", out, re.MULTILINE)), 1)
+                        block = wrap.variables_block(out)[1]
+                        had = wrap.declared_globals(head)
+                        new = {k: v for k, v in wrap.declared_globals(block).items() if k not in had}
+                        self.assertEqual(list(new.values()), ["olh_s"])
+                        self.assertLessEqual(had.items(), wrap.declared_globals(block).items())
+                        self.assertEqual(block.count("global:"), 1)
+                        if "player:" in head:
+                            self.assertRegex(block, r"player:\n\s*0: P\n")
+                            self.assertEqual(block.count("player:"), 1)
+
+    def test_wrap_refuses_a_list_it_cannot_read(self):
+        with self.assertRaises(ValueError):
+            wrap.wrap("variables { global: 0: score }\n" + self.PROGRAM[self.PROGRAM.index("rule("):], "B")
+
+    def test_wrap_puts_a_new_list_before_everything_it_must_precede(self):
+        rules = self.PROGRAM[self.PROGRAM.index("rule("):]
+        for head in ("subroutines {\n    0: s\n}\n\n", "subroutines\n{\n\t0: s\n}\n\n", "disabled "):
+            with self.subTest(head):
+                out = wrap.wrap(head + rules, "B")
+                self.assertLess(out.index("variables"), out.index(head + "rule(" if head == "disabled " else "subroutines"))
+
+    def test_wrap_ignores_the_word_in_a_rule(self):
+        text = self.PROGRAM[self.PROGRAM.index("rule("):].replace("Global.olh_x;", 'Global.olh_x;\n\t\tBig Message(Null, Custom String("variables {"));')
+        self.assertEqual(wrap.wrap(text, "B").count("olh_s\n}"), 1)
+
+    def test_wrap_makes_bots_after_the_host_has_spawned(self):
+        # Made in the first pass, a bot holds the host's slot and is gone when the host joins: the pilot had 5 players, not 6.
+        for team in wrap.BOT_TEAMS:
+            out = wrap.wrap(self.PROGRAM, "A", bots=5, bot_team=team, peaks=True)
+            wait = out.index("Wait Until(Has Spawned(Host Player), 99999);")
+            self.assertLess(wait, out.index("Create Dummy Bot("))
+            self.assertLess(out.rindex("Create Dummy Bot("), out.index("Wait(30, Ignore Condition);"))
+        self.assertNotIn("Has Spawned", wrap.wrap(self.PROGRAM, "A"))
+
+    def test_wrap_peaks_change_over_when_the_warm_up_ends(self):
+        # The warm-up starts when the host has spawned, so counting from the start of the match would end it too soon.
+        out = wrap.wrap(self.PROGRAM, "A", bots=5, peaks=True)
+        self.assertIn("Wait(30, Ignore Condition);\n\t\tGlobal.olh_s[7] = 1;\n", out)
+        self.assertIn("If(Global.olh_s[7] == 0);", out)
+        self.assertEqual(out.count("Global.olh_s[7]"), 2)
+
     def test_decode_wrap_skips_the_peaks(self):
         line = "U1 load v2 build {} | 30 31 30 | 30 | block 4 of 4, players 5, peak 41.0 start 88.5\n"
         self.assertIn("8 pastes, 4 A/B pairs", decode.decode_wrap("".join(line.format(k) for k in "ABBAABBA")))
