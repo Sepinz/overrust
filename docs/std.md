@@ -397,7 +397,7 @@ rule "Contest" when point.held_by_one() { ... }
 * `Circle::fn holders(&self, team: Team) -> Number`: How many living players of `team` are inside.
 * `Circle::fn held_by_one(&self) -> Bool`: Whether exactly one team has living players inside.
 * `Circle::fn show(&self, color: Color)`: Draws it for everyone, in `color`; the ring follows the circle.
-* `struct Spot`: A circle that keeps its centre only: one variable where a `Circle` takes two. The radius is given at each question, best as a `const`, which costs no variable. For zones of one size, above all several of them in an array, and zones that move. In a struct kept in an array, put it first: `any` and `all` over the first field alone cost least.
+* `struct Spot`: A circle that keeps its centre only: one variable where a `Circle` takes two. The radius is given at each question, best as a `const`, which costs no variable. For zones of one size, above all several of them in an array, and zones that move. In a struct kept in an array, put it first: `any` and `all` over the first field alone cost least. **Unstable**: its names may change until modes outside this project have used it.
 * `Spot::fn at(center: Vector) -> Self`: The spot around `center`.
 * `Spot::fn move_to(&mut self, center: Vector)`: Puts it around `center`.
 * `Spot::fn contains(&self, p: Player, radius: Number) -> Bool`: Whether `p` is within `radius` of it, in three dimensions, as for a `Circle`.

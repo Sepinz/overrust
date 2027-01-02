@@ -27,6 +27,8 @@ measured again; elements, compile times and memory stand
   shape measured takes 30 to 47% fewer cycles than in rc.10, and fewer than in
   rc.9. Ordinary programs take 1 to 2% more at that goal. The output is the
   same.
+* `std::zone::Spot` is marked unstable, like `Stage` and `Clock`: its names may
+  change until modes outside this project have used it. It works as before.
 
 ## [1.0.0-rc.10] - 2027-01-01
 
