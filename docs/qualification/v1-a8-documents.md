@@ -1,7 +1,7 @@
 # A8: the documents
 
-Part of the 1.0 audit ([plan](../design/v1-requirements.md)). Begun on
-2027-01-02. Not done yet: [what is left](#left-to-do).
+Part of the 1.0 audit ([plan](../design/v1-requirements.md)). Done on
+2027-01-02, for a second reader to check.
 
 ## Code samples
 
@@ -59,11 +59,18 @@ no test gives 2.
 
 The 213 `overrust ...` command lines of the README and of `docs/` name a
 command and options that exist (two name `overrust load`, as something planned
-or not built). Read the other way, three options a command takes were not in
-its help: `test --fidelity`, `simulate --limit`, `check --tick-budget`.
+or not built). Read the other way, four options were not in the help of a command
+that takes them: `test --fidelity`, `simulate --limit`, `check --tick-budget`,
+and `--test NAME` of `check`, `stats`, `simulate`, `cost` and `explain`.
 `crates/overrust-cli/tests/exit_codes.rs` holds both the help and the table
 above from now on.
 
-## Left to do
+## The language page
 
-* language.md sentence by sentence.
+114 statements of language.md that a program can show (an error code, a
+warning, a result) are programs in `crates/overrust-cli/tests/data/language_claims.txt`,
+each with what must happen; all hold, and a test keeps them so. 15 of them run
+in the simulator. What the page says of the game itself (read in game, dates)
+is not repeated here: [v1-a7-assumptions.md](v1-a7-assumptions.md) has it. Not
+tried one by one: what the page says of names in the Workshop text, of costs,
+and the longer conditions of W0109.
