@@ -543,7 +543,8 @@ fn out_of_variables(
         };
         if temps > 0 {
             let s = if temps == 1 { "y" } else { "ies" };
-            tail.push_str(&format!(", and {temps} compiler temporar{s}"));
+            let and = if names.is_empty() { "" } else { ", and " };
+            tail.push_str(&format!("{and}{temps} compiler temporar{s}"));
         }
         d = d.with_note(format!(
             "{body} keeps {n} slots of its own: {}{tail}",

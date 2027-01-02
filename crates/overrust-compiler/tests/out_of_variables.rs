@@ -93,3 +93,18 @@ rule "hud" {
     assert!(e[0].contains("score (shown)"), "{}", e[0]);
     assert!(!e[0].contains("other (shown)"), "{}", e[0]);
 }
+
+/// A body with no named local across its wait lists only the temporaries.
+#[test]
+fn a_body_with_only_temporaries_reads_as_a_sentence() {
+    let mut s: String = (0..127)
+        .map(|i| format!("global g{i}: Number = 0;\n"))
+        .collect();
+    s.push_str("rule \"r\" { for p in all_players() { wait(0.1); p.kill(null); } }\n");
+    let e = errors(&s);
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert!(
+        e[0].contains("keeps 2 slots of its own: 2 compiler temporaries"),
+        "{e:?}"
+    );
+}
