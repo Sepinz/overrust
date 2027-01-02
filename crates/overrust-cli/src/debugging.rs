@@ -174,8 +174,8 @@ pub(crate) fn parse_trace(argv: impl Iterator<Item = String>) -> Result<Parsed, 
 /// Compiles the program for debugging, reporting failures.
 pub(crate) fn load(run: &RunTarget) -> Result<Prepared, String> {
     let path = run.input.to_string_lossy().into_owned();
-    let text =
-        crate::source_text(&run.input).map_err(|e| format!("error: cannot read `{path}`: {e}"))?;
+    let text = overrust_compiler::source_text(&run.input)
+        .map_err(|e| format!("error: cannot read `{path}`: {e}"))?;
     let mut target = run.target.clone();
     if target.seconds.is_none() && target.test.is_none() {
         target.seconds = Some(60.0);

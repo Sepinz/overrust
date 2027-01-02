@@ -236,9 +236,22 @@ fn case_mismatch(path: &Path) -> Option<String> {
 
 pub struct FsLoader;
 
+/// The text of a source file. Where it is not UTF-8 the error names the line.
+pub fn source_text(path: &std::path::Path) -> std::io::Result<String> {
+    use std::io::{Error, ErrorKind::InvalidData};
+    String::from_utf8(std::fs::read(path)?).map_err(|e| {
+        let before = &e.as_bytes()[..e.utf8_error().valid_up_to()];
+        let line = 1 + before.iter().filter(|&&b| b == b'\n').count();
+        Error::new(
+            InvalidData,
+            format!("line {line} is not UTF-8 text; save the file as UTF-8"),
+        )
+    })
+}
+
 impl FileLoader for FsLoader {
     fn load(&self, path: &Path) -> std::io::Result<String> {
-        std::fs::read_to_string(path)
+        source_text(path)
     }
 }
 

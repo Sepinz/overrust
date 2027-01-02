@@ -232,21 +232,9 @@ fn read_text(path: &std::path::Path) -> Result<String, String> {
             .map(|_| s)
             .map_err(|e| format!("cannot read standard input: {e}"))
     } else {
-        source_text(path).map_err(|e| format!("cannot read `{}`: {e}", path.display()))
+        overrust_compiler::source_text(path)
+            .map_err(|e| format!("cannot read `{}`: {e}", path.display()))
     }
-}
-
-/// The text of a source file. Where it is not UTF-8 the error names the line.
-pub(crate) fn source_text(path: &std::path::Path) -> std::io::Result<String> {
-    use std::io::{Error, ErrorKind::InvalidData};
-    String::from_utf8(std::fs::read(path)?).map_err(|e| {
-        let before = &e.as_bytes()[..e.utf8_error().valid_up_to()];
-        let line = 1 + before.iter().filter(|&&b| b == b'\n').count();
-        Error::new(
-            InvalidData,
-            format!("line {line} is not UTF-8 text; save the file as UTF-8"),
-        )
-    })
 }
 
 /// How many times `--fix` compiles again after writing fixes: a fix can
@@ -916,7 +904,7 @@ fn nothing_compiled(diags: overrust_syntax::Diagnostics) -> Compilation {
 /// Workshop IR (what the program does is kept; OverPy macros and defines
 /// are expanded in the result).
 fn migrate(input: &std::path::Path, output: Option<&std::path::Path>, scripts: bool) -> ExitCode {
-    let text = match source_text(input) {
+    let text = match overrust_compiler::source_text(input) {
         Ok(t) => t,
         Err(e) => {
             eprintln!("error: cannot read `{}`: {e}", input.display());
@@ -978,7 +966,7 @@ fn decompile(
         let mut s = String::new();
         std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map(|_| s)
     } else {
-        source_text(input)
+        overrust_compiler::source_text(input)
     };
     let text = match text {
         Ok(s) => s,
@@ -1119,7 +1107,7 @@ fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
             let mut s = String::new();
             std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map(|_| s)
         } else {
-            source_text(path)
+            overrust_compiler::source_text(path)
         };
         let src = match src {
             Ok(s) => s,
