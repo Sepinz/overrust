@@ -35,7 +35,7 @@ pub(crate) struct ProjectLoader {
 
 impl FileLoader for ProjectLoader {
     fn load(&self, path: &Path) -> std::io::Result<String> {
-        std::fs::read_to_string(path)
+        crate::source_text(path)
     }
     fn packages(&self) -> Vec<PackageInfo> {
         self.packages.clone()

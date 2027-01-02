@@ -175,7 +175,7 @@ pub(crate) fn parse_trace(argv: impl Iterator<Item = String>) -> Result<Parsed, 
 pub(crate) fn load(run: &RunTarget) -> Result<Prepared, String> {
     let path = run.input.to_string_lossy().into_owned();
     let text =
-        std::fs::read_to_string(&run.input).map_err(|e| format!("cannot read `{path}`: {e}"))?;
+        crate::source_text(&run.input).map_err(|e| format!("error: cannot read `{path}`: {e}"))?;
     let mut target = run.target.clone();
     if target.seconds.is_none() && target.test.is_none() {
         target.seconds = Some(60.0);
@@ -214,7 +214,7 @@ pub(crate) fn debug(run: &RunTarget, commands: Option<&std::path::Path>) -> Exit
                     .into_iter(),
             ),
             Err(e) => {
-                eprintln!("cannot read `{}`: {e}", f.display());
+                eprintln!("error: cannot read `{}`: {e}", f.display());
                 return ExitCode::FAILURE;
             }
         },

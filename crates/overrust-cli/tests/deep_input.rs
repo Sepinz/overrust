@@ -133,3 +133,35 @@ fn deep_overpy_nesting_is_a_diagnostic() {
     assert_eq!(code, Some(1), "{err}");
     assert!(err.contains("E0104"), "{err}");
 }
+
+/// A file, or a module of it, that is not UTF-8: every command says "error",
+/// names the file and the line (1.0 audit, A4).
+#[test]
+fn a_file_that_is_not_utf8_names_its_line() {
+    let d = scratch("utf8");
+    let bad = d.join("bad.ovr");
+    std::fs::write(&bad, b"global n: Number;\n// caf\xe9\n").unwrap();
+    let main = d.join("main.ovr");
+    std::fs::write(&main, "mod bad;\nrule \"r\" { n = 1; }\n").unwrap();
+    for (command, file) in [
+        ("check", &bad),
+        ("fmt", &bad),
+        ("trace", &bad),
+        ("debug", &bad),
+        ("check", &main),
+    ] {
+        let out = Command::new(EXE)
+            .arg(command)
+            .arg(file)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{command}");
+        assert!(err.starts_with("error"), "{command}: {err}");
+        assert!(
+            err.contains("bad") && err.contains("line 2 is not UTF-8 text"),
+            "{command}: {err}"
+        );
+    }
+}

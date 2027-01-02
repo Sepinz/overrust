@@ -579,7 +579,7 @@ impl<'a> Lowerer<'a> {
                         *slot = Some(l);
                     }
                 }
-            } else if !v_failed(&ls, fty) {
+            } else if !v_failed(&ls, fty) && !self.diags.has_errors() {
                 // A value that lowered without error has one leaf per
                 // slot of its field; anything else is a compiler bug.
                 self.err(

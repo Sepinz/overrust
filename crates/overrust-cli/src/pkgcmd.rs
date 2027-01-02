@@ -467,7 +467,7 @@ fn fetch(dir: &Path, flags: Flags) -> Result<String, String> {
 
 fn tree(dir: &Path, flags: Flags) -> Result<String, String> {
     let p = project::open(dir, flags)?;
-    let text = std::fs::read_to_string(&p.entry)
+    let text = crate::source_text(&p.entry)
         .map_err(|e| format!("cannot read `{}`: {e}", p.entry.display()))?;
     let mut sm = SourceMap::new();
     let root = sm.add(p.entry.to_string_lossy().into_owned(), text);

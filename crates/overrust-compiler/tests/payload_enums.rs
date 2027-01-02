@@ -374,3 +374,16 @@ fn a_path_without_its_variant_is_a_diagnostic() {
         assert!(out.is_none() && !diags.is_empty(), "{body}");
     }
 }
+
+/// A field given a value that failed is the value's error alone: no internal
+/// error follows it (E0498; 1.0 audit, A4).
+#[test]
+fn a_field_with_a_failed_value_is_no_internal_error() {
+    let got = codes(
+        "enum In { A(Number), B }\nenum Out { W(In), P }\nglobal o: Out;\nglobal n: Number;\n\
+         rule \"r\" { match missing { Out::W(x) => n = 1, Out::P => n = 2 } }\n\
+         rule \"s\" { o = Out::W(gone); }\n",
+    );
+    assert!(got.contains(&"E0410"), "{got:?}");
+    assert!(!got.contains(&"E0498"), "{got:?}");
+}
